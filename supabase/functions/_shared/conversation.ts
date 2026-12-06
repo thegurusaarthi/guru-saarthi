@@ -294,6 +294,17 @@ async function teacherFlow(
     await repo.updatePaper(paperId, { scheme_approved: true });
     return [text(to, "✅")];
   }
+  const ok = lower.match(/^ok\s+(\S+)$/);
+  if (ok) {
+    const student = await repo.getStudent(teacher.id, ok[1].toUpperCase());
+    const copy = student ? await repo.latestCopyForStudent(student.id) : null;
+    if (!copy?.result) return [text(to, t(lang, "fix_bad"))];
+    for (const m of copy.result.marks) m.needs_teacher = false;
+    copy.result.needs_teacher = false;
+    await repo.updateCopy(copy.id, { result: copy.result, status: "done" });
+    await repo.enqueue("send_report", { copy_id: copy.id });
+    return [text(to, "✅")];
+  }
   if (lower.startsWith("fix")) {
     const fix = parseFix(body);
     if (!fix) return [text(to, t(lang, "fix_bad"))];
@@ -546,7 +557,7 @@ async function parentFlow(
     await repo.updateContact(contact.id, { state: "p_subjects" });
     return [text(to, t(lang, "ask_plan_subjects", { list: subjectListText(lang) }))];
   }
-  if (lower === "plans") {
+  if (lower === "plans" || msg.replyId === "plans") {
     await repo.enqueue("send_plans", { contact_id: contact.id, parent_id: parent.id });
     return [];
   }
