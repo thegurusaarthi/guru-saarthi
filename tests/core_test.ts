@@ -37,7 +37,11 @@ Deno.test("similarity works on Devanagari", () => {
 });
 
 Deno.test("compareReadings flags disagreement and illegible answers", () => {
-  const a = [{ q: "1", text: "The sun rises in the east", illegible: false }, { q: "2", text: "[?] [?]", illegible: true }];
+  const a = [{ q: "1", text: "The sun rises in the east", illegible: false }, {
+    q: "2",
+    text: "[?] [?]",
+    illegible: true,
+  }];
   const b = [{ q: "1", text: "The sun rises in the east.", illegible: false }, { q: "2", text: "x", illegible: false }];
   const res = compareReadings(a, b);
   assertEquals(res[0].agree, true);

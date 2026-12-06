@@ -75,9 +75,12 @@ export class ZohoPayments implements PaymentGateway {
   }
 
   async isPaid(linkId: string): Promise<boolean> {
-    const res = await this.f(`https://payments.zoho.in/api/v1/paymentlinks/${linkId}?account_id=${this.cfg.accountId}`, {
-      headers: { authorization: `Zoho-oauthtoken ${await this.accessToken()}` },
-    });
+    const res = await this.f(
+      `https://payments.zoho.in/api/v1/paymentlinks/${linkId}?account_id=${this.cfg.accountId}`,
+      {
+        headers: { authorization: `Zoho-oauthtoken ${await this.accessToken()}` },
+      },
+    );
     const data = await res.json();
     return res.ok && String(data?.payment_links?.status ?? "").toLowerCase() === "paid";
   }

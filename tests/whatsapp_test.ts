@@ -12,7 +12,12 @@ const sample = {
         contacts: [{ wa_id: "919800000001", profile: { name: "Sunita" } }],
         messages: [
           { from: "919800000001", id: "wamid.1", type: "text", text: { body: "Hi" } },
-          { from: "919800000001", id: "wamid.2", type: "image", image: { id: "MEDIA1", mime_type: "image/jpeg", caption: "12" } },
+          {
+            from: "919800000001",
+            id: "wamid.2",
+            type: "image",
+            image: { id: "MEDIA1", mime_type: "image/jpeg", caption: "12" },
+          },
           {
             from: "919800000001",
             id: "wamid.3",
@@ -40,9 +45,15 @@ Deno.test("parseWebhook ignores delivery statuses", () => {
 
 Deno.test("verifySignature accepts Meta's HMAC and rejects tampering", async () => {
   const body = JSON.stringify(sample);
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode("secret"), { name: "HMAC", hash: "SHA-256" }, false, [
-    "sign",
-  ]);
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode("secret"),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    [
+      "sign",
+    ],
+  );
   const sig = [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body)))]
     .map((b) => b.toString(16).padStart(2, "0")).join("");
   assertEquals(await verifySignature(body, `sha256=${sig}`, "secret"), true);

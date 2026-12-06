@@ -1,0 +1,9 @@
+{
+  "fmt": { "lineWidth": 120, "exclude": ["supabase/.temp"] },
+  "lint": { "rules": { "exclude": ["require-await"] } },
+  "tasks": {
+    "test": "deno test tests/",
+    "check": "deno check supabase/functions/*/index.ts tests/*.ts",
+    "eval": "deno run --allow-env --allow-net --allow-read eval/run_gold_set.ts"
+  }
+}

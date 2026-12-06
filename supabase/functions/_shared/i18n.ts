@@ -14,37 +14,30 @@ const en: Dict = {
   role_parent: "Parent",
   ask_teacher_name: "Great! What is your name?",
   ask_town: "Which area or town do you teach in? (for example: Andheri, Thane)",
-  ask_boards:
-    "Which boards do you teach? Reply with numbers, for example 1,2\n1. State Board\n2. CBSE\n3. ICSE",
-  ask_standards:
-    "Which standards do you teach? Reply like 9,10 or 5-8 (Std 5 to 12 supported).",
-  ask_subjects:
-    "Which subjects do you teach? Reply with numbers, for example 6,7\n{list}",
+  ask_boards: "Which boards do you teach? Reply with numbers, for example 1,2\n1. State Board\n2. CBSE\n3. ICSE",
+  ask_standards: "Which standards do you teach? Reply like 9,10 or 5-8 (Std 5 to 12 supported).",
+  ask_subjects: "Which subjects do you teach? Reply with numbers, for example 6,7\n{list}",
   teacher_ready:
     "You're all set, {name}! ✅\n\nYour referral code: *{ref}*\n\nShare this link in your parents' WhatsApp group so parents can join and give consent:\n{parentLink}\n\nTo check copies:\n1. Send photos of the question paper with the caption *paper*. Add the answer key with the caption *key* if you have it.\n2. Send each student's answer pages with the caption = roll number (for example *12*). Send more pages without a caption.\n3. Type *done* when a student's pages are complete.\n\nType *help* any time.",
   help_teacher:
     "Commands:\n• photo with caption *paper* – start a new question paper\n• photo with caption *key* – add answer key pages\n• photo with caption = roll number – start a student's copy\n• *done* – finish the current copy or paper\n• *fix 12 q3 2 reason* – change roll 12, question 3 to 2 marks\n• *code* – show your parent link again",
   paper_started: "Question paper received (page {n}). Send more pages, or type *done*.",
   key_added: "Answer key page {n} received. Type *done* when finished.",
-  paper_done:
-    "Paper saved ✅ I'm preparing the marking scheme and will send it to you for one-tap approval.",
+  paper_done: "Paper saved ✅ I'm preparing the marking scheme and will send it to you for one-tap approval.",
   copy_started: "Roll {roll}: page {n} received. Send more pages, or type *done*.",
-  copy_done:
-    "Roll {roll}: {pages} page(s) received ✅ Checking now; results in about 2–5 minutes.",
+  copy_done: "Roll {roll}: {pages} page(s) received ✅ Checking now; results in about 2–5 minutes.",
   need_paper: "Please send the question paper first (photo with caption *paper*).",
   need_roll: "Please add the student's roll number as the photo caption (for example *12*).",
   nothing_open: "There is nothing open to finish. Send photos first.",
   fix_saved:
     "Updated roll {roll}, question {q}: {mark} marks ✅ Thank you, Guru Saarthi will remember this for similar answers.",
   fix_bad: "Please write it like: *fix 12 q3 2 reason*",
-  unknown_code:
-    "Sorry, that link code is not valid. Please ask your teacher for the Guru Saarthi link again.",
+  unknown_code: "Sorry, that link code is not valid. Please ask your teacher for the Guru Saarthi link again.",
   consent:
     "Privacy notice 🔒\nYour child's teacher uses Guru Saarthi to check answer copies with AI.\n• We store your number, your child's roll number and first name, and photos of answer copies.\n• Photos are deleted after 30 days. Corrected answers (without names) help the checker improve; you can opt out any time by typing *optout*.\n• Reports are practice feedback, not official marks.\n• Type *delete* any time to remove your data.\n\nDo you agree, as the parent or guardian?",
   agree: "I agree",
   disagree: "No",
-  consent_declined:
-    "Okay, nothing has been saved. You can join later using the same link.",
+  consent_declined: "Okay, nothing has been saved. You can join later using the same link.",
   ask_roll: "What is your child's roll number in this tuition batch?",
   ask_child_name: "What is your child's first name? (Type *skip* to leave it out.)",
   ask_board: "Which board is your child's school?",
@@ -64,8 +57,7 @@ const en: Dict = {
   photo_retake:
     "This photo is hard to read ({issues}). Please retake it: flat page, good light, whole page in the frame, no shadow.",
   optout_done: "Done. Your child's answers will not be used to improve the checker.",
-  delete_requested:
-    "Your request to delete your data is recorded. It will be completed within 7 days.",
+  delete_requested: "Your request to delete your data is recorded. It will be completed within 7 days.",
 };
 
 const mr: Dict = {
@@ -76,8 +68,7 @@ const mr: Dict = {
   role_parent: "पालक",
   ask_teacher_name: "छान! आपले नाव काय आहे?",
   ask_town: "आपण कोणत्या भागात शिकवता? (उदा. अंधेरी, ठाणे)",
-  ask_boards:
-    "आपण कोणत्या बोर्डाचे विद्यार्थी शिकवता? क्रमांक लिहा, उदा. 1,2\n1. राज्य मंडळ (State Board)\n2. CBSE\n3. ICSE",
+  ask_boards: "आपण कोणत्या बोर्डाचे विद्यार्थी शिकवता? क्रमांक लिहा, उदा. 1,2\n1. राज्य मंडळ (State Board)\n2. CBSE\n3. ICSE",
   ask_standards: "आपण कोणत्या इयत्ता शिकवता? उदा. 9,10 किंवा 5-8 (इयत्ता 5 ते 12).",
   ask_subjects: "आपण कोणते विषय शिकवता? क्रमांक लिहा, उदा. 6,7\n{list}",
   teacher_ready:
@@ -86,15 +77,13 @@ const mr: Dict = {
     "सूचना:\n• *paper* कॅप्शनसह फोटो – नवीन प्रश्नपत्रिका\n• *key* कॅप्शनसह फोटो – उत्तरसूची\n• रोल नंबर कॅप्शनसह फोटो – विद्यार्थ्याची उत्तरपत्रिका\n• *done* – सध्याची उत्तरपत्रिका / प्रश्नपत्रिका पूर्ण\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 ला 2 गुण\n• *code* – पालकांसाठीची लिंक पुन्हा पहा",
   paper_started: "प्रश्नपत्रिका मिळाली (पान {n}). आणखी पाने पाठवा किंवा *done* लिहा.",
   key_added: "उत्तरसूचीचे पान {n} मिळाले. पूर्ण झाल्यावर *done* लिहा.",
-  paper_done:
-    "प्रश्नपत्रिका जतन झाली ✅ गुणदान योजना तयार करून मंजुरीसाठी आपल्याला पाठवत आहोत.",
+  paper_done: "प्रश्नपत्रिका जतन झाली ✅ गुणदान योजना तयार करून मंजुरीसाठी आपल्याला पाठवत आहोत.",
   copy_started: "रोल {roll}: पान {n} मिळाले. आणखी पाने पाठवा किंवा *done* लिहा.",
   copy_done: "रोल {roll}: {pages} पान/पाने मिळाली ✅ तपासणी सुरू आहे; निकाल साधारण 2–5 मिनिटांत.",
   need_paper: "कृपया आधी प्रश्नपत्रिका पाठवा (*paper* कॅप्शनसह फोटो).",
   need_roll: "कृपया फोटोच्या कॅप्शनमध्ये विद्यार्थ्याचा रोल नंबर लिहा (उदा. *12*).",
   nothing_open: "पूर्ण करण्यासाठी काहीही उघडे नाही. आधी फोटो पाठवा.",
-  fix_saved:
-    "रोल {roll}, प्रश्न {q}: {mark} गुण असा बदल केला ✅ धन्यवाद, अशा उत्तरांसाठी गुरु सारथी हे लक्षात ठेवेल.",
+  fix_saved: "रोल {roll}, प्रश्न {q}: {mark} गुण असा बदल केला ✅ धन्यवाद, अशा उत्तरांसाठी गुरु सारथी हे लक्षात ठेवेल.",
   fix_bad: "कृपया असे लिहा: *fix 12 q3 2 कारण*",
   unknown_code: "क्षमस्व, ही लिंक वैध नाही. कृपया शिक्षकांकडून गुरु सारथीची लिंक पुन्हा घ्या.",
   consent:
@@ -109,8 +98,7 @@ const mr: Dict = {
   board_cbse: "CBSE",
   board_icse: "ICSE",
   ask_standard: "आपला पाल्य कोणत्या इयत्तेत आहे? (5 ते 12)",
-  ask_plan_subjects:
-    "कोणत्या विषयांचे अहवाल हवे आहेत?\nसर्व 8 विषयांसाठी *all* लिहा, किंवा 3 क्रमांक लिहा, उदा. 1,5,6\n{list}",
+  ask_plan_subjects: "कोणत्या विषयांचे अहवाल हवे आहेत?\nसर्व 8 विषयांसाठी *all* लिहा, किंवा 3 क्रमांक लिहा, उदा. 1,5,6\n{list}",
   ask_report_lang: "लेखी अहवाल कोणत्या भाषेत हवा?",
   ask_voice_lang: "व्हॉइस नोट कोणत्या भाषेत हवी?",
   parent_ready:
@@ -132,8 +120,7 @@ const hi: Dict = {
   role_parent: "अभिभावक",
   ask_teacher_name: "बढ़िया! आपका नाम क्या है?",
   ask_town: "आप किस इलाके में पढ़ाते हैं? (जैसे अंधेरी, ठाणे)",
-  ask_boards:
-    "आप किन बोर्ड के छात्रों को पढ़ाते हैं? नंबर लिखें, जैसे 1,2\n1. राज्य बोर्ड (State Board)\n2. CBSE\n3. ICSE",
+  ask_boards: "आप किन बोर्ड के छात्रों को पढ़ाते हैं? नंबर लिखें, जैसे 1,2\n1. राज्य बोर्ड (State Board)\n2. CBSE\n3. ICSE",
   ask_standards: "आप कौन-सी कक्षाएँ पढ़ाते हैं? जैसे 9,10 या 5-8 (कक्षा 5 से 12)।",
   ask_subjects: "आप कौन-से विषय पढ़ाते हैं? नंबर लिखें, जैसे 6,7\n{list}",
   teacher_ready:
@@ -148,8 +135,7 @@ const hi: Dict = {
   need_paper: "कृपया पहले प्रश्नपत्र भेजें (*paper* कैप्शन के साथ फ़ोटो)।",
   need_roll: "कृपया फ़ोटो के कैप्शन में छात्र का रोल नंबर लिखें (जैसे *12*)।",
   nothing_open: "पूरा करने के लिए कुछ खुला नहीं है। पहले फ़ोटो भेजें।",
-  fix_saved:
-    "रोल {roll}, प्रश्न {q}: {mark} अंक कर दिए ✅ धन्यवाद, ऐसे उत्तरों के लिए गुरु सारथी यह याद रखेगा।",
+  fix_saved: "रोल {roll}, प्रश्न {q}: {mark} अंक कर दिए ✅ धन्यवाद, ऐसे उत्तरों के लिए गुरु सारथी यह याद रखेगा।",
   fix_bad: "कृपया ऐसे लिखें: *fix 12 q3 2 कारण*",
   unknown_code: "माफ़ कीजिए, यह लिंक मान्य नहीं है। कृपया शिक्षक से गुरु सारथी की लिंक दोबारा लें।",
   consent:
@@ -164,8 +150,7 @@ const hi: Dict = {
   board_cbse: "CBSE",
   board_icse: "ICSE",
   ask_standard: "आपका बच्चा किस कक्षा में है? (5 से 12)",
-  ask_plan_subjects:
-    "किन विषयों की रिपोर्ट चाहिए?\nसभी 8 विषयों के लिए *all* लिखें, या 3 नंबर लिखें, जैसे 1,5,6\n{list}",
+  ask_plan_subjects: "किन विषयों की रिपोर्ट चाहिए?\nसभी 8 विषयों के लिए *all* लिखें, या 3 नंबर लिखें, जैसे 1,5,6\n{list}",
   ask_report_lang: "लिखित रिपोर्ट किस भाषा में चाहिए?",
   ask_voice_lang: "वॉइस नोट किस भाषा में चाहिए?",
   parent_ready:
@@ -173,8 +158,7 @@ const hi: Dict = {
   invalid: "माफ़ कीजिए, समझ नहीं आया। विकल्पों के लिए *help* लिखें।",
   help_parent:
     "विकल्प:\n• *plans* – पूरी रिपोर्ट के लिए सदस्यता\n• *language* – रिपोर्ट या वॉइस नोट की भाषा बदलें\n• *subjects* – विषय बदलें\n• स्कूल टेस्ट की कॉपी की फ़ोटो विषय के नाम के साथ भेजें (सदस्यों के लिए)\n• *optout* – सुधारे गए उत्तर सीखने के लिए न इस्तेमाल करें\n• *delete* – अपना डेटा हटाएँ",
-  photo_retake:
-    "यह फ़ोटो पढ़ना मुश्किल है ({issues})। कृपया दोबारा लें: पन्ना सीधा, अच्छी रोशनी, पूरा पन्ना फ़्रेम में, छाया नहीं।",
+  photo_retake: "यह फ़ोटो पढ़ना मुश्किल है ({issues})। कृपया दोबारा लें: पन्ना सीधा, अच्छी रोशनी, पूरा पन्ना फ़्रेम में, छाया नहीं।",
   optout_done: "ठीक है। आपके बच्चे के उत्तर जाँच सुधारने में इस्तेमाल नहीं होंगे।",
   delete_requested: "डेटा हटाने का आपका अनुरोध दर्ज हो गया है। 7 दिनों में पूरा होगा।",
 };

@@ -25,7 +25,13 @@ export function parseWebhook(body: unknown): InMsg[] {
             out.push({ ...base, type: "text", text: m.text?.body ?? "" });
             break;
           case "image":
-            out.push({ ...base, type: "image", mediaId: m.image?.id, mimeType: m.image?.mime_type, text: m.image?.caption });
+            out.push({
+              ...base,
+              type: "image",
+              mediaId: m.image?.id,
+              mimeType: m.image?.mime_type,
+              text: m.image?.caption,
+            });
             break;
           case "document":
             out.push({
@@ -100,7 +106,10 @@ export function toPayload(msg: OutMsg): Record<string, unknown> {
         type: "button",
         body: { text: clip(msg.body, 1024) },
         action: {
-          buttons: msg.buttons.slice(0, 3).map((b) => ({ type: "reply", reply: { id: b.id, title: clip(b.title, 20) } })),
+          buttons: msg.buttons.slice(0, 3).map((b) => ({
+            type: "reply",
+            reply: { id: b.id, title: clip(b.title, 20) },
+          })),
         },
       },
     };
@@ -148,7 +157,12 @@ export class WhatsAppClient {
     await this.post(`${this.cfg.phoneNumberId}/messages`, toPayload(msg));
   }
 
-  async sendMedia(to: string, kind: "audio" | "document" | "image", mediaId: string, extra: Record<string, string> = {}) {
+  async sendMedia(
+    to: string,
+    kind: "audio" | "document" | "image",
+    mediaId: string,
+    extra: Record<string, string> = {},
+  ) {
     await this.post(`${this.cfg.phoneNumberId}/messages`, {
       messaging_product: "whatsapp",
       to,

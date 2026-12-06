@@ -11,9 +11,17 @@ class FakeAI implements AIProvider {
   async json<T>(req: AIRequest): Promise<T> {
     this.calls.push(req);
     const p = req.prompt;
-    if (p.includes("page photo")) return { pages: [{ readable: this.photoReadable, issues: this.photoReadable ? [] : ["blurred"] }] } as T;
+    if (p.includes("page photo")) {
+      return { pages: [{ readable: this.photoReadable, issues: this.photoReadable ? [] : ["blurred"] }] } as T;
+    }
     if (req.system.includes("transcriber")) {
-      return { answers: [{ q: "1", text: "Speed = distance / time", illegible: false }, { q: "2", text: "v = 20 m/s", illegible: false }] } as T;
+      return {
+        answers: [{ q: "1", text: "Speed = distance / time", illegible: false }, {
+          q: "2",
+          text: "v = 20 m/s",
+          illegible: false,
+        }],
+      } as T;
     }
     if (req.system.includes("examiner")) {
       return {
@@ -43,7 +51,19 @@ async function world() {
   const ai = new FakeAI();
   const sent: OutMsg[] = [];
   const voices: string[] = [];
-  const subs = new Map<string, { id: string; parent_id: string; student_id: string; plan: string; amount_paise: number; status: string; provider_ref: string | null; end?: Date }>();
+  const subs = new Map<
+    string,
+    {
+      id: string;
+      parent_id: string;
+      student_id: string;
+      plan: string;
+      amount_paise: number;
+      status: string;
+      provider_ref: string | null;
+      end?: Date;
+    }
+  >();
   const commissions: { teacherId: string; amount: number }[] = [];
   const deps: JobDeps = {
     repo,
@@ -97,7 +117,13 @@ async function world() {
   await repo.updateParent(parent.id, { report_lang: "mr", voice_lang: "mr" });
   await repo.linkParentStudent(parent.id, student.id, { subjects: ["science", "maths", "english"] });
   const path = await media.saveWhatsAppMedia("m1", "t");
-  const copy = await repo.createCopy({ uploaded_by: tc.id, source: "teacher", paper_id: paper.id, student_id: student.id, page_paths: [path] });
+  const copy = await repo.createCopy({
+    uploaded_by: tc.id,
+    source: "teacher",
+    paper_id: paper.id,
+    student_id: student.id,
+    page_paths: [path],
+  });
   return { repo, media, ai, sent, voices, deps, teacher, student, parent, copy, pc, subs, commissions };
 }
 

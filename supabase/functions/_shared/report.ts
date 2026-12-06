@@ -32,9 +32,9 @@ export async function writeReport(ai: AIProvider, input: ReportInput, voiceLang:
       `Write in ${LANG_NAMES[input.lang]} for the written parts ("preview" and "full"), and in ${
         LANG_NAMES[voiceLang]
       } for "voice_script". Use the native script of each language.`,
-      `Child: ${input.childName ?? "your child"}, Std ${input.standard ?? ""}, subject: ${subject}. Checked with teacher ${
-        input.teacherName ?? ""
-      }.`,
+      `Child: ${input.childName ?? "your child"}, Std ${
+        input.standard ?? ""
+      }, subject: ${subject}. Checked with teacher ${input.teacherName ?? ""}.`,
       `Total: ${r.total}/${r.max_total}. Handwriting and presentation: ${r.handwriting_score}/5. Weakest topic: ${r.weakest_topic}.`,
       `Question-wise (English notes):\n${lines.join("\n")}`,
       `Practice questions (translate them): ${JSON.stringify(r.practice_questions)}`,
@@ -45,7 +45,11 @@ export async function writeReport(ai: AIProvider, input: ReportInput, voiceLang:
     ].join("\n\n"),
     temperature: 0.3,
   });
-  return { preview: String(res.preview ?? ""), full: String(res.full ?? ""), voice_script: String(res.voice_script ?? "") };
+  return {
+    preview: String(res.preview ?? ""),
+    full: String(res.full ?? ""),
+    voice_script: String(res.voice_script ?? ""),
+  };
 }
 
 /** Teacher-facing summary in the teacher's menu language (no AI needed). */
@@ -53,7 +57,9 @@ export function teacherSummary(roll: string, r: MarkingResult): string {
   const flagged = r.marks.filter((m) => m.needs_teacher);
   const lines = r.marks.map((m) => `Q${m.q}: ${m.awarded}/${m.max}${m.needs_teacher ? " ⚠️" : ""}`);
   const tail = flagged.length
-    ? `\n\n⚠️ Please confirm ${flagged.map((m) => `Q${m.q} (${m.reason_for_flag})`).join(", ")}.\nReply *ok ${roll}* to accept, or *fix ${roll} q<no> <marks> <reason>*.`
+    ? `\n\n⚠️ Please confirm ${
+      flagged.map((m) => `Q${m.q} (${m.reason_for_flag})`).join(", ")
+    }.\nReply *ok ${roll}* to accept, or *fix ${roll} q<no> <marks> <reason>*.`
     : "";
   return `Roll ${roll}: *${r.total}/${r.max_total}*\n${lines.join("\n")}${tail}`;
 }

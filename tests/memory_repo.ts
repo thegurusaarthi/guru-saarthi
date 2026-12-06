@@ -11,8 +11,13 @@ export class MemoryRepo implements Repo {
   teachers = new Map<string, Teacher>();
   students = new Map<string, Student>();
   parents = new Map<string, Parent>();
-  links: { parent_id: string; student_id: string; subjects: Subject[]; consent_at?: string; learning_opt_out: boolean }[] =
-    [];
+  links: {
+    parent_id: string;
+    student_id: string;
+    subjects: Subject[];
+    consent_at?: string;
+    learning_opt_out: boolean;
+  }[] = [];
   papers = new Map<string, Paper>();
   copies = new Map<string, Copy & { created: number }>();
   corrections: Correction[] = [];
@@ -77,7 +82,9 @@ export class MemoryRepo implements Repo {
     const existing = await this.getStudent(teacherId, rollNo);
     if (existing) {
       const s = this.students.get(existing.id)!;
-      for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== null) (s as unknown as Record<string, unknown>)[k] = v;
+      for (const [k, v] of Object.entries(f)) {
+        if (v !== undefined && v !== null) (s as unknown as Record<string, unknown>)[k] = v;
+      }
       return structuredClone(s);
     }
     const s: Student = {
@@ -135,7 +142,11 @@ export class MemoryRepo implements Repo {
       learning_opt_out: l.learning_opt_out,
     }));
   }
-  async updateParentLink(parentId: string, studentId: string, patch: { subjects?: Subject[]; learning_opt_out?: boolean }) {
+  async updateParentLink(
+    parentId: string,
+    studentId: string,
+    patch: { subjects?: Subject[]; learning_opt_out?: boolean },
+  ) {
     const l = this.links.find((x) => x.parent_id === parentId && x.student_id === studentId);
     if (l) Object.assign(l, patch);
   }
@@ -207,7 +218,9 @@ export class MemoryRepo implements Repo {
     Object.assign(this.copies.get(cid)!, structuredClone(patch));
   }
   async latestCopyForStudent(studentId: string) {
-    const all = [...this.copies.values()].filter((c) => c.student_id === studentId).sort((a, b) => a.created - b.created);
+    const all = [...this.copies.values()].filter((c) => c.student_id === studentId).sort((a, b) =>
+      a.created - b.created
+    );
     return all.length ? structuredClone(all[all.length - 1]) : null;
   }
 

@@ -1,0 +1,55 @@
+// WhatsApp webhook: GET = Meta verification handshake, POST = incoming messages.
+// Replies to Meta within a few seconds; slow work (marking, reports) goes to the job queue.
+
+import { handleMessage } from "../_shared/conversation.ts";
+import { env, services } from "../_shared/env.ts";
+import { parseWebhook, verifySignature } from "../_shared/whatsapp.ts";
+
+Deno.serve(async (req) => {
+  const url = new URL(req.url);
+
+  if (req.method === "GET") {
+    const ok = url.searchParams.get("hub.mode") === "subscribe" &&
+      url.searchParams.get("hub.verify_token") === env("WHATSAPP_VERIFY_TOKEN");
+    return ok ? new Response(url.searchParams.get("hub.challenge") ?? "") : new Response("forbidden", { status: 403 });
+  }
+  if (req.method !== "POST") return new Response("method not allowed", { status: 405 });
+
+  const raw = await req.text();
+  if (!(await verifySignature(raw, req.headers.get("x-hub-signature-256"), env("WHATSAPP_APP_SECRET")))) {
+    return new Response("bad signature", { status: 401 });
+  }
+
+  const msgs = parseWebhook(JSON.parse(raw));
+  if (!msgs.length) return new Response("ok");
+
+  const s = services();
+  const work = (async () => {
+    for (const msg of msgs) {
+      try {
+        // Ignore repeats: Meta retries deliveries it thinks failed.
+        const { error } = await s.db.from("message_log").insert({
+          direction: "in",
+          kind: msg.type,
+          wa_message_id: msg.id,
+        });
+        if (error?.code === "23505") continue;
+        await s.wa.markRead(msg.id).catch(() => {});
+        const out = await handleMessage(msg, {
+          repo: s.repo,
+          media: s.media,
+          businessNumber: env("WHATSAPP_DISPLAY_NUMBER"),
+        });
+        for (const o of out) await s.wa.send(o);
+      } catch (e) {
+        console.error("message failed", msg.id, e);
+      }
+    }
+  })();
+  // Finish in the background so Meta gets its 200 straight away.
+  // deno-lint-ignore no-explicit-any
+  const rt = (globalThis as any).EdgeRuntime;
+  if (rt?.waitUntil) rt.waitUntil(work);
+  else await work;
+  return new Response("ok");
+});

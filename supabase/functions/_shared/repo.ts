@@ -114,7 +114,13 @@ export interface Repo {
   // learning loop
   saveCorrection(c: Correction): Promise<void>;
   findSimilarCorrections(
-    q: { board: Board | null; standard: number | null; subject: Subject | null; question_type: string; question_text: string },
+    q: {
+      board: Board | null;
+      standard: number | null;
+      subject: Subject | null;
+      question_type: string;
+      question_text: string;
+    },
     limit: number,
   ): Promise<Correction[]>;
 

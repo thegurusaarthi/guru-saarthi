@@ -1,0 +1,12 @@
+# Supabase CLI project settings (only what Guru Saarthi needs).
+project_id = "guru-saarthi"
+
+# Webhooks from Meta and Zoho do not carry a Supabase JWT; each function checks its own secret.
+[functions.whatsapp-webhook]
+verify_jwt = false
+
+[functions.zoho-webhook]
+verify_jwt = false
+
+[functions.worker]
+verify_jwt = false

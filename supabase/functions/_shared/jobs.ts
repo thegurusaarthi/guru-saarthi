@@ -28,7 +28,15 @@ export interface JobDeps {
     ): Promise<string>;
     attachPaymentLink(subscriptionId: string, linkId: string): Promise<void>;
     getSubscription(id: string): Promise<
-      { id: string; parent_id: string; student_id: string; plan: string; amount_paise: number; status: string; provider_ref: string | null } | null
+      {
+        id: string;
+        parent_id: string;
+        student_id: string;
+        plan: string;
+        amount_paise: number;
+        status: string;
+        provider_ref: string | null;
+      } | null
     >;
     activateSubscription(id: string, periodEnd: Date): Promise<void>;
     addCommission(teacherId: string, subscriptionId: string, amountPaise: number, month: string): Promise<void>;
@@ -91,13 +99,15 @@ async function jobDraftScheme(paperId: string, deps: JobDeps) {
   if (!teacher) return;
   const { wa } = await waOf(repo, teacher.contact_id);
   const total = drafted.items.reduce((s, i) => s + i.max, 0);
-  const lines = drafted.items.slice(0, 25).map((i) => `${i.q} (${i.max}) ${i.type}: ${i.points.join("; ").slice(0, 90)}`);
+  const lines = drafted.items.slice(0, 25).map((i) =>
+    `${i.q} (${i.max}) ${i.type}: ${i.points.join("; ").slice(0, 90)}`
+  );
   await sender.send({
     kind: "buttons",
     to: wa,
-    body: `${drafted.title || "Paper"} · ${drafted.board ?? ""} Std ${drafted.standard ?? ""} ${drafted.subject ?? ""} · ${total} marks\n\n${
-      lines.join("\n")
-    }`.slice(0, 1000),
+    body: `${drafted.title || "Paper"} · ${drafted.board ?? ""} Std ${drafted.standard ?? ""} ${
+      drafted.subject ?? ""
+    } · ${total} marks\n\n${lines.join("\n")}`.slice(0, 1000),
     buttons: [{ id: `scheme_ok:${paperId}`, title: "Approve ✅" }],
   });
 }
@@ -152,7 +162,11 @@ async function jobMarkCopy(copyId: string, waits: number, deps: JobDeps) {
 
   if (out.status === "photo_rejected") {
     await repo.updateCopy(copyId, { status: "photo_rejected" });
-    await sender.send({ kind: "text", to: uploader.wa, body: t(uploader.lang, "photo_retake", { issues: out.issues.join(", ") }) });
+    await sender.send({
+      kind: "text",
+      to: uploader.wa,
+      body: t(uploader.lang, "photo_retake", { issues: out.issues.join(", ") }),
+    });
     return;
   }
 
@@ -238,7 +252,9 @@ async function jobSendPlans(contactId: string, parentId: string, deps: JobDeps) 
   const created = await payments.createLink({
     plan,
     reference: subId,
-    description: `Guru Saarthi ${plan.code === "all_subjects" ? "all subjects" : "3 subjects"} – Roll ${link.student.roll_no}`,
+    description: `Guru Saarthi ${
+      plan.code === "all_subjects" ? "all subjects" : "3 subjects"
+    } – Roll ${link.student.roll_no}`,
     phone: wa,
   });
   await ops.attachPaymentLink(subId, created.id);
@@ -258,7 +274,12 @@ async function jobPaymentPaid(subscriptionId: string, deps: JobDeps) {
   await ops.activateSubscription(sub.id, end);
   const student = await repo.getStudentById(sub.student_id);
   if (student) {
-    await ops.addCommission(student.teacher_id, sub.id, Math.round(sub.amount_paise * 0.3), now.toISOString().slice(0, 7) + "-01");
+    await ops.addCommission(
+      student.teacher_id,
+      sub.id,
+      Math.round(sub.amount_paise * 0.3),
+      now.toISOString().slice(0, 7) + "-01",
+    );
   }
   const parent = (await repo.getParentsOfStudent(sub.student_id)).find((p) => p.parent.id === sub.parent_id);
   if (parent) await sender.send({ kind: "text", to: parent.wa_id, body: "✅ Payment received. Full reports are on!" });

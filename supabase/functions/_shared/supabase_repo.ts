@@ -44,7 +44,9 @@ export class SupabaseRepo implements Repo {
     return must(await this.db.from("teachers").select("*").eq("id", id).maybeSingle()) as Teacher | null;
   }
   async getTeacherByConsentCode(code: string) {
-    return must(await this.db.from("teachers").select("*").eq("consent_link_code", code).maybeSingle()) as Teacher | null;
+    return must(await this.db.from("teachers").select("*").eq("consent_link_code", code).maybeSingle()) as
+      | Teacher
+      | null;
   }
   async updateTeacher(id: string, patch: Partial<Teacher>) {
     must(await this.db.from("teachers").update(patch).eq("id", id));
@@ -76,7 +78,8 @@ export class SupabaseRepo implements Repo {
     const p = await this.getParentByContact(contactId);
     if (p) return p;
     return must(
-      await this.db.from("parents").upsert({ contact_id: contactId }, { onConflict: "contact_id" }).select("*").single(),
+      await this.db.from("parents").upsert({ contact_id: contactId }, { onConflict: "contact_id" }).select("*")
+        .single(),
     ) as Parent;
   }
   async getParentByContact(contactId: string) {
@@ -103,7 +106,11 @@ export class SupabaseRepo implements Repo {
     ) as unknown as { subjects: Subject[]; learning_opt_out: boolean; students: Student }[];
     return rows.map((r) => ({ student: r.students, subjects: r.subjects, learning_opt_out: r.learning_opt_out }));
   }
-  async updateParentLink(parentId: string, studentId: string, patch: { subjects?: Subject[]; learning_opt_out?: boolean }) {
+  async updateParentLink(
+    parentId: string,
+    studentId: string,
+    patch: { subjects?: Subject[]; learning_opt_out?: boolean },
+  ) {
     must(await this.db.from("parent_students").update(patch).eq("parent_id", parentId).eq("student_id", studentId));
   }
   async getParentsOfStudent(studentId: string) {
@@ -111,7 +118,11 @@ export class SupabaseRepo implements Repo {
       await this.db.from("parent_students")
         .select("subjects, learning_opt_out, parents(*, contacts(wa_id))")
         .eq("student_id", studentId),
-    ) as unknown as { subjects: Subject[]; learning_opt_out: boolean; parents: Parent & { contacts: { wa_id: string } } }[];
+    ) as unknown as {
+      subjects: Subject[];
+      learning_opt_out: boolean;
+      parents: Parent & { contacts: { wa_id: string } };
+    }[];
     const out = [];
     for (const r of rows) {
       const { contacts, ...parent } = r.parents;

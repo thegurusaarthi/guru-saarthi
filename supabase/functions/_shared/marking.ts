@@ -24,8 +24,7 @@ const SCRIPT_GUIDE: Record<Subject, string> = {
     "The answers contain mathematics. Transcribe each step on its own line using plain text maths (x^2, sqrt(), fractions as a/b). Describe any figure briefly in [figure: ...].",
   science:
     "The answers may contain formulas, units, chemical equations and labelled diagrams. Keep units exactly as written. Describe diagrams in [diagram: ...] including every label you can read.",
-  history:
-    "The answers are descriptive. Keep dates, names and the order of points exactly as written.",
+  history: "The answers are descriptive. Keep dates, names and the order of points exactly as written.",
   geography:
     "The answers may contain maps, graphs and diagrams. Describe them in [map: ...] or [diagram: ...] with every label you can read.",
 };
@@ -69,7 +68,9 @@ export async function readCopy(
     ? `Known habits of this student's handwriting (confirmed by the teacher):\n- ${ctx.handwritingNotes.join("\n- ")}`
     : "";
   const labels = ctx.questionLabels.length
-    ? `The paper's question labels are: ${ctx.questionLabels.join(", ")}. Map each answer to its label; use "unlabelled-1", "unlabelled-2"... for answers you cannot map.`
+    ? `The paper's question labels are: ${
+      ctx.questionLabels.join(", ")
+    }. Map each answer to its label; use "unlabelled-1", "unlabelled-2"... for answers you cannot map.`
     : `Use the question numbers the student wrote.`;
   const method = variant === "A"
     ? "Read the pages in order and transcribe each answer as a whole."
@@ -127,7 +128,11 @@ export function roundHalf(n: number): number {
 export async function markCopy(ai: AIProvider, ctx: MarkContext): Promise<MarkingResult> {
   const memoryText = ctx.memory.length
     ? ctx.memory.map((m, i) =>
-      `Example ${i + 1} (${m.subject ?? ""}, ${m.question_type}): question "${m.question_text}". Student wrote: "${m.student_answer_text}". AI first gave ${m.ai_mark}/${m.max_mark}; the teacher corrected it to ${m.correct_mark}/${m.max_mark}. Reason: ${m.reason || "not given"}.`
+      `Example ${i + 1} (${
+        m.subject ?? ""
+      }, ${m.question_type}): question "${m.question_text}". Student wrote: "${m.student_answer_text}". AI first gave ${m.ai_mark}/${m.max_mark}; the teacher corrected it to ${m.correct_mark}/${m.max_mark}. Reason: ${
+        m.reason || "not given"
+      }.`
     ).join("\n")
     : "None yet.";
   const rules = ctx.teacherRules.length ? ctx.teacherRules.map((r) => `- ${r}`).join("\n") : "None yet.";
@@ -135,8 +140,9 @@ export async function markCopy(ai: AIProvider, ctx: MarkContext): Promise<Markin
 
   const raw = await ai.json<RawMarking>({
     role: "mark",
-    system:
-      `You are an experienced ${board} examiner for Std ${ctx.standard ?? "5-12"} ${ctx.subject ?? ""}. You mark strictly by the marking scheme, give step marks the way board examiners do, use only whole or half marks, and never give more than the maximum. You mark only what the student wrote (the transcription), never what they probably meant. Write feedback in simple English for a parent.`,
+    system: `You are an experienced ${board} examiner for Std ${ctx.standard ?? "5-12"} ${
+      ctx.subject ?? ""
+    }. You mark strictly by the marking scheme, give step marks the way board examiners do, use only whole or half marks, and never give more than the maximum. You mark only what the student wrote (the transcription), never what they probably meant. Write feedback in simple English for a parent.`,
     prompt: [
       `Marking scheme (JSON):\n${JSON.stringify(ctx.scheme)}`,
       `Student's answers as transcribed (JSON; [?] = unreadable word):\n${JSON.stringify(ctx.readings)}`,
