@@ -112,7 +112,11 @@ export async function handleMessage(msg: InMsg, deps: EngineDeps): Promise<OutMs
     await repo.updateContact(contact.id, { ui_lang: l });
     contact.ui_lang = l;
     const pending = contact.state_data.pending_join as string | undefined;
-    if (pending) return await startParentJoin(contact, pending, deps);
+    if (pending) {
+      await repo.updateContact(contact.id, { state: "pick_role", state_data: {} });
+      contact.state = "pick_role";
+      return await startParentJoin(contact, pending, deps);
+    }
     await repo.updateContact(contact.id, { state: "pick_role" });
     return [roleButtons(contact.wa_id, l)];
   }
