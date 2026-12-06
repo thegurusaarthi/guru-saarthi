@@ -1,0 +1,85 @@
+// AI provider interface and the Gemini implementation.
+// Every AI call in Guru Saarthi goes through AIProvider so the provider can be swapped in one place.
+
+export interface ImagePart {
+  bytes: Uint8Array;
+  mime: string;
+}
+
+export type ModelRole = "read" | "mark" | "write";
+
+export interface AIRequest {
+  role: ModelRole;
+  system: string;
+  prompt: string;
+  images?: ImagePart[];
+  temperature?: number;
+}
+
+export interface AIProvider {
+  /** Returns parsed JSON produced by the model. */
+  json<T>(req: AIRequest): Promise<T>;
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+export interface GeminiConfig {
+  apiKey: string;
+  /** Model ids are configurable because Google renames models often. Check AI Studio for current ids. */
+  models: Record<ModelRole, string>;
+  fetchFn?: typeof fetch;
+  baseUrl?: string;
+}
+
+export class GeminiProvider implements AIProvider {
+  constructor(private cfg: GeminiConfig) {}
+
+  async json<T>(req: AIRequest): Promise<T> {
+    const model = this.cfg.models[req.role];
+    const base = this.cfg.baseUrl ?? "https://generativelanguage.googleapis.com/v1beta";
+    const parts: unknown[] = [{ text: req.prompt }];
+    for (const img of req.images ?? []) {
+      parts.push({ inline_data: { mime_type: img.mime, data: toBase64(img.bytes) } });
+    }
+    const body = {
+      system_instruction: { parts: [{ text: req.system }] },
+      contents: [{ role: "user", parts }],
+      generationConfig: {
+        temperature: req.temperature ?? 0,
+        responseMimeType: "application/json",
+      },
+    };
+    const f = this.cfg.fetchFn ?? fetch;
+    let lastErr = "";
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const res = await f(`${base}/models/${model}:generateContent`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": this.cfg.apiKey },
+        body: JSON.stringify(body),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const text = data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("");
+        if (!text) throw new Error(`Gemini returned no text: ${JSON.stringify(data).slice(0, 300)}`);
+        return parseJsonLoose<T>(text);
+      }
+      lastErr = `${res.status} ${(await res.text()).slice(0, 300)}`;
+      if (res.status !== 429 && res.status < 500) break;
+      await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
+    }
+    throw new Error(`Gemini error: ${lastErr}`);
+  }
+}
+
+/** Parse JSON even if the model wrapped it in ``` fences. */
+export function parseJsonLoose<T>(text: string): T {
+  const trimmed = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
+  return JSON.parse(trimmed) as T;
+}

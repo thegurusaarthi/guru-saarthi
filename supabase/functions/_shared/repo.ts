@@ -1,0 +1,136 @@
+// Data-access interface. The conversation engine and worker depend only on this interface,
+// so they can be tested with the in-memory implementation in tests/memory_repo.ts.
+
+import type {
+  Board,
+  Contact,
+  Lang,
+  MarkingResult,
+  Parent,
+  QuestionReading,
+  SchemeItem,
+  Student,
+  Subject,
+  Teacher,
+} from "./types.ts";
+
+export interface Paper {
+  id: string;
+  teacher_id: string;
+  board: Board | null;
+  standard: number | null;
+  subject: Subject | null;
+  question_image_paths: string[];
+  key_image_paths: string[];
+  scheme: SchemeItem[] | null;
+  scheme_approved: boolean;
+}
+
+export interface Copy {
+  id: string;
+  paper_id: string | null;
+  student_id: string | null;
+  uploaded_by: string; // contact id
+  source: "teacher" | "parent";
+  subject: Subject | null; // for parent uploads without a paper
+  page_paths: string[];
+  status: string;
+  reading_a: QuestionReading[] | null;
+  reading_b: QuestionReading[] | null;
+  disagreements: string[] | null;
+  result: MarkingResult | null;
+  total: number | null;
+  max_total: number | null;
+}
+
+export interface Correction {
+  copy_id: string | null;
+  teacher_id: string | null;
+  board: Board | null;
+  standard: number | null;
+  subject: Subject | null;
+  question_type: string;
+  question_text: string;
+  student_answer_text: string;
+  ai_mark: number;
+  correct_mark: number;
+  max_mark: number;
+  reason: string;
+}
+
+export interface ParentLink {
+  student: Student;
+  subjects: Subject[];
+  learning_opt_out: boolean;
+}
+
+export interface Repo {
+  // contacts
+  getOrCreateContact(waId: string, profileName?: string): Promise<Contact>;
+  getContact(id: string): Promise<Contact | null>;
+  updateContact(id: string, patch: Partial<Contact>): Promise<void>;
+
+  // teachers
+  createTeacher(contactId: string, fields: Partial<Teacher>): Promise<Teacher>;
+  getTeacherByContact(contactId: string): Promise<Teacher | null>;
+  getTeacher(id: string): Promise<Teacher | null>;
+  getTeacherByConsentCode(code: string): Promise<Teacher | null>;
+  updateTeacher(id: string, patch: Partial<Teacher>): Promise<void>;
+
+  // students and parents
+  upsertStudent(teacherId: string, rollNo: string, fields?: Partial<Student>): Promise<Student>;
+  getStudent(teacherId: string, rollNo: string): Promise<Student | null>;
+  getStudentById(id: string): Promise<Student | null>;
+  updateStudent(id: string, patch: Partial<Student>): Promise<void>;
+  getOrCreateParent(contactId: string): Promise<Parent>;
+  getParentByContact(contactId: string): Promise<Parent | null>;
+  updateParent(id: string, patch: Partial<Parent>): Promise<void>;
+  linkParentStudent(
+    parentId: string,
+    studentId: string,
+    fields: { subjects?: Subject[]; consent_at?: string; consent_text_version?: string },
+  ): Promise<void>;
+  getParentLinks(parentId: string): Promise<ParentLink[]>;
+  updateParentLink(
+    parentId: string,
+    studentId: string,
+    patch: { subjects?: Subject[]; learning_opt_out?: boolean },
+  ): Promise<void>;
+  /** Parents (with contact wa_id and languages) who follow a student. */
+  getParentsOfStudent(
+    studentId: string,
+  ): Promise<{ parent: Parent; wa_id: string; subjects: Subject[]; subscribed: boolean; learning_opt_out: boolean }[]>;
+
+  // papers and copies
+  createPaper(teacherId: string, fields: Partial<Paper>): Promise<Paper>;
+  getPaper(id: string): Promise<Paper | null>;
+  updatePaper(id: string, patch: Partial<Paper>): Promise<void>;
+  latestPaper(teacherId: string): Promise<Paper | null>;
+  createCopy(fields: Partial<Copy> & { uploaded_by: string }): Promise<Copy>;
+  getCopy(id: string): Promise<Copy | null>;
+  updateCopy(id: string, patch: Partial<Copy>): Promise<void>;
+  latestCopyForStudent(studentId: string): Promise<Copy | null>;
+
+  // learning loop
+  saveCorrection(c: Correction): Promise<void>;
+  findSimilarCorrections(
+    q: { board: Board | null; standard: number | null; subject: Subject | null; question_type: string; question_text: string },
+    limit: number,
+  ): Promise<Correction[]>;
+
+  // subscriptions
+  hasActiveSubscription(parentId: string, studentId: string): Promise<boolean>;
+
+  // jobs
+  enqueue(kind: string, payload: Record<string, unknown>, delaySeconds?: number): Promise<void>;
+}
+
+/** Media storage: download from WhatsApp and keep in private storage. */
+export interface MediaStore {
+  /** Download WhatsApp media and store it; returns a storage path. */
+  saveWhatsAppMedia(mediaId: string, folder: string): Promise<string>;
+  /** Read a stored file as bytes plus mime type. */
+  read(path: string): Promise<{ bytes: Uint8Array; mime: string }>;
+}
+
+export type { Lang };
