@@ -182,7 +182,7 @@ export class WhatsAppClient {
     const form = new FormData();
     form.append("messaging_product", "whatsapp");
     form.append("type", mime);
-    form.append("file", new Blob([bytes], { type: mime }), filename);
+    form.append("file", new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mime }), filename);
     const res = await this.f(`https://graph.facebook.com/${GRAPH_VERSION}/${this.cfg.phoneNumberId}/media`, {
       method: "POST",
       headers: { authorization: `Bearer ${this.cfg.token}` },
