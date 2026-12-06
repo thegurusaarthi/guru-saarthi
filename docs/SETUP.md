@@ -1,0 +1,112 @@
+# Guru Saarthi — setup guide
+
+Follow the steps in order. **Never paste keys, tokens or passwords into a chat.** They go only into GitHub secrets,
+Supabase secrets or Supabase Vault, as described below.
+
+Time needed: about 45 minutes, plus waiting time for Meta and Zoho reviews.
+
+---
+
+## 1. GitHub secrets (repository → Settings → Secrets and variables → Actions)
+
+| Secret                      | Where to get it                                                 | Status    |
+| --------------------------- | --------------------------------------------------------------- | --------- |
+| `GEMINI_API_KEY`            | Google AI Studio → API keys (project with billing on)           | done      |
+| `SUPABASE_URL`              | Supabase → Project Settings → API → Project URL                 | done      |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API → `service_role`              | done      |
+| `SUPABASE_DB_PASSWORD`      | the database password you chose                                 | done      |
+| `SUPABASE_ACCESS_TOKEN`     | supabase.com → your avatar → Account → Access Tokens → Generate | **to do** |
+| `SUPABASE_PROJECT_REF`      | the part before `.supabase.co` in your Project URL              | **to do** |
+| `WHATSAPP_PHONE_NUMBER_ID`  | `1499436666587440` (test number)                                | **to do** |
+
+The last three let the **Deploy to Supabase** workflow push the database and functions automatically.
+
+## 2. Deploy
+
+1. Merge the pull request into `main` (or open **Actions → Deploy to Supabase → Run workflow**).
+2. The workflow creates all tables and deploys three functions: `whatsapp-webhook`, `worker`, `zoho-webhook`.
+
+## 3. Supabase function secrets (Supabase → Edge Functions → Secrets)
+
+`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are provided to functions automatically. Add:
+
+| Secret                     | Value                                                  |
+| -------------------------- | ------------------------------------------------------ |
+| `GEMINI_API_KEY`           | same key as in GitHub                                  |
+| `WHATSAPP_TOKEN`           | permanent token from step 4                            |
+| `WHATSAPP_PHONE_NUMBER_ID` | `1499436666587440`                                     |
+| `WHATSAPP_APP_SECRET`      | Meta app → App settings → Basic → App secret           |
+| `WHATSAPP_VERIFY_TOKEN`    | any long random text you make up (used once in step 4) |
+| `WHATSAPP_DISPLAY_NUMBER`  | `15556532287` for the test number (digits only)        |
+| `WORKER_SECRET`            | another long random text you make up                   |
+| `ZOHO_WEBHOOK_KEY`         | another long random text (used in step 6)              |
+
+Optional:
+
+| Secret                                                         | Purpose                                                                                                 |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `GEMINI_MODEL_READ`, `GEMINI_MODEL_MARK`, `GEMINI_MODEL_WRITE` | Override model ids (default `gemini-3.5-flash-lite`). Check the exact ids in AI Studio.                 |
+| `TTS_MODEL`, `TTS_VOICE`                                       | Turns on voice notes. Use the current Gemini-TTS model id from Google Cloud docs; voice default `Kore`. |
+
+## 4. WhatsApp (Meta)
+
+Already done: app **Guru Saarthi Dev**, test number **+1 555 653 2287**, your number verified as a test recipient. The
+test number can only message up to 5 verified numbers — enough for building and a tiny pilot.
+
+**Permanent token** (the one on the API Setup page expires in 24 hours):
+
+1. Open business.facebook.com → Settings → Users → **System users** → Add → name `guru-saarthi-bot`, role Admin.
+2. **Assign assets**: the app _Guru Saarthi Dev_ (full control) and your WhatsApp account (full control).
+3. **Generate token** → app _Guru Saarthi Dev_ → expiry **Never** → permissions `whatsapp_business_messaging` and
+   `whatsapp_business_management`.
+4. Copy it straight into the Supabase secret `WHATSAPP_TOKEN`.
+
+**Webhook**:
+
+1. Meta app → WhatsApp → **Configuration** → Webhook → Edit.
+2. Callback URL: `https://<project-ref>.supabase.co/functions/v1/whatsapp-webhook`
+3. Verify token: the same text as `WHATSAPP_VERIFY_TOKEN`. Click **Verify and save**.
+4. Under Webhook fields, **Subscribe** to `messages`.
+
+**Test**: from your phone, send `Hi` to +1 555 653 2287. You should get the language menu.
+
+**Going live later** needs a real number not already on WhatsApp, business verification and display-name approval in
+Meta Business Manager.
+
+## 5. Background worker (Supabase → SQL Editor)
+
+Run once, with your own values:
+
+```sql
+select vault.create_secret('https://<project-ref>.supabase.co', 'project_url');
+select vault.create_secret('<same text as WORKER_SECRET>', 'worker_secret');
+```
+
+The migration already schedules the worker every minute and a daily 03:00 IST clean-up of photos older than 30 days.
+
+## 6. Zoho Payments, Billing and Books
+
+1. Create the Zoho Payments account (India) and finish verification (Zoho says 2–3 business days).
+2. Connect it to Zoho Books and Zoho Billing so payments land in your accounts with GST invoices.
+3. API access: open api-console.zoho.in → **Self Client** → generate a code with scopes
+   `ZohoPay.payments.CREATE,ZohoPay.payments.READ` → exchange it for a refresh token. Add Supabase secrets
+   `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_REFRESH_TOKEN`, `ZOHO_PAYMENTS_ACCOUNT_ID`.
+4. Webhook: Zoho Payments → Settings → Developer Space → Webhooks → URL
+   `https://<project-ref>.supabase.co/functions/v1/zoho-webhook?key=<ZOHO_WEBHOOK_KEY>`, event `payment_link.paid`.
+
+Until step 3 is done, the bot cannot create payment links; parents who type _plans_ get a polite "not understood" reply.
+
+## 7. Gold set (accuracy testing)
+
+1. Collect teacher-marked copies with parents' consent and names covered.
+2. Build `cases.json` as described at the top of `eval/run_gold_set.ts`, zip it with the images as `goldset.zip`.
+3. Supabase → Storage → create a **private** bucket `goldset` → upload `goldset.zip`.
+4. GitHub → Actions → **Gold-set evaluation** → Run workflow. Results appear in the run summary.
+
+A question type should leave teacher-confirm mode only when "Unflagged within ½" is at least 90%.
+
+## 8. Before real parents use it
+
+- Have a native speaker review the Marathi and Hindi texts in `supabase/functions/_shared/i18n.ts`.
+- Have a lawyer review the consent text (`consent` key) against the DPDP Rules.
+- Upgrade Supabase to Pro so the project never pauses.
