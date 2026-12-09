@@ -53,9 +53,11 @@ const en: Dict = {
     "Done ✅ After every test you will get your child's marks here for free.\nFor the full report (where marks were lost, voice note and practice questions):\n• 3 subjects: ₹129/month\n• All subjects: ₹199/month\nType *plans* to subscribe. Type *language* or *subjects* to change your choices.",
   invalid: "Sorry, I didn't understand that. Type *help* for options.",
   help_parent:
-    "Options:\n• *plans* – subscribe for full reports\n• *language* – change report or voice language\n• *subjects* – change subjects\n• send a photo of a school test copy with the subject as caption (subscribers)\n• *optout* – don't use corrected answers for learning\n• *delete* – remove your data",
+    "Options:\n• *plans* – subscribe for full reports\n• *language* – change report or voice language\n• *subjects* – change subjects\n• send a photo of a school test copy with the subject as caption (subscribers)\n• *cancel* – stop your plan renewing\n• *optout* – don't use corrected answers for learning\n• *delete* – remove your data",
   photo_retake:
     "This photo is hard to read ({issues}). Please retake it: flat page, good light, whole page in the frame, no shadow.",
+  cancel_done:
+    "Your plan will not renew. Reports continue until the end of the period you paid for. Within 7 days of your first payment? Email help@flairbary.in for a full refund.",
   optout_done: "Done. Your child's answers will not be used to improve the checker.",
   delete_requested: "Your request to delete your data is recorded. It will be completed within 7 days.",
 };
@@ -108,6 +110,8 @@ const mr: Dict = {
     "पर्याय:\n• *plans* – संपूर्ण अहवालासाठी सदस्यता\n• *language* – अहवाल किंवा व्हॉइस नोटची भाषा बदला\n• *subjects* – विषय बदला\n• शाळेतील चाचणीच्या उत्तरपत्रिकेचा फोटो विषयाच्या नावासह पाठवा (सदस्यांसाठी)\n• *optout* – दुरुस्त उत्तरे शिकण्यासाठी वापरू नका\n• *delete* – आपला डेटा हटवा",
   photo_retake:
     "हा फोटो वाचायला अवघड आहे ({issues}). कृपया पुन्हा काढा: पान सपाट, चांगला प्रकाश, संपूर्ण पान फ्रेममध्ये, सावली नको.",
+  cancel_done:
+    "आपली योजना पुढे नूतनीकृत होणार नाही. भरलेल्या कालावधीच्या शेवटपर्यंत अहवाल मिळत राहतील. पहिल्या पेमेंटपासून 7 दिवसांच्या आत असल्यास संपूर्ण परताव्यासाठी help@flairbary.in वर ईमेल करा.",
   optout_done: "ठीक आहे. आपल्या पाल्याची उत्तरे तपासणी सुधारण्यासाठी वापरली जाणार नाहीत.",
   delete_requested: "डेटा हटवण्याची आपली विनंती नोंदवली आहे. 7 दिवसांत पूर्ण होईल.",
 };
@@ -159,6 +163,8 @@ const hi: Dict = {
   help_parent:
     "विकल्प:\n• *plans* – पूरी रिपोर्ट के लिए सदस्यता\n• *language* – रिपोर्ट या वॉइस नोट की भाषा बदलें\n• *subjects* – विषय बदलें\n• स्कूल टेस्ट की कॉपी की फ़ोटो विषय के नाम के साथ भेजें (सदस्यों के लिए)\n• *optout* – सुधारे गए उत्तर सीखने के लिए न इस्तेमाल करें\n• *delete* – अपना डेटा हटाएँ",
   photo_retake: "यह फ़ोटो पढ़ना मुश्किल है ({issues})। कृपया दोबारा लें: पन्ना सीधा, अच्छी रोशनी, पूरा पन्ना फ़्रेम में, छाया नहीं।",
+  cancel_done:
+    "आपका प्लान आगे रिन्यू नहीं होगा। भुगतान की गई अवधि के अंत तक रिपोर्ट मिलती रहेंगी। पहले भुगतान के 7 दिनों के भीतर हों तो पूरे रिफ़ंड के लिए help@flairbary.in पर ईमेल करें।",
   optout_done: "ठीक है। आपके बच्चे के उत्तर जाँच सुधारने में इस्तेमाल नहीं होंगे।",
   delete_requested: "डेटा हटाने का आपका अनुरोध दर्ज हो गया है। 7 दिनों में पूरा होगा।",
 };

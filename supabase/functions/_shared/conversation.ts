@@ -588,6 +588,10 @@ async function parentFlow(
     }
     return [text(to, t(lang, "optout_done"))];
   }
+  if (lower === "cancel") {
+    await repo.enqueue("cancel_request", { contact_id: contact.id, parent_id: parent.id });
+    return [text(to, t(lang, "cancel_done"))];
+  }
   if (lower === "delete") {
     await repo.enqueue("delete_request", { contact_id: contact.id });
     return [text(to, t(lang, "delete_requested"))];

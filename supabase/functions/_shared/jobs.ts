@@ -41,6 +41,7 @@ export interface JobDeps {
     activateSubscription(id: string, periodEnd: Date): Promise<void>;
     addCommission(teacherId: string, subscriptionId: string, amountPaise: number, month: string): Promise<void>;
     deleteParentData(contactId: string): Promise<void>;
+    cancelSubscriptions(parentId: string): Promise<void>;
   };
   now?: () => Date;
 }
@@ -71,6 +72,8 @@ export async function runJob(kind: string, payload: Record<string, unknown>, dep
       return await jobPaymentPaid(payload.subscription_id as string, deps);
     case "learn_from_fix":
       return await jobLearnFromFix(payload, deps);
+    case "cancel_request":
+      return await deps.ops.cancelSubscriptions(payload.parent_id as string);
     case "delete_request":
       return await deps.ops.deleteParentData(payload.contact_id as string);
     default:

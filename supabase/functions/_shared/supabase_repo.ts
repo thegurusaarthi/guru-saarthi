@@ -187,7 +187,7 @@ export class SupabaseRepo implements Repo {
   async hasActiveSubscription(parentId: string, studentId: string) {
     const rows = must(
       await this.db.from("subscriptions").select("id").eq("parent_id", parentId).eq("student_id", studentId)
-        .eq("status", "active").gt("current_period_end", new Date().toISOString()).limit(1),
+        .in("status", ["active", "cancelled"]).gt("current_period_end", new Date().toISOString()).limit(1),
     ) as unknown[];
     return rows.length > 0;
   }

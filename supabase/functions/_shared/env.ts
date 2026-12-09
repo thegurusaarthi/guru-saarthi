@@ -87,6 +87,12 @@ export function services() {
       });
       if (error) throw error;
     },
+    async cancelSubscriptions(parentId) {
+      // Stops renewal; access continues until current_period_end.
+      const { error } = await db.from("subscriptions").update({ status: "cancelled" }).eq("parent_id", parentId)
+        .in("status", ["active", "pending"]);
+      if (error) throw error;
+    },
     async deleteParentData(contactId) {
       // Removes the parent, their consent links and subscriptions (cascade). The teacher's own
       // student record and marks stay, as they belong to the teacher's batch.

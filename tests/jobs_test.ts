@@ -94,6 +94,7 @@ async function world() {
       },
       addCommission: async (teacherId, _sub, amount) => void commissions.push({ teacherId, amount }),
       deleteParentData: async () => {},
+      cancelSubscriptions: async () => {},
     },
     now: () => new Date("2027-01-10T10:00:00Z"),
   };
