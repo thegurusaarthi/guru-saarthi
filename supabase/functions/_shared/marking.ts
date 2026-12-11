@@ -39,6 +39,8 @@ export interface PhotoCheck {
 export async function checkPhotos(ai: AIProvider, pages: ImagePart[]): Promise<PhotoCheck> {
   const res = await ai.json<{ pages: { readable: boolean; issues: string[] }[] }>({
     role: "read",
+    purpose: "photo_check",
+    mediaResolution: "medium", // enough to judge blur and cut-off pages, at half the image tokens
     system:
       "You check photos of handwritten school answer sheets before they are read. Be strict but fair: only reject a page if a careful teacher could not read most of it.",
     prompt:
@@ -77,6 +79,7 @@ export async function readCopy(
     : "First transcribe every line exactly as written, top to bottom on every page, then group the lines by question.";
   const res = await ai.json<{ answers: QuestionReading[] }>({
     role: "read",
+    purpose: "read",
     system:
       "You are a careful transcriber of Indian school students' handwritten answer sheets. You transcribe exactly what is written, including mistakes. You never complete, correct or improve an answer. If a word cannot be read, write [?] in its place. If most of an answer cannot be read, set illegible to true.",
     prompt: [
@@ -140,6 +143,7 @@ export async function markCopy(ai: AIProvider, ctx: MarkContext): Promise<Markin
 
   const raw = await ai.json<RawMarking>({
     role: "mark",
+    purpose: "mark",
     system: `You are an experienced ${board} examiner for Std ${ctx.standard ?? "5-12"} ${
       ctx.subject ?? ""
     }. You mark strictly by the marking scheme, give step marks the way board examiners do, use only whole or half marks, and never give more than the maximum. You mark only what the student wrote (the transcription), never what they probably meant. Write feedback in simple English for a parent.`,
@@ -277,6 +281,7 @@ export async function draftScheme(
 ): Promise<DraftedScheme> {
   return await ai.json<DraftedScheme>({
     role: "mark",
+    purpose: "scheme",
     system:
       "You are an experienced Maharashtra teacher who writes marking schemes for State Board, CBSE and ICSE papers, Std 5 to 12. Schemes follow the board's step-marking style and use whole or half marks.",
     prompt: [

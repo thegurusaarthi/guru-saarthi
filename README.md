@@ -1,7 +1,10 @@
-# Guru Saarthi (गुरु सारथी)
+# Flairbary
 
-AI answer-copy checking on WhatsApp for tuition teachers in Maharashtra (State Board, CBSE, ICSE; Std 5–12). Teachers
-send photos of answer copies; parents get reports and voice notes in the language they choose.
+AI answer-copy checking on WhatsApp for tuition classes, schools, junior colleges and degree colleges in Maharashtra
+(State Board, CBSE, ICSE; Std 5–12; degree courses). Teachers send photos of answer copies; parents and students get
+reports, voice notes, progress tracking and a study helper in the language they choose.
+
+Plans and prices (12 Dec 2026) are in `supabase/functions/_shared/billing.ts` and on the website (`website/build.py`).
 
 **Setup:** see [docs/SETUP.md](docs/SETUP.md).
 
@@ -15,9 +18,14 @@ Teacher / parent ── WhatsApp ──▶ whatsapp-webhook ──▶ conversati
                         draft_scheme   read the question paper (+ key) into a marking scheme
                         mark_copy      photo check → two independent readings (no key) → compare
                                        → mark with past corrections, teacher rules, handwriting notes
-                        send_report    preview (free) or full report + voice note (paid), parent's language
-                        send_plans     Zoho Payments link
-                        payment_paid   confirm with Zoho, activate plan, book 30% teacher commission
+                        send_report    first full report free, then preview (free) or full report + voice note
+                                       (paid), with progress against earlier tests and the class logo
+                        send_plans     plan menu, referral credit, Zoho Payments link
+                        payment_paid   confirm with Zoho, activate plan, 30% commission (schools and colleges
+                                       only when half the division pays), Teacher Pro
+                        referral_check after the 7-day refund window; every 10 referrals = ₹300 credit (5 months)
+                        assistant_reply study helper (text, or voice up to 3 a day), guides rather than solves
+                        class_sheet / institution_report / monthly_digest  analysis and monthly summary
                         learn_from_fix turn a teacher's correction into a marking rule
 Zoho ── payment_link.paid ──▶ zoho-webhook ──▶ payment_paid job
 ```
@@ -33,6 +41,10 @@ Zoho ── payment_link.paid ──▶ zoho-webhook ──▶ payment_paid job
 | `supabase/functions/_shared/report.ts`, `tts.ts` | Parent reports and voice notes                         |
 | `supabase/functions/_shared/i18n.ts`             | Bot texts in English, Marathi, Hindi                   |
 | `supabase/functions/_shared/payments.ts`         | Zoho Payments                                          |
+| `supabase/functions/_shared/billing.ts`          | Plans, copy limits, commission, referral credit rules  |
+| `supabase/functions/_shared/accounts.ts`         | Institutions, limits, credit, study helper data access |
+| `supabase/functions/_shared/assistant.ts`        | Study helper                                           |
+| `supabase/functions/_shared/analysis.ts`         | Result sheets and Principal / HoD analysis             |
 | `supabase/functions/_shared/ai.ts`               | The one place that calls the AI provider               |
 | `tests/`                                         | Unit tests with an in-memory database and a fake AI    |
 | `eval/run_gold_set.ts`                           | Accuracy test on real teacher-marked copies            |
@@ -45,6 +57,15 @@ Zoho ── payment_link.paid ──▶ zoho-webhook ──▶ payment_paid job
 - `ok 12` — accept flagged marks for roll 12
 - `fix 12 q3 2 reason` — change a mark; saved as a correction the checker learns from
 - `code` — show the parent join link
+- `sheet` — result sheet for the latest paper (with suggestions on Teacher Pro, schools and colleges)
+- `pro` — Teacher Pro payment link; photo + caption `logo` — logo on reports (Pro, schools, colleges)
+- School and college staff: `STAFF <code>` to join, then `class 8A` to choose the class
+- Principal / Head of Department: `report` — whole-institution analysis for the last 30 days
+
+## Parent commands
+
+`plans`, `refer`, `storage` (keep copies for the school year), `language`, `subjects`, `cancel`, `optout`, `delete`; any
+other message (or a voice note) on a paid plan goes to the study helper.
 
 ## Development
 
@@ -63,3 +84,7 @@ deno fmt && deno lint
 - Similar-correction search uses filters (board, standard, subject, question type), not embeddings yet.
 - Image clean-up (deskew, shadow removal) is not done before reading; the photo check asks for retakes.
 - Teacher payouts are recorded in `commissions`; paying them and booking in Zoho Books is manual.
+- Reports, monthly summaries and referral messages are sent as free-form WhatsApp messages. Outside the 24-hour window
+  Meta only delivers approved templates: create utility templates for "report ready" and the monthly summary before
+  launch.
+- School and college onboarding (institution, standards, divisions, fee) is set up by staff with SQL (see SETUP).

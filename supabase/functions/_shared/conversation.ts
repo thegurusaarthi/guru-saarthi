@@ -1,6 +1,8 @@
 // WhatsApp conversation engine: sign-up for teachers and parents, copy intake, corrections.
 // Pure logic over the Repo and MediaStore interfaces; returns the messages to send.
 
+import type { Accounts, Division } from "./accounts.ts";
+import { academicYearEnd, divisionAllowance, monthStartIST, teacherAllowance } from "./billing.ts";
 import { LANG_NAMES, subjectName, t } from "./i18n.ts";
 import type { MediaStore, Repo } from "./repo.ts";
 import {
@@ -11,8 +13,10 @@ import {
   type Lang,
   LANGS,
   type OutMsg,
+  type Student,
   type Subject,
   SUBJECTS,
+  type Teacher,
 } from "./types.ts";
 
 export interface EngineDeps {
@@ -20,8 +24,13 @@ export interface EngineDeps {
   media: MediaStore;
   /** Business WhatsApp number in international format without +, for wa.me links. */
   businessNumber: string;
+  accounts: Accounts;
+  /** Public website, for referral links. */
+  siteUrl?: string;
   now?: () => Date;
 }
+
+const SITE = "https://flairbary.in";
 
 const CONSENT_VERSION = "2026-12-v1";
 
@@ -114,6 +123,35 @@ export function parentJoinLink(businessNumber: string, code: string): string {
   return `https://wa.me/${businessNumber}?text=${encodeURIComponent(`JOIN ${code}`)}`;
 }
 
+/** Referral link on the website; it opens WhatsApp with "JOIN <class code> REF <parent code>". */
+export function referralLink(siteUrl: string, classCode: string, refCode: string): string {
+  return `${siteUrl}/join.html?code=${encodeURIComponent(classCode)}&ref=${encodeURIComponent(refCode)}`;
+}
+
+/** "8A", "8 a", "FY BCom B" -> a key that ignores spaces and case. */
+export function divisionKey(standard: string, name: string): string {
+  return `${standard}${name}`.replace(/\s+/g, "").toLowerCase();
+}
+
+export function findDivision(divisions: Division[], input: string): Division | null {
+  const want = input.replace(/\s+/g, "").toLowerCase();
+  return divisions.find((d) => divisionKey(d.standard_label, d.name) === want) ?? null;
+}
+
+function divisionList(divisions: Division[]): string {
+  return divisions.map((d) => `${d.standard_label}${d.name}`).join(", ");
+}
+
+/** Find a student for a teacher: by division for school and college staff, by teacher for tuition. */
+async function findStudent(teacher: Teacher, roll: string, deps: EngineDeps): Promise<Student | null> {
+  if (teacher.institution_id) {
+    return teacher.current_division_id
+      ? await deps.accounts.getDivisionStudent(teacher.current_division_id, roll.toUpperCase())
+      : null;
+  }
+  return await deps.repo.getStudent(teacher.id, roll.toUpperCase());
+}
+
 // ---------- engine ----------
 
 export async function handleMessage(msg: InMsg, deps: EngineDeps): Promise<OutMsg[]> {
@@ -124,8 +162,21 @@ export async function handleMessage(msg: InMsg, deps: EngineDeps): Promise<OutMs
   const lower = body.toLowerCase();
 
   // A parent join link can arrive at any point and always starts the parent flow.
-  const join = body.match(/^join\s+([a-z0-9]{6,12})$/i);
-  if (join) return await startParentJoin(contact, join[1].toLowerCase(), deps);
+  const join = body.match(/^join\s+([a-z0-9]{6,12})(?:\s+ref\s+([a-z0-9]{4,10}))?$/i);
+  if (join) return await startParentJoin(contact, join[1].toLowerCase(), deps, join[2]?.toUpperCase());
+
+  // School and college staff join with the staff code we give the institution.
+  const staff = body.match(/^staff\s+([a-z0-9]{6})$/i);
+  if (staff) return await staffJoin(contact, staff[1].toUpperCase(), deps);
+
+  // Principal or Head of Department: whole-institution analysis.
+  if (/^(school |college |department )?report$/i.test(body)) {
+    const inst = await deps.accounts.getInstitutionByAdmin(contact.id);
+    if (inst) {
+      await repo.enqueue("institution_report", { institution_id: inst.id, contact_id: contact.id });
+      return [];
+    }
+  }
 
   // Language pick from the very first menu.
   if (msg.replyId?.startsWith("ui_lang:")) {
@@ -134,9 +185,10 @@ export async function handleMessage(msg: InMsg, deps: EngineDeps): Promise<OutMs
     contact.ui_lang = l;
     const pending = contact.state_data.pending_join as string | undefined;
     if (pending) {
+      const ref = contact.state_data.pending_ref as string | undefined;
       await repo.updateContact(contact.id, { state: "pick_role", state_data: {} });
       contact.state = "pick_role";
-      return await startParentJoin(contact, pending, deps);
+      return await startParentJoin(contact, pending, deps, ref);
     }
     await repo.updateContact(contact.id, { state: "pick_role" });
     return [roleButtons(contact.wa_id, l)];
@@ -190,6 +242,7 @@ async function teacherFlow(
   const lang = contact.ui_lang;
   const to = contact.wa_id;
   const sd = contact.state_data;
+  const now = deps.now ?? (() => new Date());
 
   switch (contact.state) {
     case "t_name": {
@@ -239,10 +292,23 @@ async function teacherFlow(
   if (msg.type === "image" || msg.type === "document") {
     if (!msg.mediaId) return [text(to, t(lang, "invalid"))];
     const caption = (msg.text ?? "").trim().toLowerCase();
+    if (caption === "logo") {
+      const pro =
+        teacherAllowance(teacher.plan, teacher.plan_until ?? null, now()) > teacherAllowance("free", null, now());
+      if (!pro && !teacher.institution_id) return [text(to, t(lang, "logo_need_pro"))];
+      const logo = await deps.media.saveWhatsAppMedia(msg.mediaId, `logos/${teacher.id}`);
+      if (teacher.institution_id) await deps.accounts.updateInstitution(teacher.institution_id, { logo_path: logo });
+      else await repo.updateTeacher(teacher.id, { logo_path: logo });
+      return [text(to, t(lang, "logo_saved"))];
+    }
+    if (teacher.institution_id && !teacher.current_division_id) return [text(to, t(lang, "need_division"))];
     const path = await deps.media.saveWhatsAppMedia(msg.mediaId, `t/${teacher.id}`);
 
     if (caption === "paper") {
-      const paper = await repo.createPaper(teacher.id, { question_image_paths: [path] });
+      const paper = await repo.createPaper(teacher.id, {
+        question_image_paths: [path],
+        division_id: teacher.current_division_id ?? null,
+      });
       await repo.updateContact(contact.id, { state_data: { open: { type: "paper", id: paper.id, pages: 1 } } });
       return [text(to, t(lang, "paper_started", { n: 1 }))];
     }
@@ -260,10 +326,12 @@ async function teacherFlow(
     if (roll) {
       const paper = await repo.latestPaper(teacher.id);
       if (!paper) return [text(to, t(lang, "need_paper"))];
-      const student = await repo.upsertStudent(teacher.id, roll, {
-        board: paper.board,
-        standard: paper.standard,
-      });
+      const student = teacher.current_division_id
+        ? await deps.accounts.upsertDivisionStudent(teacher.current_division_id, roll, {
+          board: paper.board,
+          standard: paper.standard,
+        })
+        : await repo.upsertStudent(teacher.id, roll, { board: paper.board, standard: paper.standard });
       const copy = await repo.createCopy({
         uploaded_by: contact.id,
         source: "teacher",
@@ -295,14 +363,45 @@ async function teacherFlow(
     return [text(to, t(lang, open.type === "paper" ? "paper_started" : "key_added", { n: pages }))];
   }
 
-  if (lower === "help") return [text(to, t(lang, "help_teacher"))];
+  if (lower === "help") return [text(to, t(lang, teacher.institution_id ? "help_staff" : "help_teacher"))];
+  const cls = lower.match(/^class\s+(.+)$/);
+  if (cls && teacher.institution_id) {
+    const divisions = await deps.accounts.listDivisions(teacher.institution_id);
+    const d = findDivision(divisions, cls[1]);
+    if (!d) return [text(to, t(lang, "division_unknown", { list: divisionList(divisions) }))];
+    await repo.updateTeacher(teacher.id, { current_division_id: d.id });
+    return [text(
+      to,
+      t(lang, "division_set", {
+        division: `${d.standard_label}${d.name}`,
+        link: parentJoinLink(deps.businessNumber, d.join_code),
+      }),
+    )];
+  }
   if (lower === "code") {
+    if (teacher.institution_id) {
+      const d = teacher.current_division_id ? await deps.accounts.getDivision(teacher.current_division_id) : null;
+      if (!d) return [text(to, t(lang, "need_division"))];
+      return [text(to, parentJoinLink(deps.businessNumber, d.join_code))];
+    }
     return [text(to, readyText(contact, teacher.referral_code, teacher.consent_link_code, deps))];
+  }
+  if (lower === "pro" && !teacher.institution_id) {
+    await repo.enqueue("send_teacher_pro", { teacher_id: teacher.id, contact_id: contact.id });
+    return [];
+  }
+  if (lower === "sheet") {
+    const paper = await repo.latestPaper(teacher.id);
+    if (!paper) return [text(to, t(lang, "need_paper"))];
+    await repo.enqueue("class_sheet", { paper_id: paper.id, teacher_id: teacher.id, contact_id: contact.id });
+    return [];
   }
   if (lower === "done") {
     if (!open) return [text(to, t(lang, "nothing_open"))];
     await repo.updateContact(contact.id, { state_data: {} });
     if (open.type === "copy") {
+      const blocked = await checkCopyLimit(teacher, open.id, open.roll ?? "", deps);
+      if (blocked) return [text(to, blocked)];
       await repo.updateCopy(open.id, { status: "queued" });
       await repo.enqueue("mark_copy", { copy_id: open.id });
       return [text(to, t(lang, "copy_done", { roll: open.roll ?? "", pages: open.pages }))];
@@ -317,7 +416,7 @@ async function teacherFlow(
   }
   const ok = lower.match(/^ok\s+(\S+)$/);
   if (ok) {
-    const student = await repo.getStudent(teacher.id, ok[1].toUpperCase());
+    const student = await findStudent(teacher, ok[1], deps);
     const copy = student ? await repo.latestCopyForStudent(student.id) : null;
     if (!copy?.result) return [text(to, t(lang, "fix_bad"))];
     for (const m of copy.result.marks) m.needs_teacher = false;
@@ -329,9 +428,46 @@ async function teacherFlow(
   if (lower.startsWith("fix")) {
     const fix = parseFix(body);
     if (!fix) return [text(to, t(lang, "fix_bad"))];
-    return await applyFix(contact, teacher.id, fix, deps);
+    return await applyFix(contact, teacher, fix, deps);
   }
-  return [text(to, t(lang, "help_teacher"))];
+  return [text(to, t(lang, teacher.institution_id ? "help_staff" : "help_teacher"))];
+}
+
+/** Copies of students without a paid plan count towards the monthly limit. Returns a message when blocked. */
+async function checkCopyLimit(
+  teacher: Teacher,
+  copyId: string,
+  roll: string,
+  deps: EngineDeps,
+): Promise<string | null> {
+  const { repo, accounts } = deps;
+  const copy = await repo.getCopy(copyId);
+  if (!copy?.student_id) return null;
+  if (await accounts.studentHasPlan(copy.student_id)) return null;
+  const now = (deps.now ?? (() => new Date()))();
+  const lang = (await repo.getContact(teacher.contact_id))?.ui_lang ?? "en";
+  let scope: string;
+  let allowance: number;
+  let more: string;
+  if (teacher.institution_id && teacher.current_division_id) {
+    const inst = await accounts.getInstitution(teacher.institution_id);
+    const d = await accounts.getDivision(teacher.current_division_id);
+    const { paying } = await accounts.divisionPaying(teacher.current_division_id);
+    scope = `division:${teacher.current_division_id}`;
+    allowance = divisionAllowance(inst?.kind ?? "school", paying);
+    more = t(lang, "quota_more_division", { link: d ? parentJoinLink(deps.businessNumber, d.join_code) : "" });
+  } else {
+    scope = `teacher:${teacher.id}`;
+    allowance = teacherAllowance(teacher.plan, teacher.plan_until ?? null, now);
+    more = t(lang, "quota_more_teacher");
+  }
+  const used = await accounts.countQuotaCopies(scope, monthStartIST(now));
+  if (used >= allowance) {
+    await repo.updateCopy(copyId, { status: "over_limit" });
+    return t(lang, "quota_reached", { n: allowance, roll, more });
+  }
+  await repo.updateCopy(copyId, { quota_scope: scope });
+  return null;
 }
 
 function readyText(contact: Contact, ref: string, consentCode: string, deps: EngineDeps): string {
@@ -344,13 +480,14 @@ function readyText(contact: Contact, ref: string, consentCode: string, deps: Eng
 
 async function applyFix(
   contact: Contact,
-  teacherId: string,
+  teacher: Teacher,
   fix: { roll: string; q: string; mark: number; reason: string },
   deps: EngineDeps,
 ): Promise<OutMsg[]> {
   const { repo } = deps;
   const lang = contact.ui_lang;
-  const student = await repo.getStudent(teacherId, fix.roll.toUpperCase());
+  const teacherId = teacher.id;
+  const student = await findStudent(teacher, fix.roll, deps);
   const copy = student ? await repo.latestCopyForStudent(student.id) : null;
   const item = copy?.result?.marks.find((m) => m.q.toLowerCase().replace(/^q/, "") === fix.q.replace(/^q/, ""));
   if (!copy || !copy.result || !item) return [text(contact.wa_id, t(lang, "fix_bad"))];
@@ -392,23 +529,55 @@ async function applyFix(
   return [text(contact.wa_id, t(lang, "fix_saved", { roll: fix.roll, q: fix.q, mark }))];
 }
 
+// ---------- school and college staff ----------
+
+async function staffJoin(contact: Contact, staffCode: string, deps: EngineDeps): Promise<OutMsg[]> {
+  const { repo, accounts } = deps;
+  const lang = contact.ui_lang;
+  const inst = await accounts.getInstitutionByStaffCode(staffCode);
+  if (!inst) return [text(contact.wa_id, t(lang, "unknown_code"))];
+  if (contact.role === "parent") return [text(contact.wa_id, t(lang, "invalid"))];
+  let teacher = await repo.getTeacherByContact(contact.id);
+  if (!teacher) teacher = await repo.createTeacher(contact.id, { institution_id: inst.id });
+  else await repo.updateTeacher(teacher.id, { institution_id: inst.id, current_division_id: null });
+  await repo.updateContact(contact.id, { role: "teacher", state: "t_ready", state_data: {} });
+  const divisions = await accounts.listDivisions(inst.id);
+  return [text(contact.wa_id, t(lang, "staff_joined", { school: inst.name, list: divisionList(divisions) }))];
+}
+
 // ---------- parent ----------
 
-async function startParentJoin(contact: Contact, code: string, deps: EngineDeps): Promise<OutMsg[]> {
-  const { repo } = deps;
+type JoinState = {
+  teacher_id?: string;
+  division_id?: string;
+  ref_parent_id?: string | null;
+  consent_at?: string;
+  roll?: string;
+  child_name?: string | null;
+  board?: Board;
+  same_as?: string; // student id of the same child under another class
+  student_id?: string;
+};
+
+async function startParentJoin(contact: Contact, code: string, deps: EngineDeps, ref?: string): Promise<OutMsg[]> {
+  const { repo, accounts } = deps;
   const teacher = await repo.getTeacherByConsentCode(code);
-  if (!teacher) return [text(contact.wa_id, t(contact.ui_lang, "unknown_code"))];
+  const division = teacher ? null : await accounts.getDivisionByJoinCode(code);
+  if (!teacher && !division) return [text(contact.wa_id, t(contact.ui_lang, "unknown_code"))];
   if (contact.role === "teacher") return [text(contact.wa_id, t(contact.ui_lang, "invalid"))];
   if (contact.state === "new" || contact.state === "pick_ui_lang") {
     // Ask for a language first, then come back here.
-    await repo.updateContact(contact.id, { state: "pick_ui_lang", state_data: { pending_join: code } });
+    await repo.updateContact(contact.id, {
+      state: "pick_ui_lang",
+      state_data: { pending_join: code, pending_ref: ref ?? null },
+    });
     return [langList(contact.wa_id, contact.ui_lang, "ui_lang", "pick_lang")];
   }
-  await repo.updateContact(contact.id, {
-    role: "parent",
-    state: "p_consent",
-    state_data: { teacher_id: teacher.id },
-  });
+  const referrer = ref ? await accounts.getParentByReferralCode(ref) : null;
+  const self = await repo.getParentByContact(contact.id);
+  const state: JoinState = teacher ? { teacher_id: teacher.id } : { division_id: division!.id };
+  state.ref_parent_id = referrer && referrer.id !== self?.id ? referrer.id : null;
+  await repo.updateContact(contact.id, { role: "parent", state: "p_consent", state_data: state });
   return [{
     kind: "buttons",
     to: contact.wa_id,
@@ -420,6 +589,61 @@ async function startParentJoin(contact: Contact, code: string, deps: EngineDeps)
   }];
 }
 
+/** Subjects offered to this child: the 8 school subjects, or the degree course's subjects. */
+async function courseList(sd: JoinState, deps: EngineDeps): Promise<{ track: "school" | "degree"; course: string[] }> {
+  if (!sd.division_id) return { track: "school", course: [] };
+  const d = await deps.accounts.getDivision(sd.division_id);
+  const inst = d ? await deps.accounts.getInstitution(d.institution_id) : null;
+  if (!d || inst?.kind !== "degree") return { track: "school", course: [] };
+  return { track: "degree", course: await deps.accounts.courseSubjects(inst.id, d.standard_label) };
+}
+
+function subjectsPrompt(to: string, lang: Lang, track: "school" | "degree", course: string[]): OutMsg {
+  if (track === "degree") {
+    return text(to, t(lang, "ask_course_subjects", { list: course.map((c, i) => `${i + 1}. ${c}`).join("\n") }));
+  }
+  return text(to, t(lang, "ask_plan_subjects", { list: subjectListText(lang) }));
+}
+
+/** Creates the student record and the consent link, then asks for subjects. */
+async function finishChild(
+  contact: Contact,
+  sd: JoinState,
+  fields: Partial<Student>,
+  deps: EngineDeps,
+): Promise<OutMsg[]> {
+  const { repo, accounts } = deps;
+  const parent = await repo.getOrCreateParent(contact.id);
+  const { track, course } = await courseList(sd, deps);
+  let student: Student;
+  if (sd.division_id) {
+    const d = await accounts.getDivision(sd.division_id);
+    const std = d ? Number.parseInt(d.standard_label, 10) : NaN;
+    student = await accounts.upsertDivisionStudent(sd.division_id, sd.roll!, {
+      ...fields,
+      track,
+      standard: track === "school" && std >= 5 && std <= 12 ? std : fields.standard ?? null,
+      standard_label: d?.standard_label ?? null,
+    });
+  } else {
+    student = await repo.upsertStudent(sd.teacher_id!, sd.roll!, fields);
+  }
+  let childRef: string | null = null;
+  if (sd.same_as) {
+    const prior = (await repo.getParentLinks(parent.id)).find((l) => l.student.id === sd.same_as);
+    childRef = prior?.child_ref ?? sd.same_as;
+  }
+  await repo.linkParentStudent(parent.id, student.id, {
+    consent_at: sd.consent_at,
+    consent_text_version: CONSENT_VERSION,
+    subjects: [],
+    child_ref: childRef,
+    referred_by_parent: sd.ref_parent_id ?? null,
+  });
+  await repo.updateContact(contact.id, { state: "p_subjects", state_data: { ...sd, student_id: student.id } });
+  return [subjectsPrompt(contact.wa_id, contact.ui_lang, track, course)];
+}
+
 async function parentFlow(
   contact: Contact,
   msg: InMsg,
@@ -427,10 +651,10 @@ async function parentFlow(
   lower: string,
   deps: EngineDeps,
 ): Promise<OutMsg[]> {
-  const { repo } = deps;
+  const { repo, accounts } = deps;
   const lang = contact.ui_lang;
   const to = contact.wa_id;
-  const sd = contact.state_data;
+  const sd = contact.state_data as JoinState & Record<string, unknown>;
   const now = (deps.now ?? (() => new Date()))();
 
   switch (contact.state) {
@@ -443,7 +667,11 @@ async function parentFlow(
         return [text(to, t(lang, "ask_roll"))];
       }
       if (msg.replyId === "consent:no") {
-        await repo.updateContact(contact.id, { state: "new", role: null, state_data: {} });
+        const hasLinks = (await repo.getParentByContact(contact.id)) !== null;
+        await repo.updateContact(
+          contact.id,
+          hasLinks ? { state: "p_ready", state_data: {} } : { state: "new", role: null, state_data: {} },
+        );
         return [text(to, t(lang, "consent_declined"))];
       }
       return [text(to, t(lang, "invalid"))];
@@ -451,11 +679,42 @@ async function parentFlow(
     case "p_roll": {
       const roll = parseRoll(body);
       if (!roll) return [text(to, t(lang, "ask_roll"))];
+      const parent = await repo.getParentByContact(contact.id);
+      const prior = parent ? (await repo.getParentLinks(parent.id))[0] : undefined;
+      if (prior) {
+        // The same child may already be with us through a tuition class or school.
+        await repo.updateContact(contact.id, { state: "p_same_child", state_data: { ...sd, roll } });
+        return [{
+          kind: "buttons",
+          to,
+          body: t(lang, "same_child", { name: prior.student.display_name ?? `roll ${prior.student.roll_no}` }),
+          buttons: [
+            { id: `same:${prior.student.id}`, title: t(lang, "btn_same_child").slice(0, 20) },
+            { id: "same:no", title: t(lang, "btn_other_child").slice(0, 20) },
+          ],
+        }];
+      }
       await repo.updateContact(contact.id, { state: "p_name", state_data: { ...sd, roll } });
       return [text(to, t(lang, "ask_child_name"))];
     }
+    case "p_same_child": {
+      const pick = msg.replyId?.startsWith("same:") ? msg.replyId.slice(5) : null;
+      if (!pick) return [text(to, t(lang, "invalid"))];
+      if (pick === "no") {
+        await repo.updateContact(contact.id, { state: "p_name", state_data: sd });
+        return [text(to, t(lang, "ask_child_name"))];
+      }
+      const prior = await repo.getStudentById(pick);
+      return await finishChild(contact, { ...sd, same_as: pick }, {
+        display_name: prior?.display_name ?? null,
+        board: prior?.board ?? null,
+        standard: prior?.standard ?? null,
+      }, deps);
+    }
     case "p_name": {
       const name = lower === "skip" ? null : body.split(/\s+/)[0]?.slice(0, 30) ?? null;
+      const { track } = await courseList(sd, deps);
+      if (track === "degree") return await finishChild(contact, sd, { display_name: name }, deps);
       await repo.updateContact(contact.id, { state: "p_board", state_data: { ...sd, child_name: name } });
       return [{
         kind: "buttons",
@@ -471,44 +730,53 @@ async function parentFlow(
     case "p_board": {
       const b = msg.replyId?.startsWith("board:") ? (msg.replyId.split(":")[1] as Board) : null;
       if (!b) return [text(to, t(lang, "ask_board"))];
+      if (sd.division_id) {
+        const d = await accounts.getDivision(sd.division_id);
+        const std = d ? Number.parseInt(d.standard_label, 10) : NaN;
+        if (std >= 5 && std <= 12) {
+          return await finishChild(contact, sd, { display_name: sd.child_name ?? null, board: b }, deps);
+        }
+      }
       await repo.updateContact(contact.id, { state: "p_standard", state_data: { ...sd, board: b } });
       return [text(to, t(lang, "ask_standard"))];
     }
     case "p_standard": {
       const std = Number(body);
       if (!Number.isInteger(std) || std < 5 || std > 12) return [text(to, t(lang, "ask_standard"))];
-      // Create parent, student and consent link now that we have everything needed.
-      const teacherId = sd.teacher_id as string;
-      const parent = await repo.getOrCreateParent(contact.id);
-      const student = await repo.upsertStudent(teacherId, sd.roll as string, {
-        display_name: (sd.child_name as string | null) ?? null,
-        board: sd.board as Board,
+      return await finishChild(contact, sd, {
+        display_name: sd.child_name ?? null,
+        board: sd.board ?? null,
         standard: std,
-      });
-      await repo.linkParentStudent(parent.id, student.id, {
-        consent_at: sd.consent_at as string,
-        consent_text_version: CONSENT_VERSION,
-        subjects: [],
-      });
-      await repo.updateContact(contact.id, {
-        state: "p_subjects",
-        state_data: { student_id: student.id },
-      });
-      return [text(to, t(lang, "ask_plan_subjects", { list: subjectListText(lang) }))];
+      }, deps);
     }
     case "p_subjects": {
       const parent = await repo.getOrCreateParent(contact.id);
-      let subs: Subject[];
-      if (lower === "all") subs = [...SUBJECTS];
-      else {
-        const nums = parseNumberList(body).filter((n) => n >= 1 && n <= 8);
-        if (nums.length !== 3) return [text(to, t(lang, "ask_plan_subjects", { list: subjectListText(lang) }))];
-        subs = nums.map((n) => SUBJECTS[n - 1]);
-      }
       const links = await repo.getParentLinks(parent.id);
-      const studentId = (sd.student_id as string) ?? links[0]?.student.id;
-      if (studentId) await repo.updateParentLink(parent.id, studentId, { subjects: subs });
-      await repo.updateContact(contact.id, { state: "p_report_lang", state_data: sd });
+      const studentId = sd.student_id ?? links[0]?.student.id;
+      const link = links.find((l) => l.student.id === studentId);
+      const degree = link?.student.track === "degree";
+      if (degree) {
+        const d = link?.student.division_id ? await accounts.getDivision(link.student.division_id) : null;
+        const course = d ? await accounts.courseSubjects(d.institution_id, d.standard_label) : [];
+        let chosen: string[];
+        if (lower === "all" || course.length <= 4) chosen = [...course];
+        else {
+          const nums = parseNumberList(body).filter((n) => n >= 1 && n <= course.length);
+          if (nums.length !== 4) return [subjectsPrompt(to, lang, "degree", course)];
+          chosen = nums.map((n) => course[n - 1]);
+        }
+        if (studentId) await repo.updateParentLink(parent.id, studentId, { course_subjects: chosen });
+      } else {
+        let subs: Subject[];
+        if (lower === "all") subs = [...SUBJECTS];
+        else {
+          const nums = parseNumberList(body).filter((n) => n >= 1 && n <= 8);
+          if (nums.length !== 4) return [subjectsPrompt(to, lang, "school", [])];
+          subs = nums.map((n) => SUBJECTS[n - 1]);
+        }
+        if (studentId) await repo.updateParentLink(parent.id, studentId, { subjects: subs });
+      }
+      await repo.updateContact(contact.id, { state: "p_report_lang", state_data: { student_id: studentId } });
       return [langList(to, lang, "report_lang", "ask_report_lang")];
     }
     case "p_report_lang": {
@@ -532,26 +800,28 @@ async function parentFlow(
   // Ready parent.
   const parent = await repo.getOrCreateParent(contact.id);
   const open = sd.open as { id: string; pages: number } | undefined;
+  const links = await repo.getParentLinks(parent.id);
+  const link = links[0];
+  const subscribed = link ? await repo.hasActiveSubscription(parent.id, link.student.id) : false;
 
   if (msg.type === "image" || msg.type === "document") {
-    if (!msg.mediaId) return [text(to, t(lang, "invalid"))];
-    const links = await repo.getParentLinks(parent.id);
-    const link = links[0];
-    if (!link) return [text(to, t(lang, "invalid"))];
-    if (!(await repo.hasActiveSubscription(parent.id, link.student.id))) {
-      return [text(to, t(lang, "parent_ready"))];
-    }
+    if (!msg.mediaId || !link) return [text(to, t(lang, "invalid"))];
+    if (!subscribed) return [text(to, t(lang, "need_plan"))];
     const path = await deps.media.saveWhatsAppMedia(msg.mediaId, `p/${parent.id}`);
-    const subject = msg.text ? subjectFromText(msg.text) : null;
-    if (subject) {
-      if (!link.subjects.includes(subject)) {
-        return [text(to, t(lang, "ask_plan_subjects", { list: subjectListText(lang) }))];
-      }
+    const caption = (msg.text ?? "").trim();
+    const degree = link.student.track === "degree";
+    const subject = !degree && caption ? subjectFromText(caption) : null;
+    const courseSubject = degree && caption
+      ? (link.course_subjects ?? []).find((c) => c.toLowerCase() === caption.toLowerCase()) ?? null
+      : null;
+    if (subject || courseSubject) {
+      if (subject && !link.subjects.includes(subject)) return [subjectsPrompt(to, lang, "school", [])];
       const copy = await repo.createCopy({
         uploaded_by: contact.id,
         source: "parent",
         student_id: link.student.id,
         subject,
+        subject_name: courseSubject,
         page_paths: [path],
       });
       await repo.updateContact(contact.id, { state_data: { open: { id: copy.id, pages: 1 } } });
@@ -564,26 +834,77 @@ async function parentFlow(
     return [text(to, t(lang, "copy_started", { roll: link.student.roll_no, n: open.pages + 1 }))];
   }
 
+  if (msg.type === "audio") {
+    if (!subscribed || !msg.mediaId) return [text(to, t(lang, "need_plan"))];
+    const audio = await deps.media.saveWhatsAppMedia(msg.mediaId, `a/${parent.id}`);
+    await repo.enqueue("assistant_reply", {
+      contact_id: contact.id,
+      parent_id: parent.id,
+      text: "",
+      audio_path: audio,
+      want_voice: true,
+    });
+    return [];
+  }
+
   if (lower === "done" && open) {
     await repo.updateContact(contact.id, { state_data: {} });
     await repo.updateCopy(open.id, { status: "queued" });
     await repo.enqueue("mark_copy", { copy_id: open.id });
     return [text(to, t(lang, "copy_done", { roll: "", pages: open.pages }))];
   }
+  if (lower === "help") return [text(to, t(lang, "help_parent"))];
   if (lower === "language" || lower === "bhasha" || lower === "भाषा") {
     await repo.updateContact(contact.id, { state: "p_report_lang" });
     return [langList(to, lang, "report_lang", "ask_report_lang")];
   }
   if (lower === "subjects" || lower === "विषय") {
-    await repo.updateContact(contact.id, { state: "p_subjects" });
-    return [text(to, t(lang, "ask_plan_subjects", { list: subjectListText(lang) }))];
+    await repo.updateContact(contact.id, { state: "p_subjects", state_data: { student_id: link?.student.id } });
+    if (link?.student.track === "degree" && link.student.division_id) {
+      const d = await accounts.getDivision(link.student.division_id);
+      const course = d ? await accounts.courseSubjects(d.institution_id, d.standard_label) : [];
+      return [subjectsPrompt(to, lang, "degree", course)];
+    }
+    return [subjectsPrompt(to, lang, "school", [])];
   }
   if (lower === "plans" || msg.replyId === "plans") {
     await repo.enqueue("send_plans", { contact_id: contact.id, parent_id: parent.id });
     return [];
   }
+  if (msg.replyId?.startsWith("plan:")) {
+    await repo.enqueue("send_plans", { contact_id: contact.id, parent_id: parent.id, plan: msg.replyId.slice(5) });
+    return [];
+  }
+  if (lower === "refer") {
+    if (!subscribed || !link) return [text(to, t(lang, "refer_need_plan"))];
+    let classCode: string | null = null;
+    if (link.student.division_id) classCode = (await accounts.getDivision(link.student.division_id))?.join_code ?? null;
+    else if (link.student.teacher_id) {
+      classCode = (await repo.getTeacher(link.student.teacher_id))?.consent_link_code ?? null;
+    }
+    if (!classCode || !parent.referral_code) return [text(to, t(lang, "invalid"))];
+    return [text(
+      to,
+      t(lang, "refer_link", {
+        child: link.student.display_name ?? `roll ${link.student.roll_no}`,
+        link: referralLink(deps.siteUrl ?? SITE, classCode, parent.referral_code),
+      }),
+    )];
+  }
+  if (lower === "storage") {
+    if (!subscribed || !link) return [text(to, t(lang, "need_plan"))];
+    const keep = !link.keep_year;
+    for (const l of links) await repo.updateParentLink(parent.id, l.student.id, { keep_year: keep });
+    let yearEnd: string | null = null;
+    if (link.student.division_id) {
+      const d = await accounts.getDivision(link.student.division_id);
+      yearEnd = d ? (await accounts.getInstitution(d.institution_id))?.year_end ?? null : null;
+    }
+    const until = academicYearEnd(now, yearEnd).toISOString().slice(0, 10);
+    return [text(to, t(lang, keep ? "storage_on" : "storage_off", { date: until }))];
+  }
   if (lower === "optout") {
-    for (const l of await repo.getParentLinks(parent.id)) {
+    for (const l of links) {
       await repo.updateParentLink(parent.id, l.student.id, { learning_opt_out: true });
     }
     return [text(to, t(lang, "optout_done"))];
@@ -595,6 +916,16 @@ async function parentFlow(
   if (lower === "delete") {
     await repo.enqueue("delete_request", { contact_id: contact.id });
     return [text(to, t(lang, "delete_requested"))];
+  }
+  // Anything else from a parent on a paid plan is a question for the study helper.
+  if (subscribed && body.length >= 2) {
+    await repo.enqueue("assistant_reply", {
+      contact_id: contact.id,
+      parent_id: parent.id,
+      text: body.slice(0, 1500),
+      want_voice: /\bvoice\b|आवाज|बोलून|बोलकर/i.test(body),
+    });
+    return [];
   }
   return [text(to, t(lang, "help_parent"))];
 }

@@ -1,4 +1,4 @@
-// Shared domain types for Guru Saarthi.
+// Shared domain types for Flairbary.
 
 export type Board = "STATE" | "CBSE" | "ICSE";
 export const BOARDS: Board[] = ["STATE", "CBSE", "ICSE"];
@@ -50,11 +50,19 @@ export interface Teacher {
   consent_link_code: string;
   plan: "free" | "pro";
   rules: string[];
+  institution_id?: string | null; // set for school and college staff
+  current_division_id?: string | null; // division the teacher is checking now ("class 8A")
+  plan_until?: string | null; // Teacher Pro paid until
+  logo_path?: string | null;
+  display_name?: string | null; // tuition class name shown on reports
 }
 
 export interface Student {
   id: string;
-  teacher_id: string;
+  teacher_id: string | null; // tuition students
+  division_id?: string | null; // school and college students
+  track?: "school" | "degree";
+  standard_label?: string | null; // degree colleges, e.g. "FY BCom"
   roll_no: string;
   display_name: string | null;
   board: Board | null;
@@ -67,6 +75,7 @@ export interface Parent {
   contact_id: string;
   report_lang: Lang;
   voice_lang: Lang;
+  referral_code?: string | null;
 }
 
 /** One question in a marking scheme. */

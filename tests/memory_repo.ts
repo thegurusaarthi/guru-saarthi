@@ -1,6 +1,16 @@
 // In-memory Repo and MediaStore for tests.
 
-import type { Copy, Correction, MediaStore, Paper, ParentLink, Repo } from "../supabase/functions/_shared/repo.ts";
+import type {
+  Copy,
+  Correction,
+  LinkFields,
+  LinkPatch,
+  MediaStore,
+  Paper,
+  ParentLink,
+  ParentOfStudent,
+  Repo,
+} from "../supabase/functions/_shared/repo.ts";
 import type { Board, Contact, Parent, Student, Subject, Teacher } from "../supabase/functions/_shared/types.ts";
 
 let counter = 0;
@@ -17,12 +27,17 @@ export class MemoryRepo implements Repo {
     subjects: Subject[];
     consent_at?: string;
     learning_opt_out: boolean;
+    course_subjects: string[];
+    keep_year: boolean;
+    free_report_used: boolean;
+    child_ref: string | null;
+    referred_by_parent: string | null;
   }[] = [];
   papers = new Map<string, Paper>();
-  copies = new Map<string, Copy & { created: number }>();
+  copies = new Map<string, Copy & { created: number; created_at: string }>();
   corrections: Correction[] = [];
-  jobs: { kind: string; payload: Record<string, unknown> }[] = [];
-  activeSubs = new Set<string>(); // `${parentId}:${studentId}`
+  jobs: { kind: string; payload: Record<string, unknown>; delay?: number }[] = [];
+  activeSubs = new Set<string>(); // `${parentId}:${childKey}`, childKey = first student record of the child
 
   async getOrCreateContact(waId: string, profileName?: string): Promise<Contact> {
     for (const c of this.contacts.values()) if (c.wa_id === waId) return structuredClone(c);
@@ -58,6 +73,11 @@ export class MemoryRepo implements Repo {
       consent_link_code: `code${String(counter).padStart(4, "0")}`,
       plan: "free",
       rules: [],
+      institution_id: f.institution_id ?? null,
+      current_division_id: null,
+      plan_until: null,
+      logo_path: null,
+      display_name: null,
     };
     this.teachers.set(t.id, t);
     return structuredClone(t);
@@ -87,10 +107,16 @@ export class MemoryRepo implements Repo {
       }
       return structuredClone(s);
     }
+    return this.newStudent({ teacher_id: teacherId, roll_no: rollNo, ...f });
+  }
+  newStudent(f: Partial<Student> & { roll_no: string }): Student {
     const s: Student = {
       id: id("s"),
-      teacher_id: teacherId,
-      roll_no: rollNo,
+      teacher_id: f.teacher_id ?? null,
+      division_id: f.division_id ?? null,
+      track: f.track ?? "school",
+      standard_label: f.standard_label ?? null,
+      roll_no: f.roll_no,
       display_name: f.display_name ?? null,
       board: (f.board as Board) ?? null,
       standard: f.standard ?? null,
@@ -115,7 +141,13 @@ export class MemoryRepo implements Repo {
   async getOrCreateParent(contactId: string): Promise<Parent> {
     const p = await this.getParentByContact(contactId);
     if (p) return p;
-    const np: Parent = { id: id("p"), contact_id: contactId, report_lang: "en", voice_lang: "mr" };
+    const np: Parent = {
+      id: id("p"),
+      contact_id: contactId,
+      report_lang: "en",
+      voice_lang: "mr",
+      referral_code: `R${String(counter).padStart(5, "0")}`,
+    };
     this.parents.set(np.id, np);
     return structuredClone(np);
   }
@@ -126,13 +158,18 @@ export class MemoryRepo implements Repo {
   async updateParent(pid: string, patch: Partial<Parent>) {
     Object.assign(this.parents.get(pid)!, patch);
   }
-  async linkParentStudent(parentId: string, studentId: string, f: { subjects?: Subject[]; consent_at?: string }) {
+  async linkParentStudent(parentId: string, studentId: string, f: LinkFields) {
     this.links.push({
       parent_id: parentId,
       student_id: studentId,
       subjects: f.subjects ?? [],
       consent_at: f.consent_at,
       learning_opt_out: false,
+      course_subjects: f.course_subjects ?? [],
+      keep_year: false,
+      free_report_used: false,
+      child_ref: f.child_ref ?? null,
+      referred_by_parent: f.referred_by_parent ?? null,
     });
   }
   async getParentLinks(parentId: string): Promise<ParentLink[]> {
@@ -140,25 +177,33 @@ export class MemoryRepo implements Repo {
       student: structuredClone(this.students.get(l.student_id)!),
       subjects: [...l.subjects],
       learning_opt_out: l.learning_opt_out,
+      course_subjects: [...l.course_subjects],
+      keep_year: l.keep_year,
+      free_report_used: l.free_report_used,
+      child_ref: l.child_ref,
+      referred_by_parent: l.referred_by_parent,
     }));
   }
-  async updateParentLink(
-    parentId: string,
-    studentId: string,
-    patch: { subjects?: Subject[]; learning_opt_out?: boolean },
-  ) {
+  async updateParentLink(parentId: string, studentId: string, patch: LinkPatch) {
     const l = this.links.find((x) => x.parent_id === parentId && x.student_id === studentId);
-    if (l) Object.assign(l, patch);
+    if (l) Object.assign(l, structuredClone(patch));
   }
-  async getParentsOfStudent(studentId: string) {
+  childKey(parentId: string, studentId: string): string {
+    const l = this.links.find((x) => x.parent_id === parentId && x.student_id === studentId);
+    return l?.child_ref ?? studentId;
+  }
+  async getParentsOfStudent(studentId: string): Promise<ParentOfStudent[]> {
     return this.links.filter((l) => l.student_id === studentId).map((l) => {
       const parent = this.parents.get(l.parent_id)!;
       return {
         parent: structuredClone(parent),
         wa_id: this.contacts.get(parent.contact_id)!.wa_id,
         subjects: [...l.subjects],
-        subscribed: this.activeSubs.has(`${l.parent_id}:${studentId}`),
+        subscribed: this.activeSubs.has(`${l.parent_id}:${this.childKey(l.parent_id, studentId)}`),
         learning_opt_out: l.learning_opt_out,
+        course_subjects: [...l.course_subjects],
+        keep_year: l.keep_year,
+        free_report_used: l.free_report_used,
       };
     });
   }
@@ -174,6 +219,8 @@ export class MemoryRepo implements Repo {
       key_image_paths: f.key_image_paths ?? [],
       scheme: f.scheme ?? null,
       scheme_approved: false,
+      division_id: f.division_id ?? null,
+      subject_name: f.subject_name ?? null,
     };
     this.papers.set(p.id, p);
     return structuredClone(p);
@@ -205,8 +252,11 @@ export class MemoryRepo implements Repo {
       result: null,
       total: null,
       max_total: null,
+      subject_name: f.subject_name ?? null,
+      quota_scope: null,
       created: ++counter,
-    } as Copy & { created: number };
+      created_at: f.created_at ?? new Date(Date.UTC(2026, 11, 1) + counter * 60_000).toISOString(),
+    } as Copy & { created: number; created_at: string };
     this.copies.set(c.id, c);
     return structuredClone(c);
   }
@@ -231,10 +281,10 @@ export class MemoryRepo implements Repo {
     return this.corrections.filter((c) => c.subject === q.subject && c.question_type === q.question_type).slice(-limit);
   }
   async hasActiveSubscription(parentId: string, studentId: string) {
-    return this.activeSubs.has(`${parentId}:${studentId}`);
+    return this.activeSubs.has(`${parentId}:${this.childKey(parentId, studentId)}`);
   }
-  async enqueue(kind: string, payload: Record<string, unknown>) {
-    this.jobs.push({ kind, payload });
+  async enqueue(kind: string, payload: Record<string, unknown>, delaySeconds = 0) {
+    this.jobs.push({ kind, payload, ...(delaySeconds ? { delay: delaySeconds } : {}) });
   }
 }
 

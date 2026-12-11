@@ -7,7 +7,7 @@ import type { Lang, Subject } from "./types.ts";
 type Dict = Record<string, string>;
 
 const en: Dict = {
-  pick_lang: "Welcome to Guru Saarthi 🙏\nPlease choose your language.",
+  pick_lang: "Welcome to Flairbary 🙏\nPlease choose your language.",
   pick_lang_btn: "Choose language",
   pick_role: "Are you a teacher or a parent?",
   role_teacher: "Teacher",
@@ -20,7 +20,7 @@ const en: Dict = {
   teacher_ready:
     "You're all set, {name}! ✅\n\nYour referral code: *{ref}*\n\nShare this link in your parents' WhatsApp group so parents can join and give consent:\n{parentLink}\n\nTo check copies:\n1. Send photos of the question paper with the caption *paper*. Add the answer key with the caption *key* if you have it.\n2. Send each student's answer pages with the caption = roll number (for example *12*). Send more pages without a caption.\n3. Type *done* when a student's pages are complete.\n\nType *help* any time.",
   help_teacher:
-    "Commands:\n• photo with caption *paper* – start a new question paper\n• photo with caption *key* – add answer key pages\n• photo with caption = roll number – start a student's copy\n• *done* – finish the current copy or paper\n• *fix 12 q3 2 reason* – change roll 12, question 3 to 2 marks\n• *code* – show your parent link again",
+    "Commands:\n• photo with caption *paper* – start a new question paper\n• photo with caption *key* – add answer key pages\n• photo with caption = roll number – start a student's copy\n• *done* – finish the current copy or paper\n• *ok 12* – accept flagged answers for roll 12\n• *fix 12 q3 2 reason* – change roll 12, question 3 to 2 marks\n• *sheet* – result sheet for the latest paper\n• *code* – show your parent link again\n• *pro* – Teacher Pro, ₹499/month\n• photo with caption *logo* – your logo on reports (Pro)",
   paper_started: "Question paper received (page {n}). Send more pages, or type *done*.",
   key_added: "Answer key page {n} received. Type *done* when finished.",
   paper_done: "Paper saved ✅ I'm preparing the marking scheme and will send it to you for one-tap approval.",
@@ -30,15 +30,15 @@ const en: Dict = {
   need_roll: "Please add the student's roll number as the photo caption (for example *12*).",
   nothing_open: "There is nothing open to finish. Send photos first.",
   fix_saved:
-    "Updated roll {roll}, question {q}: {mark} marks ✅ Thank you, Guru Saarthi will remember this for similar answers.",
+    "Updated roll {roll}, question {q}: {mark} marks ✅ Thank you, Flairbary will remember this for similar answers.",
   fix_bad: "Please write it like: *fix 12 q3 2 reason*",
-  unknown_code: "Sorry, that link code is not valid. Please ask your teacher for the Guru Saarthi link again.",
+  unknown_code: "Sorry, that link code is not valid. Please ask your teacher for the Flairbary link again.",
   consent:
-    "Privacy notice 🔒\nYour child's teacher uses Guru Saarthi to check answer copies with AI.\n• We store your number, your child's roll number and first name, and photos of answer copies.\n• Photos are deleted after 30 days. Corrected answers (without names) help the checker improve; you can opt out any time by typing *optout*.\n• Reports are practice feedback, not official marks.\n• Type *delete* any time to remove your data.\n\nDo you agree, as the parent or guardian?",
+    "Privacy notice 🔒\nYour child's teacher uses Flairbary to check answer copies with AI.\n• We store your number, your child's roll number and first name, and photos of answer copies.\n• Photos are deleted after 30 days. Corrected answers (without names) help the checker improve; you can opt out any time by typing *optout*.\n• Reports are practice feedback, not official marks.\n• Type *delete* any time to remove your data.\n\nDo you agree, as the parent or guardian?",
   agree: "I agree",
   disagree: "No",
   consent_declined: "Okay, nothing has been saved. You can join later using the same link.",
-  ask_roll: "What is your child's roll number in this tuition batch?",
+  ask_roll: "What is your child's roll number in this class?",
   ask_child_name: "What is your child's first name? (Type *skip* to leave it out.)",
   ask_board: "Which board is your child's school?",
   board_state: "State Board",
@@ -46,24 +46,73 @@ const en: Dict = {
   board_icse: "ICSE",
   ask_standard: "Which standard is your child in? (5 to 12)",
   ask_plan_subjects:
-    "Which subjects do you want reports for?\nReply *all* for all 8 subjects, or 3 numbers like 1,5,6\n{list}",
+    "Which subjects do you want reports for?\nReply *all* for all subjects, or any 4 numbers like 1,5,6,7\n{list}",
   ask_report_lang: "In which language should the written report be?",
   ask_voice_lang: "In which language should the voice note be?",
   parent_ready:
-    "Done ✅ After every test you will get your child's marks here for free.\nFor the full report (where marks were lost, voice note and practice questions):\n• 3 subjects: ₹129/month\n• All subjects: ₹199/month\nType *plans* to subscribe. Type *language* or *subjects* to change your choices.",
+    "Done ✅ After every test you will get your child's marks here for free, and the first full report is free too.\nPaid plans give a full report after every test, 3 voice notes a day, practice questions and a study helper for any syllabus question.\nType *plans* to see plans. Type *help* for all options.",
   invalid: "Sorry, I didn't understand that. Type *help* for options.",
   help_parent:
-    "Options:\n• *plans* – subscribe for full reports\n• *language* – change report or voice language\n• *subjects* – change subjects\n• send a photo of a school test copy with the subject as caption (subscribers)\n• *cancel* – stop your plan renewing\n• *optout* – don't use corrected answers for learning\n• *delete* – remove your data",
+    "Options:\n• *plans* – see paid plans\n• ask any question about the syllabus, or how to help your child (paid plans; send a voice note or write *voice* for a spoken answer)\n• *refer* – invite other parents and earn credit\n• *storage* – keep copies for the whole school year\n• *language* – change report or voice language\n• *subjects* – change subjects\n• send a photo of a school test copy with the subject as caption (paid plans)\n• *cancel* – stop your plan renewing\n• *optout* – don't use corrected answers for learning\n• *delete* – remove your data",
   photo_retake:
     "This photo is hard to read ({issues}). Please retake it: flat page, good light, whole page in the frame, no shadow.",
   cancel_done:
     "Your plan will not renew. Reports continue until the end of the period you paid for. Within 7 days of your first payment? Email help@flairbary.in for a full refund.",
   optout_done: "Done. Your child's answers will not be used to improve the checker.",
   delete_requested: "Your request to delete your data is recorded. It will be completed within 7 days.",
+  help_staff:
+    "Commands:\n• *class 8A* – choose the class you are checking\n• photo with caption *paper*, then *key* – question paper and answer key\n• photo with caption = roll number – a student's copy; *done* when finished\n• *ok 12* / *fix 12 q3 2 reason* – confirm or change marks\n• *sheet* – result sheet for the latest paper\n• *code* – parent link for the current class",
+  staff_joined:
+    "Welcome to {school} on Flairbary ✅\nFirst choose the class you are checking, for example *class 8A*.\nClasses: {list}",
+  division_set:
+    "Now checking class {division} ✅\nParent link for this class:\n{link}\nSend the question paper with the caption *paper*.",
+  division_unknown: "I couldn't find that class. Type *class* and one of: {list}",
+  need_division: "Please choose the class first, for example *class 8A*.",
+  quota_reached:
+    "This month's {n} copies for students without a Flairbary plan are used up, so roll {roll} was not checked. Copies of students whose parents have a plan are always checked.\n{more}",
+  quota_more_teacher: "Type *pro* for Teacher Pro: ₹499/month for 1,000 copies and your logo on reports.",
+  quota_more_division:
+    "The limit grows by 100 copies for every parent in this class who takes a plan. Share the parent link:\n{link}",
+  pro_link:
+    "Teacher Pro: ₹499/month – 1,000 copies a month, your logo on reports, and a detailed result sheet 👉 {url}",
+  pro_active:
+    "✅ Teacher Pro is active until {date}. Send your logo as a photo with the caption *logo* to show it on reports.",
+  logo_saved: "Logo saved ✅ It will appear on parents' reports.",
+  logo_need_pro: "Your own logo on reports is part of Teacher Pro. Type *pro* to upgrade.",
+  ask_course_subjects:
+    "Which subjects do you want reports for?\nReply *all* for all subjects of the course, or any 4 numbers like 1,3,4,6\n{list}",
+  plans_menu:
+    "Choose a plan for {child}:\n• {monthly_label}: ₹{monthly}/month\n• {yearly_label}: ₹{yearly}/year\nAll plans: full report after every test, 3 voice notes a day, practice questions, study helper and progress tracking. 7-day full refund on your first payment.",
+  btn_monthly: "Monthly ₹{amount}",
+  btn_yearly: "Yearly ₹{amount}",
+  plan_link: "{label}: ₹{amount} 👉 {url}",
+  credit_used: "₹{credit} of your referral credit is applied.",
+  paid_by_credit: "✅ Paid with your referral credit. {label} is active until {date}.",
+  payment_received:
+    "✅ Payment received. Full reports, 3 voice notes a day and the study helper are on until {date}.\nAsk any syllabus question here, or type *help*.",
+  refer_link:
+    "Share this link with parents of {child}'s classmates. When 10 of them take a plan and their 7-day refund period is over, you get ₹300 credit, usable for 5 months:\n{link}",
+  refer_need_plan: "Referral rewards are for parents on a paid plan. Type *plans* to see plans.",
+  credit_granted:
+    "🎉 10 parents you referred are now on a plan. ₹300 credit has been added to your Flairbary account, usable until {date}.",
+  storage_on:
+    "✅ Your child's copies will be kept until {date}, the end of the school year, and then deleted. Type *storage* again to go back to 30 days.",
+  storage_off: "✅ Copies will be deleted 30 days after upload. Type *storage* to keep them for the school year.",
+  need_plan: "This is part of the paid plans. Type *plans* to see them.",
+  assistant_limit: "You have reached today's limit for questions. Please ask again tomorrow 🙂",
+  assistant_voice_limit: "(Today's 3 voice notes are used, so here is the answer in writing.)",
+  free_report_note:
+    "🎁 This first full report is free. For a full report after every test, voice notes and the study helper, type *plans*.",
+  same_child: "Is this {name}, who is already on Flairbary with you?",
+  btn_same_child: "Yes, same child",
+  btn_other_child: "Another child",
+  teacher_month: "Flairbary in {month}: {copies} copies checked, about {hours} hours of checking saved ✅",
+  teacher_month_earn: "You earned ₹{amount} from parent plans this month.",
+  sheet_none: "No checked copies for the latest paper yet.",
 };
 
 const mr: Dict = {
-  pick_lang: "गुरु सारथीमध्ये आपले स्वागत आहे 🙏\nकृपया आपली भाषा निवडा.",
+  pick_lang: "Flairbary मध्ये आपले स्वागत आहे 🙏\nकृपया आपली भाषा निवडा.",
   pick_lang_btn: "भाषा निवडा",
   pick_role: "आपण शिक्षक आहात की पालक?",
   role_teacher: "शिक्षक",
@@ -76,7 +125,7 @@ const mr: Dict = {
   teacher_ready:
     "सर्व तयार आहे, {name}! ✅\n\nआपला रेफरल कोड: *{ref}*\n\nपालकांच्या WhatsApp ग्रुपमध्ये ही लिंक पाठवा, म्हणजे पालक जोडले जातील आणि संमती देतील:\n{parentLink}\n\nउत्तरपत्रिका तपासण्यासाठी:\n1. प्रश्नपत्रिकेचे फोटो *paper* या कॅप्शनसह पाठवा. उत्तरसूची असल्यास *key* कॅप्शनसह पाठवा.\n2. प्रत्येक विद्यार्थ्याची पाने रोल नंबरच्या कॅप्शनसह पाठवा (उदा. *12*). पुढील पाने कॅप्शनशिवाय पाठवा.\n3. सर्व पाने पाठवून झाल्यावर *done* लिहा.\n\nमदतीसाठी कधीही *help* लिहा.",
   help_teacher:
-    "सूचना:\n• *paper* कॅप्शनसह फोटो – नवीन प्रश्नपत्रिका\n• *key* कॅप्शनसह फोटो – उत्तरसूची\n• रोल नंबर कॅप्शनसह फोटो – विद्यार्थ्याची उत्तरपत्रिका\n• *done* – सध्याची उत्तरपत्रिका / प्रश्नपत्रिका पूर्ण\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 ला 2 गुण\n• *code* – पालकांसाठीची लिंक पुन्हा पहा",
+    "आदेश:\n• *paper* कॅप्शनसह फोटो – नवीन प्रश्नपत्रिका\n• *key* कॅप्शनसह फोटो – उत्तरसूचीची पाने\n• रोल नंबर कॅप्शनसह फोटो – विद्यार्थ्याची उत्तरपत्रिका\n• *done* – सध्याची उत्तरपत्रिका किंवा प्रश्नपत्रिका पूर्ण\n• *ok 12* – रोल 12 ची तपासणी मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 ला 2 गुण\n• *sheet* – शेवटच्या प्रश्नपत्रिकेचा निकाल-पत्रक\n• *code* – पालकांची लिंक पुन्हा पहा\n• *pro* – Teacher Pro, ₹499/महिना\n• *logo* कॅप्शनसह फोटो – अहवालावर आपला लोगो (Pro)",
   paper_started: "प्रश्नपत्रिका मिळाली (पान {n}). आणखी पाने पाठवा किंवा *done* लिहा.",
   key_added: "उत्तरसूचीचे पान {n} मिळाले. पूर्ण झाल्यावर *done* लिहा.",
   paper_done: "प्रश्नपत्रिका जतन झाली ✅ गुणदान योजना तयार करून मंजुरीसाठी आपल्याला पाठवत आहोत.",
@@ -85,39 +134,85 @@ const mr: Dict = {
   need_paper: "कृपया आधी प्रश्नपत्रिका पाठवा (*paper* कॅप्शनसह फोटो).",
   need_roll: "कृपया फोटोच्या कॅप्शनमध्ये विद्यार्थ्याचा रोल नंबर लिहा (उदा. *12*).",
   nothing_open: "पूर्ण करण्यासाठी काहीही उघडे नाही. आधी फोटो पाठवा.",
-  fix_saved: "रोल {roll}, प्रश्न {q}: {mark} गुण असा बदल केला ✅ धन्यवाद, अशा उत्तरांसाठी गुरु सारथी हे लक्षात ठेवेल.",
+  fix_saved: "रोल {roll}, प्रश्न {q}: {mark} गुण असा बदल केला ✅ धन्यवाद, अशा उत्तरांसाठी Flairbary हे लक्षात ठेवेल.",
   fix_bad: "कृपया असे लिहा: *fix 12 q3 2 कारण*",
-  unknown_code: "क्षमस्व, ही लिंक वैध नाही. कृपया शिक्षकांकडून गुरु सारथीची लिंक पुन्हा घ्या.",
+  unknown_code: "क्षमस्व, ही लिंक वैध नाही. कृपया शिक्षकांकडून Flairbary ची लिंक पुन्हा घ्या.",
   consent:
-    "गोपनीयता सूचना 🔒\nआपल्या पाल्याचे शिक्षक AI च्या मदतीने उत्तरपत्रिका तपासण्यासाठी गुरु सारथी वापरतात.\n• आम्ही आपला नंबर, पाल्याचा रोल नंबर व पहिले नाव आणि उत्तरपत्रिकांचे फोटो जतन करतो.\n• फोटो 30 दिवसांनी हटवले जातात. दुरुस्त केलेली उत्तरे (नावाशिवाय) तपासणी सुधारण्यासाठी वापरली जातात; *optout* लिहून आपण कधीही नकार देऊ शकता.\n• अहवाल हे सरावासाठी आहेत, अधिकृत गुण नाहीत.\n• आपला डेटा हटवण्यासाठी कधीही *delete* लिहा.\n\nपालक म्हणून आपण संमती देता का?",
+    "गोपनीयता सूचना 🔒\nआपल्या पाल्याचे शिक्षक AI च्या मदतीने उत्तरपत्रिका तपासण्यासाठी Flairbary वापरतात.\n• आम्ही आपला नंबर, पाल्याचा रोल नंबर व पहिले नाव आणि उत्तरपत्रिकांचे फोटो जतन करतो.\n• फोटो 30 दिवसांनी हटवले जातात. दुरुस्त केलेली उत्तरे (नावाशिवाय) तपासणी सुधारण्यासाठी वापरली जातात; *optout* लिहून आपण कधीही नकार देऊ शकता.\n• अहवाल हे सरावासाठी आहेत, अधिकृत गुण नाहीत.\n• आपला डेटा हटवण्यासाठी कधीही *delete* लिहा.\n\nपालक म्हणून आपण संमती देता का?",
   agree: "मी सहमत आहे",
   disagree: "नाही",
   consent_declined: "ठीक आहे, काहीही जतन केलेले नाही. आपण नंतर याच लिंकने जोडू शकता.",
-  ask_roll: "या शिकवणी वर्गात आपल्या पाल्याचा रोल नंबर काय आहे?",
+  ask_roll: "या वर्गातील आपल्या मुलाचा/मुलीचा रोल नंबर काय आहे?",
   ask_child_name: "आपल्या पाल्याचे पहिले नाव काय आहे? (नको असल्यास *skip* लिहा.)",
   ask_board: "आपल्या पाल्याची शाळा कोणत्या बोर्डाची आहे?",
   board_state: "राज्य मंडळ",
   board_cbse: "CBSE",
   board_icse: "ICSE",
   ask_standard: "आपला पाल्य कोणत्या इयत्तेत आहे? (5 ते 12)",
-  ask_plan_subjects: "कोणत्या विषयांचे अहवाल हवे आहेत?\nसर्व 8 विषयांसाठी *all* लिहा, किंवा 3 क्रमांक लिहा, उदा. 1,5,6\n{list}",
+  ask_plan_subjects:
+    "कोणत्या विषयांचे अहवाल हवे आहेत?\nसर्व विषयांसाठी *all* लिहा, किंवा कोणतेही 4 क्रमांक लिहा, उदा. 1,5,6,7\n{list}",
   ask_report_lang: "लेखी अहवाल कोणत्या भाषेत हवा?",
   ask_voice_lang: "व्हॉइस नोट कोणत्या भाषेत हवी?",
   parent_ready:
-    "झाले ✅ प्रत्येक चाचणीनंतर पाल्याचे गुण येथे मोफत मिळतील.\nसंपूर्ण अहवालासाठी (गुण कुठे गेले, व्हॉइस नोट आणि सराव प्रश्न):\n• 3 विषय: ₹129/महिना\n• सर्व विषय: ₹199/महिना\nसदस्य होण्यासाठी *plans* लिहा. भाषा किंवा विषय बदलण्यासाठी *language* किंवा *subjects* लिहा.",
+    "झाले ✅ प्रत्येक चाचणीनंतर मुलाचे गुण इथे मोफत मिळतील, आणि पहिला संपूर्ण अहवालही मोफत आहे.\nपेड प्लॅनमध्ये प्रत्येक चाचणीनंतर संपूर्ण अहवाल, दिवसाला 3 व्हॉइस नोट्स, सरावाचे प्रश्न आणि अभ्यासक्रमातील कोणत्याही प्रश्नासाठी अभ्यास-मदतनीस मिळतो.\nप्लॅन पाहण्यासाठी *plans* लिहा. सर्व पर्यायांसाठी *help* लिहा.",
   invalid: "क्षमस्व, समजले नाही. पर्यायांसाठी *help* लिहा.",
   help_parent:
-    "पर्याय:\n• *plans* – संपूर्ण अहवालासाठी सदस्यता\n• *language* – अहवाल किंवा व्हॉइस नोटची भाषा बदला\n• *subjects* – विषय बदला\n• शाळेतील चाचणीच्या उत्तरपत्रिकेचा फोटो विषयाच्या नावासह पाठवा (सदस्यांसाठी)\n• *optout* – दुरुस्त उत्तरे शिकण्यासाठी वापरू नका\n• *delete* – आपला डेटा हटवा",
+    "पर्याय:\n• *plans* – पेड प्लॅन पहा\n• अभ्यासक्रमाबद्दल किंवा मुलाला कशी मदत करावी याबद्दल कोणताही प्रश्न विचारा (पेड प्लॅन; बोलून उत्तरासाठी व्हॉइस नोट पाठवा किंवा *voice* लिहा)\n• *refer* – इतर पालकांना आमंत्रित करा आणि क्रेडिट मिळवा\n• *storage* – संपूर्ण शैक्षणिक वर्षासाठी उत्तरपत्रिका जपून ठेवा\n• *language* – अहवाल किंवा व्हॉइसची भाषा बदला\n• *subjects* – विषय बदला\n• शाळेच्या चाचणीच्या उत्तरपत्रिकेचा फोटो विषयाच्या नावासह पाठवा (पेड प्लॅन)\n• *cancel* – प्लॅनचे नूतनीकरण थांबवा\n• *optout* – दुरुस्त केलेली उत्तरे सुधारणेसाठी वापरू नका\n• *delete* – आपली माहिती हटवा",
   photo_retake:
     "हा फोटो वाचायला अवघड आहे ({issues}). कृपया पुन्हा काढा: पान सपाट, चांगला प्रकाश, संपूर्ण पान फ्रेममध्ये, सावली नको.",
   cancel_done:
     "आपली योजना पुढे नूतनीकृत होणार नाही. भरलेल्या कालावधीच्या शेवटपर्यंत अहवाल मिळत राहतील. पहिल्या पेमेंटपासून 7 दिवसांच्या आत असल्यास संपूर्ण परताव्यासाठी help@flairbary.in वर ईमेल करा.",
   optout_done: "ठीक आहे. आपल्या पाल्याची उत्तरे तपासणी सुधारण्यासाठी वापरली जाणार नाहीत.",
   delete_requested: "डेटा हटवण्याची आपली विनंती नोंदवली आहे. 7 दिवसांत पूर्ण होईल.",
+  help_staff:
+    "आदेश:\n• *class 8A* – आपण तपासत असलेला वर्ग निवडा\n• *paper*, नंतर *key* कॅप्शनसह फोटो – प्रश्नपत्रिका आणि उत्तरसूची\n• रोल नंबर कॅप्शनसह फोटो – विद्यार्थ्याची उत्तरपत्रिका; पूर्ण झाल्यावर *done*\n• *ok 12* / *fix 12 q3 2 कारण* – गुण मान्य करा किंवा बदला\n• *sheet* – शेवटच्या प्रश्नपत्रिकेचे निकाल-पत्रक\n• *code* – सध्याच्या वर्गाची पालक-लिंक",
+  staff_joined: "Flairbary वर {school} मध्ये आपले स्वागत ✅\nआधी आपण तपासत असलेला वर्ग निवडा, उदा. *class 8A*.\nवर्ग: {list}",
+  division_set: "आता वर्ग {division} तपासत आहोत ✅\nया वर्गाच्या पालकांसाठी लिंक:\n{link}\nप्रश्नपत्रिका *paper* कॅप्शनसह पाठवा.",
+  division_unknown: "हा वर्ग सापडला नाही. *class* आणि यापैकी एक लिहा: {list}",
+  need_division: "कृपया आधी वर्ग निवडा, उदा. *class 8A*.",
+  quota_reached:
+    "Flairbary प्लॅन नसलेल्या विद्यार्थ्यांच्या या महिन्यातील {n} उत्तरपत्रिका संपल्या, त्यामुळे रोल {roll} तपासला नाही. प्लॅन असलेल्या पालकांच्या मुलांच्या उत्तरपत्रिका नेहमी तपासल्या जातात.\n{more}",
+  quota_more_teacher: "Teacher Pro साठी *pro* लिहा: ₹499/महिना, 1,000 उत्तरपत्रिका आणि अहवालावर आपला लोगो.",
+  quota_more_division:
+    "या वर्गातील प्रत्येक पालकाने प्लॅन घेतल्यावर मर्यादा 100 उत्तरपत्रिकांनी वाढते. पालकांना ही लिंक पाठवा:\n{link}",
+  pro_link: "Teacher Pro: ₹499/महिना – महिन्याला 1,000 उत्तरपत्रिका, अहवालावर आपला लोगो आणि सविस्तर निकाल-पत्रक 👉 {url}",
+  pro_active: "✅ Teacher Pro {date} पर्यंत सुरू आहे. अहवालावर लोगो दाखवण्यासाठी लोगोचा फोटो *logo* कॅप्शनसह पाठवा.",
+  logo_saved: "लोगो जतन केला ✅ तो पालकांच्या अहवालावर दिसेल.",
+  logo_need_pro: "अहवालावर स्वतःचा लोगो Teacher Pro मध्ये आहे. अपग्रेडसाठी *pro* लिहा.",
+  ask_course_subjects:
+    "कोणत्या विषयांचे अहवाल हवे आहेत?\nअभ्यासक्रमाच्या सर्व विषयांसाठी *all* लिहा, किंवा कोणतेही 4 क्रमांक, उदा. 1,3,4,6\n{list}",
+  plans_menu:
+    "{child} साठी प्लॅन निवडा:\n• {monthly_label}: ₹{monthly}/महिना\n• {yearly_label}: ₹{yearly}/वर्ष\nसर्व प्लॅनमध्ये: प्रत्येक चाचणीनंतर संपूर्ण अहवाल, दिवसाला 3 व्हॉइस नोट्स, सरावाचे प्रश्न, अभ्यास-मदतनीस आणि प्रगतीचा मागोवा. पहिल्या पेमेंटवर 7 दिवसांत पूर्ण परतावा.",
+  btn_monthly: "मासिक ₹{amount}",
+  btn_yearly: "वार्षिक ₹{amount}",
+  plan_link: "{label}: ₹{amount} 👉 {url}",
+  credit_used: "आपल्या रेफरल क्रेडिटपैकी ₹{credit} वापरले आहेत.",
+  paid_by_credit: "✅ आपल्या रेफरल क्रेडिटने पेमेंट झाले. {label} {date} पर्यंत सुरू आहे.",
+  payment_received:
+    "✅ पेमेंट मिळाले. संपूर्ण अहवाल, दिवसाला 3 व्हॉइस नोट्स आणि अभ्यास-मदतनीस {date} पर्यंत सुरू आहेत.\nअभ्यासक्रमातील कोणताही प्रश्न इथे विचारा, किंवा *help* लिहा.",
+  refer_link:
+    "{child} च्या वर्गमित्रांच्या पालकांना ही लिंक पाठवा. त्यापैकी 10 पालकांनी प्लॅन घेतल्यावर आणि त्यांचा 7 दिवसांचा परतावा कालावधी संपल्यावर आपल्याला ₹300 क्रेडिट मिळेल, 5 महिने वापरता येईल:\n{link}",
+  refer_need_plan: "रेफरल बक्षीस पेड प्लॅन असलेल्या पालकांसाठी आहे. प्लॅन पाहण्यासाठी *plans* लिहा.",
+  credit_granted:
+    "🎉 आपण आमंत्रित केलेल्या 10 पालकांनी प्लॅन घेतला. आपल्या Flairbary खात्यात ₹300 क्रेडिट जमा झाले, {date} पर्यंत वापरता येईल.",
+  storage_on:
+    "✅ आपल्या मुलाच्या उत्तरपत्रिका शैक्षणिक वर्षाच्या शेवटपर्यंत ({date}) ठेवल्या जातील, नंतर हटवल्या जातील. 30 दिवसांवर परत जाण्यासाठी पुन्हा *storage* लिहा.",
+  storage_off: "✅ उत्तरपत्रिका अपलोडनंतर 30 दिवसांनी हटवल्या जातील. वर्षभर ठेवण्यासाठी *storage* लिहा.",
+  need_plan: "हे पेड प्लॅनमध्ये आहे. पाहण्यासाठी *plans* लिहा.",
+  assistant_limit: "आजची प्रश्नांची मर्यादा संपली. कृपया उद्या पुन्हा विचारा 🙂",
+  assistant_voice_limit: "(आजच्या 3 व्हॉइस नोट्स वापरल्या आहेत, म्हणून उत्तर लिखित स्वरूपात.)",
+  free_report_note:
+    "🎁 हा पहिला संपूर्ण अहवाल मोफत आहे. प्रत्येक चाचणीनंतर संपूर्ण अहवाल, व्हॉइस नोट्स आणि अभ्यास-मदतनीससाठी *plans* लिहा.",
+  same_child: "हे {name} आहेत का, जे आधीपासून आपल्यासोबत Flairbary वर आहेत?",
+  btn_same_child: "हो, तेच मूल",
+  btn_other_child: "दुसरे मूल",
+  teacher_month: "{month} मध्ये Flairbary: {copies} उत्तरपत्रिका तपासल्या, सुमारे {hours} तास वाचले ✅",
+  teacher_month_earn: "या महिन्यात पालकांच्या प्लॅनमधून आपण ₹{amount} कमावले.",
+  sheet_none: "शेवटच्या प्रश्नपत्रिकेच्या अजून कोणत्याही उत्तरपत्रिका तपासलेल्या नाहीत.",
 };
 
 const hi: Dict = {
-  pick_lang: "गुरु सारथी में आपका स्वागत है 🙏\nकृपया अपनी भाषा चुनें।",
+  pick_lang: "Flairbary में आपका स्वागत है 🙏\nकृपया अपनी भाषा चुनें।",
   pick_lang_btn: "भाषा चुनें",
   pick_role: "आप शिक्षक हैं या अभिभावक?",
   role_teacher: "शिक्षक",
@@ -130,7 +225,7 @@ const hi: Dict = {
   teacher_ready:
     "सब तैयार है, {name}! ✅\n\nआपका रेफ़रल कोड: *{ref}*\n\nअभिभावकों के WhatsApp ग्रुप में यह लिंक भेजें, ताकि अभिभावक जुड़ें और सहमति दें:\n{parentLink}\n\nकॉपी जाँचने के लिए:\n1. प्रश्नपत्र की फ़ोटो *paper* कैप्शन के साथ भेजें। उत्तर कुंजी हो तो *key* कैप्शन के साथ भेजें।\n2. हर छात्र के पन्ने रोल नंबर वाले कैप्शन के साथ भेजें (जैसे *12*)। अगले पन्ने बिना कैप्शन भेजें।\n3. सारे पन्ने भेजने के बाद *done* लिखें।\n\nमदद के लिए कभी भी *help* लिखें।",
   help_teacher:
-    "निर्देश:\n• *paper* कैप्शन के साथ फ़ोटो – नया प्रश्नपत्र\n• *key* कैप्शन के साथ फ़ोटो – उत्तर कुंजी\n• रोल नंबर कैप्शन के साथ फ़ोटो – छात्र की कॉपी\n• *done* – मौजूदा कॉपी / प्रश्नपत्र पूरा\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 को 2 अंक\n• *code* – अभिभावकों की लिंक दोबारा देखें",
+    "कमांड:\n• *paper* कैप्शन के साथ फ़ोटो – नया प्रश्नपत्र\n• *key* कैप्शन के साथ फ़ोटो – उत्तर कुंजी के पन्ने\n• रोल नंबर कैप्शन के साथ फ़ोटो – छात्र की कॉपी\n• *done* – मौजूदा कॉपी या प्रश्नपत्र पूरा\n• *ok 12* – रोल 12 की जाँच मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 को 2 अंक\n• *sheet* – पिछले प्रश्नपत्र की रिज़ल्ट शीट\n• *code* – अभिभावक लिंक फिर देखें\n• *pro* – Teacher Pro, ₹499/महीना\n• *logo* कैप्शन के साथ फ़ोटो – रिपोर्ट पर आपका लोगो (Pro)",
   paper_started: "प्रश्नपत्र मिला (पन्ना {n})। और पन्ने भेजें या *done* लिखें।",
   key_added: "उत्तर कुंजी का पन्ना {n} मिला। पूरा होने पर *done* लिखें।",
   paper_done: "प्रश्नपत्र सहेज लिया ✅ अंक-योजना तैयार करके मंज़ूरी के लिए आपको भेज रहे हैं।",
@@ -139,34 +234,77 @@ const hi: Dict = {
   need_paper: "कृपया पहले प्रश्नपत्र भेजें (*paper* कैप्शन के साथ फ़ोटो)।",
   need_roll: "कृपया फ़ोटो के कैप्शन में छात्र का रोल नंबर लिखें (जैसे *12*)।",
   nothing_open: "पूरा करने के लिए कुछ खुला नहीं है। पहले फ़ोटो भेजें।",
-  fix_saved: "रोल {roll}, प्रश्न {q}: {mark} अंक कर दिए ✅ धन्यवाद, ऐसे उत्तरों के लिए गुरु सारथी यह याद रखेगा।",
+  fix_saved: "रोल {roll}, प्रश्न {q}: {mark} अंक कर दिए ✅ धन्यवाद, ऐसे उत्तरों के लिए Flairbary यह याद रखेगा।",
   fix_bad: "कृपया ऐसे लिखें: *fix 12 q3 2 कारण*",
-  unknown_code: "माफ़ कीजिए, यह लिंक मान्य नहीं है। कृपया शिक्षक से गुरु सारथी की लिंक दोबारा लें।",
+  unknown_code: "माफ़ कीजिए, यह लिंक मान्य नहीं है। कृपया शिक्षक से Flairbary की लिंक दोबारा लें।",
   consent:
-    "गोपनीयता सूचना 🔒\nआपके बच्चे के शिक्षक AI की मदद से कॉपी जाँचने के लिए गुरु सारथी का उपयोग करते हैं।\n• हम आपका नंबर, बच्चे का रोल नंबर व पहला नाम और कॉपियों की फ़ोटो सहेजते हैं।\n• फ़ोटो 30 दिन बाद हटा दी जाती हैं। सुधारे गए उत्तर (बिना नाम) जाँच बेहतर करने में मदद करते हैं; *optout* लिखकर आप कभी भी मना कर सकते हैं।\n• रिपोर्ट अभ्यास के लिए है, आधिकारिक अंक नहीं।\n• अपना डेटा हटाने के लिए कभी भी *delete* लिखें।\n\nक्या आप अभिभावक के रूप में सहमति देते हैं?",
+    "गोपनीयता सूचना 🔒\nआपके बच्चे के शिक्षक AI की मदद से कॉपी जाँचने के लिए Flairbary का उपयोग करते हैं।\n• हम आपका नंबर, बच्चे का रोल नंबर व पहला नाम और कॉपियों की फ़ोटो सहेजते हैं।\n• फ़ोटो 30 दिन बाद हटा दी जाती हैं। सुधारे गए उत्तर (बिना नाम) जाँच बेहतर करने में मदद करते हैं; *optout* लिखकर आप कभी भी मना कर सकते हैं।\n• रिपोर्ट अभ्यास के लिए है, आधिकारिक अंक नहीं।\n• अपना डेटा हटाने के लिए कभी भी *delete* लिखें।\n\nक्या आप अभिभावक के रूप में सहमति देते हैं?",
   agree: "मैं सहमत हूँ",
   disagree: "नहीं",
   consent_declined: "ठीक है, कुछ भी सहेजा नहीं गया। आप बाद में इसी लिंक से जुड़ सकते हैं।",
-  ask_roll: "इस ट्यूशन बैच में आपके बच्चे का रोल नंबर क्या है?",
+  ask_roll: "इस कक्षा में आपके बच्चे का रोल नंबर क्या है?",
   ask_child_name: "आपके बच्चे का पहला नाम क्या है? (न देना हो तो *skip* लिखें।)",
   ask_board: "आपके बच्चे का स्कूल किस बोर्ड का है?",
   board_state: "राज्य बोर्ड",
   board_cbse: "CBSE",
   board_icse: "ICSE",
   ask_standard: "आपका बच्चा किस कक्षा में है? (5 से 12)",
-  ask_plan_subjects: "किन विषयों की रिपोर्ट चाहिए?\nसभी 8 विषयों के लिए *all* लिखें, या 3 नंबर लिखें, जैसे 1,5,6\n{list}",
+  ask_plan_subjects: "किन विषयों की रिपोर्ट चाहिए?\nसभी विषयों के लिए *all* लिखें, या कोई भी 4 नंबर, जैसे 1,5,6,7\n{list}",
   ask_report_lang: "लिखित रिपोर्ट किस भाषा में चाहिए?",
   ask_voice_lang: "वॉइस नोट किस भाषा में चाहिए?",
   parent_ready:
-    "हो गया ✅ हर टेस्ट के बाद बच्चे के अंक यहाँ मुफ़्त मिलेंगे।\nपूरी रिपोर्ट के लिए (अंक कहाँ कटे, वॉइस नोट और अभ्यास प्रश्न):\n• 3 विषय: ₹129/महीना\n• सभी विषय: ₹199/महीना\nसदस्य बनने के लिए *plans* लिखें। भाषा या विषय बदलने के लिए *language* या *subjects* लिखें।",
+    "हो गया ✅ हर टेस्ट के बाद बच्चे के अंक यहाँ मुफ़्त मिलेंगे, और पहली पूरी रिपोर्ट भी मुफ़्त है।\nपेड प्लान में हर टेस्ट के बाद पूरी रिपोर्ट, रोज़ 3 वॉइस नोट, अभ्यास प्रश्न और सिलेबस के किसी भी सवाल के लिए स्टडी हेल्पर मिलता है।\nप्लान देखने के लिए *plans* लिखें। सभी विकल्पों के लिए *help* लिखें।",
   invalid: "माफ़ कीजिए, समझ नहीं आया। विकल्पों के लिए *help* लिखें।",
   help_parent:
-    "विकल्प:\n• *plans* – पूरी रिपोर्ट के लिए सदस्यता\n• *language* – रिपोर्ट या वॉइस नोट की भाषा बदलें\n• *subjects* – विषय बदलें\n• स्कूल टेस्ट की कॉपी की फ़ोटो विषय के नाम के साथ भेजें (सदस्यों के लिए)\n• *optout* – सुधारे गए उत्तर सीखने के लिए न इस्तेमाल करें\n• *delete* – अपना डेटा हटाएँ",
+    "विकल्प:\n• *plans* – पेड प्लान देखें\n• सिलेबस या बच्चे की मदद कैसे करें, इस बारे में कोई भी सवाल पूछें (पेड प्लान; बोलकर जवाब के लिए वॉइस नोट भेजें या *voice* लिखें)\n• *refer* – दूसरे अभिभावकों को बुलाएँ और क्रेडिट पाएँ\n• *storage* – पूरे शैक्षणिक वर्ष के लिए कॉपियाँ रखें\n• *language* – रिपोर्ट या वॉइस की भाषा बदलें\n• *subjects* – विषय बदलें\n• स्कूल टेस्ट की कॉपी का फ़ोटो विषय के नाम के साथ भेजें (पेड प्लान)\n• *cancel* – प्लान का नवीनीकरण रोकें\n• *optout* – सुधारे गए उत्तरों का उपयोग सुधार के लिए न करें\n• *delete* – अपना डेटा हटाएँ",
   photo_retake: "यह फ़ोटो पढ़ना मुश्किल है ({issues})। कृपया दोबारा लें: पन्ना सीधा, अच्छी रोशनी, पूरा पन्ना फ़्रेम में, छाया नहीं।",
   cancel_done:
     "आपका प्लान आगे रिन्यू नहीं होगा। भुगतान की गई अवधि के अंत तक रिपोर्ट मिलती रहेंगी। पहले भुगतान के 7 दिनों के भीतर हों तो पूरे रिफ़ंड के लिए help@flairbary.in पर ईमेल करें।",
   optout_done: "ठीक है। आपके बच्चे के उत्तर जाँच सुधारने में इस्तेमाल नहीं होंगे।",
   delete_requested: "डेटा हटाने का आपका अनुरोध दर्ज हो गया है। 7 दिनों में पूरा होगा।",
+  help_staff:
+    "कमांड:\n• *class 8A* – जिस कक्षा की कॉपियाँ जाँच रहे हैं वह चुनें\n• *paper*, फिर *key* कैप्शन के साथ फ़ोटो – प्रश्नपत्र और उत्तर कुंजी\n• रोल नंबर कैप्शन के साथ फ़ोटो – छात्र की कॉपी; पूरा होने पर *done*\n• *ok 12* / *fix 12 q3 2 कारण* – अंक मान्य करें या बदलें\n• *sheet* – पिछले प्रश्नपत्र की रिज़ल्ट शीट\n• *code* – मौजूदा कक्षा की अभिभावक लिंक",
+  staff_joined:
+    "Flairbary पर {school} में आपका स्वागत है ✅\nपहले जिस कक्षा की कॉपियाँ जाँच रहे हैं उसे चुनें, जैसे *class 8A*.\nकक्षाएँ: {list}",
+  division_set: "अब कक्षा {division} की जाँच ✅\nइस कक्षा के अभिभावकों के लिए लिंक:\n{link}\nप्रश्नपत्र *paper* कैप्शन के साथ भेजें।",
+  division_unknown: "यह कक्षा नहीं मिली। *class* और इनमें से एक लिखें: {list}",
+  need_division: "कृपया पहले कक्षा चुनें, जैसे *class 8A*.",
+  quota_reached:
+    "Flairbary प्लान के बिना छात्रों की इस महीने की {n} कॉपियाँ पूरी हो गईं, इसलिए रोल {roll} नहीं जाँचा गया। जिन बच्चों के अभिभावकों का प्लान है, उनकी कॉपियाँ हमेशा जाँची जाती हैं।\n{more}",
+  quota_more_teacher: "Teacher Pro के लिए *pro* लिखें: ₹499/महीना, 1,000 कॉपियाँ और रिपोर्ट पर आपका लोगो।",
+  quota_more_division: "इस कक्षा में हर अभिभावक के प्लान लेने पर सीमा 100 कॉपियाँ बढ़ जाती है। अभिभावकों को यह लिंक भेजें:\n{link}",
+  pro_link: "Teacher Pro: ₹499/महीना – महीने में 1,000 कॉपियाँ, रिपोर्ट पर आपका लोगो और विस्तृत रिज़ल्ट शीट 👉 {url}",
+  pro_active: "✅ Teacher Pro {date} तक चालू है। रिपोर्ट पर लोगो दिखाने के लिए लोगो का फ़ोटो *logo* कैप्शन के साथ भेजें।",
+  logo_saved: "लोगो सेव हो गया ✅ यह अभिभावकों की रिपोर्ट पर दिखेगा।",
+  logo_need_pro: "रिपोर्ट पर अपना लोगो Teacher Pro में है। अपग्रेड के लिए *pro* लिखें।",
+  ask_course_subjects:
+    "किन विषयों की रिपोर्ट चाहिए?\nकोर्स के सभी विषयों के लिए *all* लिखें, या कोई भी 4 नंबर, जैसे 1,3,4,6\n{list}",
+  plans_menu:
+    "{child} के लिए प्लान चुनें:\n• {monthly_label}: ₹{monthly}/महीना\n• {yearly_label}: ₹{yearly}/साल\nसभी प्लान में: हर टेस्ट के बाद पूरी रिपोर्ट, रोज़ 3 वॉइस नोट, अभ्यास प्रश्न, स्टडी हेल्पर और प्रगति की जानकारी। पहले भुगतान पर 7 दिन में पूरा रिफ़ंड।",
+  btn_monthly: "मासिक ₹{amount}",
+  btn_yearly: "वार्षिक ₹{amount}",
+  plan_link: "{label}: ₹{amount} 👉 {url}",
+  credit_used: "आपके रेफ़रल क्रेडिट में से ₹{credit} लगाए गए हैं।",
+  paid_by_credit: "✅ आपके रेफ़रल क्रेडिट से भुगतान हुआ। {label} {date} तक चालू है।",
+  payment_received:
+    "✅ भुगतान मिल गया। पूरी रिपोर्ट, रोज़ 3 वॉइस नोट और स्टडी हेल्पर {date} तक चालू हैं।\nसिलेबस का कोई भी सवाल यहाँ पूछें, या *help* लिखें।",
+  refer_link:
+    "{child} के सहपाठियों के अभिभावकों को यह लिंक भेजें। उनमें से 10 के प्लान लेने और उनकी 7 दिन की रिफ़ंड अवधि खत्म होने पर आपको ₹300 क्रेडिट मिलेगा, 5 महीने तक उपयोग के लिए:\n{link}",
+  refer_need_plan: "रेफ़रल इनाम पेड प्लान वाले अभिभावकों के लिए है। प्लान देखने के लिए *plans* लिखें।",
+  credit_granted: "🎉 आपके बुलाए 10 अभिभावकों ने प्लान ले लिया। आपके Flairbary खाते में ₹300 क्रेडिट जोड़ा गया, {date} तक उपयोग करें।",
+  storage_on:
+    "✅ आपके बच्चे की कॉपियाँ शैक्षणिक वर्ष के अंत ({date}) तक रखी जाएँगी, फिर हटा दी जाएँगी। 30 दिन पर वापस जाने के लिए फिर से *storage* लिखें।",
+  storage_off: "✅ कॉपियाँ अपलोड के 30 दिन बाद हटा दी जाएँगी। साल भर रखने के लिए *storage* लिखें।",
+  need_plan: "यह पेड प्लान में है। देखने के लिए *plans* लिखें।",
+  assistant_limit: "आज के सवालों की सीमा पूरी हो गई। कृपया कल फिर पूछें 🙂",
+  assistant_voice_limit: "(आज के 3 वॉइस नोट पूरे हो गए, इसलिए जवाब लिखकर।)",
+  free_report_note: "🎁 यह पहली पूरी रिपोर्ट मुफ़्त है। हर टेस्ट के बाद पूरी रिपोर्ट, वॉइस नोट और स्टडी हेल्पर के लिए *plans* लिखें।",
+  same_child: "क्या यह {name} है, जो पहले से आपके साथ Flairbary पर है?",
+  btn_same_child: "हाँ, वही बच्चा",
+  btn_other_child: "दूसरा बच्चा",
+  teacher_month: "{month} में Flairbary: {copies} कॉपियाँ जाँची गईं, लगभग {hours} घंटे बचे ✅",
+  teacher_month_earn: "इस महीने अभिभावकों के प्लान से आपने ₹{amount} कमाए।",
+  sheet_none: "पिछले प्रश्नपत्र की अभी कोई कॉपी जाँची नहीं गई है।",
 };
 
 const DICTS: Partial<Record<Lang, Dict>> = { en, mr, hi };

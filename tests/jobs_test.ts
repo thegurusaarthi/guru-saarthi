@@ -1,7 +1,8 @@
 import { deepStrictEqual as assertEquals, ok as assert } from "node:assert";
 import type { AIProvider, AIRequest } from "../supabase/functions/_shared/ai.ts";
-import { type JobDeps, runJob } from "../supabase/functions/_shared/jobs.ts";
-import type { OutMsg } from "../supabase/functions/_shared/types.ts";
+import { type JobDeps, runJob, type SubscriptionRow } from "../supabase/functions/_shared/jobs.ts";
+import { type OutMsg, SUBJECTS } from "../supabase/functions/_shared/types.ts";
+import { MemoryAccounts } from "./memory_accounts.ts";
 import { MemoryMedia, MemoryRepo } from "./memory_repo.ts";
 
 /** Fake AI that answers by recognising which step is asking. */
@@ -41,32 +42,37 @@ class FakeAI implements AIProvider {
       return { preview: "PREVIEW 2/3", full: "FULL REPORT 2/3", voice_script: "VOICE" } as T;
     }
     if (req.system.includes("marking preference")) return { rule: "Deduct half a mark for missing units" } as T;
+    if (req.system.includes("study helper")) {
+      return {
+        text: "ANSWER",
+        voice_script: req.prompt.includes('"voice_script": ""') ? "" : "SPOKEN",
+        off_topic: false,
+      } as T;
+    }
+    if (req.system.includes("re-teach")) return { suggestions: "1. Re-teach units" } as T;
+    if (req.system.includes("Principal")) return { analysis: "OVERALL ANALYSIS" } as T;
     throw new Error(`unexpected AI call: ${req.system.slice(0, 60)}`);
   }
 }
 
 async function world() {
   const repo = new MemoryRepo();
+  const accounts = new MemoryAccounts(repo);
   const media = new MemoryMedia();
   const ai = new FakeAI();
   const sent: OutMsg[] = [];
   const voices: string[] = [];
-  const subs = new Map<
-    string,
-    {
-      id: string;
-      parent_id: string;
-      student_id: string;
-      plan: string;
-      amount_paise: number;
-      status: string;
-      provider_ref: string | null;
-      end?: Date;
-    }
-  >();
-  const commissions: { teacherId: string; amount: number }[] = [];
+  const subs = new Map<string, SubscriptionRow & { end?: Date }>();
+  const commissions: {
+    teacher_id?: string | null;
+    institution_id?: string | null;
+    amount_paise: number;
+    note: string;
+  }[] = [];
+  const qualified: string[] = [];
   const deps: JobDeps = {
     repo,
+    accounts,
     media,
     ai,
     sender: {
@@ -75,24 +81,52 @@ async function world() {
     },
     tts: async () => new Uint8Array([9]),
     payments: {
-      createLink: async (o) => ({ id: `link-${o.reference}`, url: `https://pay/${o.reference}` }),
+      createLink: async (o) => ({
+        id: `link-${o.reference}`,
+        url: `https://pay/${o.reference}?amt=${o.plan.amount_paise}`,
+      }),
       isPaid: async () => true,
     },
     ops: {
-      createSubscription: async (s) => {
+      createSubscription: async (x) => {
         const id = `sub${subs.size + 1}`;
-        subs.set(id, { id, ...s, status: "pending", provider_ref: null });
+        subs.set(id, {
+          id,
+          parent_id: x.parent_id ?? null,
+          student_id: x.student_id ?? null,
+          teacher_id: x.teacher_id ?? null,
+          plan: x.plan,
+          amount_paise: x.amount_paise,
+          status: "pending",
+          provider_ref: null,
+          referrer_parent_id: x.referrer_parent_id ?? null,
+          credit_used_paise: x.credit_used_paise ?? 0,
+          activated_at: null,
+          refunded_at: null,
+        });
         return id;
       },
       attachPaymentLink: async (id, link) => void (subs.get(id)!.provider_ref = link),
       getSubscription: async (id) => subs.get(id) ?? null,
-      activateSubscription: async (id, end) => {
-        const s = subs.get(id)!;
-        s.status = "active";
-        s.end = end;
-        repo.activeSubs.add(`${s.parent_id}:${s.student_id}`);
+      activateSubscription: async (id, end, at) => {
+        const x = subs.get(id)!;
+        x.status = "active";
+        x.end = end;
+        x.activated_at = at.toISOString();
+        if (x.parent_id) repo.activeSubs.add(`${x.parent_id}:${x.student_id}`);
       },
-      addCommission: async (teacherId, _sub, amount) => void commissions.push({ teacherId, amount }),
+      parentHasPaid: async (pid) => [...subs.values()].some((x) => x.parent_id === pid && x.activated_at),
+      addCommission: async (c) => void commissions.push(c),
+      setTeacherPro: async (tid, until) => {
+        const t = repo.teachers.get(tid)!;
+        t.plan = "pro";
+        t.plan_until = until.toISOString();
+      },
+      markReferralQualified: async (id) => {
+        qualified.push(id);
+        const ref = subs.get(id)!.referrer_parent_id!;
+        accounts.qualified.set(ref, (accounts.qualified.get(ref) ?? 0) + 1);
+      },
       deleteParentData: async () => {},
       cancelSubscriptions: async () => {},
     },
@@ -125,7 +159,23 @@ async function world() {
     student_id: student.id,
     page_paths: [path],
   });
-  return { repo, media, ai, sent, voices, deps, teacher, student, parent, copy, pc, subs, commissions };
+  return {
+    repo,
+    accounts,
+    media,
+    ai,
+    sent,
+    voices,
+    deps,
+    teacher,
+    student,
+    parent,
+    copy,
+    pc,
+    subs,
+    commissions,
+    qualified,
+  };
 }
 
 Deno.test("mark_copy marks, tells the teacher and queues the parent report", async () => {
@@ -151,22 +201,29 @@ Deno.test("blurred photos are sent back for a retake", async () => {
   assert(w.sent[0].body.includes("blurred"));
 });
 
-Deno.test("send_report: preview for free parents, full report and voice for subscribers", async () => {
+Deno.test("send_report: first full report free, then preview, full report and voice for subscribers", async () => {
   const w = await world();
   await runJob("mark_copy", { copy_id: w.copy.id }, w.deps);
+  w.sent.length = 0;
+  await runJob("send_report", { copy_id: w.copy.id }, w.deps);
+  assert(w.sent[0].body.startsWith("FULL REPORT 2/3"));
+  assert(w.sent[0].body.includes("plans")); // free-report note
+  assertEquals(w.voices, ["91P"]);
+  assert(w.repo.links[0].free_report_used);
+  const writeCall = w.ai.calls.find((c) => c.system.includes("reports"))!;
+  assert(writeCall.prompt.includes("Marathi"));
+
   w.sent.length = 0;
   await runJob("send_report", { copy_id: w.copy.id }, w.deps);
   assertEquals(w.sent.length, 1);
   assertEquals(w.sent[0].kind, "buttons");
   assertEquals(w.sent[0].body, "PREVIEW 2/3");
-  const writeCall = w.ai.calls.find((c) => c.system.includes("reports"))!;
-  assert(writeCall.prompt.includes("Marathi"));
 
   w.repo.activeSubs.add(`${w.parent.id}:${w.student.id}`);
   w.sent.length = 0;
   await runJob("send_report", { copy_id: w.copy.id }, w.deps);
   assertEquals(w.sent[0].body, "FULL REPORT 2/3");
-  assertEquals(w.voices, ["91P"]);
+  assertEquals(w.voices, ["91P", "91P"]);
 });
 
 Deno.test("reports skip parents who did not choose that subject", async () => {
@@ -178,15 +235,157 @@ Deno.test("reports skip parents who did not choose that subject", async () => {
   assertEquals(w.sent.length, 0);
 });
 
-Deno.test("plans and payment: link sent, payment confirmed, 30% commission booked", async () => {
+Deno.test("plans and payment: menu, link, payment confirmed, 30% tuition commission booked", async () => {
   const w = await world();
   await runJob("send_plans", { contact_id: w.pc.id, parent_id: w.parent.id }, w.deps);
-  assert(w.sent.at(-1)!.body.includes("https://pay/sub1"));
-  assert(w.sent.at(-1)!.body.includes("₹129")); // 3 subjects chosen
+  const menu = w.sent.at(-1)!;
+  assertEquals(menu.kind, "buttons");
+  assert(menu.kind === "buttons" && menu.buttons.map((b) => b.id).join() === "plan:s_four,plan:s_yearly");
+  assert(menu.body.includes("₹149") && menu.body.includes("₹1,499"));
+  await runJob("send_plans", { contact_id: w.pc.id, parent_id: w.parent.id, plan: "s_four" }, w.deps);
+  assert(w.sent.at(-1)!.body.includes("https://pay/sub1?amt=14900"));
   await runJob("payment_paid", { subscription_id: "sub1" }, w.deps);
   assertEquals(w.subs.get("sub1")!.status, "active");
-  assertEquals(w.commissions, [{ teacherId: w.teacher.id, amount: 3870 }]);
+  assertEquals(w.commissions.map((c) => [c.teacher_id, c.amount_paise]), [[w.teacher.id, 4470]]);
   assert(await w.repo.hasActiveSubscription(w.parent.id, w.student.id));
+  assert(w.sent.at(-1)!.body.includes("2027-02-10"));
+});
+
+Deno.test("a degree plan cannot be bought on the school track", async () => {
+  const w = await world();
+  await runJob("send_plans", { contact_id: w.pc.id, parent_id: w.parent.id, plan: "d_all" }, w.deps);
+  assertEquals(w.subs.size, 0);
+});
+
+Deno.test("referral: after the refund window the 10th referral earns ₹300 credit, used on the next plan", async () => {
+  const w = await world();
+  const referrer = w.parent;
+  // 10 referred parents, each pays; the check runs after 7 days.
+  for (let i = 0; i < 10; i++) {
+    const c = await w.repo.getOrCreateContact(`92${i}`);
+    const p = await w.repo.getOrCreateParent(c.id);
+    const st = await w.repo.upsertStudent(w.teacher.id, `${30 + i}`, {});
+    await w.repo.linkParentStudent(p.id, st.id, { subjects: ["maths"], referred_by_parent: referrer.id });
+    await runJob("send_plans", { contact_id: c.id, parent_id: p.id, plan: "s_four" }, w.deps);
+    const subId = `sub${i + 1}`;
+    assertEquals(w.subs.get(subId)!.referrer_parent_id, referrer.id);
+    await runJob("payment_paid", { subscription_id: subId }, w.deps);
+    const check = w.repo.jobs.findLast((j) => j.kind === "referral_check")!;
+    assertEquals(check.delay, 7 * 86400 + 3600);
+    await runJob("referral_check", { subscription_id: subId }, w.deps);
+  }
+  assertEquals(w.accounts.creditRows.length, 1);
+  assertEquals(w.accounts.creditRows[0].remaining_paise, 30000);
+  assertEquals(w.accounts.creditRows[0].expires_at.slice(0, 10), "2027-06-10");
+  assert(w.sent.some((m) => m.to === "91P" && m.body.includes("₹300")));
+
+  // The referrer buys ₹149: ₹300 credit covers it fully, no payment link, no commission.
+  const before = w.commissions.length;
+  await runJob("send_plans", { contact_id: w.pc.id, parent_id: referrer.id, plan: "s_four" }, w.deps);
+  assertEquals(w.subs.get("sub11")!.status, "active");
+  assertEquals(w.accounts.creditRows[0].remaining_paise, 15100);
+  assertEquals(w.commissions.length, before);
+});
+
+Deno.test("a refunded referral does not count", async () => {
+  const w = await world();
+  const c = await w.repo.getOrCreateContact("930");
+  const p = await w.repo.getOrCreateParent(c.id);
+  const st = await w.repo.upsertStudent(w.teacher.id, "40", {});
+  await w.repo.linkParentStudent(p.id, st.id, { subjects: ["maths"], referred_by_parent: w.parent.id });
+  await runJob("send_plans", { contact_id: c.id, parent_id: p.id, plan: "s_four" }, w.deps);
+  await runJob("payment_paid", { subscription_id: "sub1" }, w.deps);
+  w.subs.get("sub1")!.refunded_at = "2027-01-12T00:00:00Z";
+  await runJob("referral_check", { subscription_id: "sub1" }, w.deps);
+  assertEquals(w.qualified, []);
+});
+
+Deno.test("school commission is paid only when half the division has a plan", async () => {
+  const w = await world();
+  const inst = w.accounts.addInstitution("school", "Sunrise School");
+  const div = w.accounts.addDivision(inst.id, "8", "A");
+  const kids = [];
+  for (let i = 1; i <= 4; i++) {
+    const st = await w.accounts.upsertDivisionStudent(div.id, String(i), { standard: 8 });
+    const c = await w.repo.getOrCreateContact(`95${i}`);
+    const p = await w.repo.getOrCreateParent(c.id);
+    await w.repo.linkParentStudent(p.id, st.id, { subjects: [...SUBJECTS] });
+    kids.push({ c, p, st });
+  }
+  // 1st payer: 1 of 4 paying -> no commission. 2nd payer: 2 of 4 = 50% -> commission.
+  await runJob("send_plans", { contact_id: kids[0].c.id, parent_id: kids[0].p.id, plan: "s_all" }, w.deps);
+  await runJob("payment_paid", { subscription_id: "sub1" }, w.deps);
+  assertEquals(w.commissions.length, 0);
+  await runJob("send_plans", { contact_id: kids[1].c.id, parent_id: kids[1].p.id, plan: "s_all" }, w.deps);
+  await runJob("payment_paid", { subscription_id: "sub2" }, w.deps);
+  assertEquals(w.commissions.map((c) => [c.institution_id, c.amount_paise]), [[inst.id, 5970]]);
+});
+
+Deno.test("Teacher Pro: link, payment, plan set", async () => {
+  const w = await world();
+  await runJob("send_teacher_pro", { teacher_id: w.teacher.id, contact_id: w.teacher.contact_id }, w.deps);
+  assert(w.sent.at(-1)!.body.includes("https://pay/sub1?amt=49900"));
+  await runJob("payment_paid", { subscription_id: "sub1" }, w.deps);
+  assertEquals(w.repo.teachers.get(w.teacher.id)!.plan, "pro");
+  assertEquals(w.commissions.length, 0);
+});
+
+Deno.test("study helper: subscribers only, 3 voice replies a day then text", async () => {
+  const w = await world();
+  const ask = (wantVoice: boolean) =>
+    runJob("assistant_reply", {
+      contact_id: w.pc.id,
+      parent_id: w.parent.id,
+      text: "How do I help with fractions?",
+      want_voice: wantVoice,
+    }, w.deps);
+  await ask(false);
+  assert(w.sent.at(-1)!.body.includes("plans")); // not subscribed
+  w.repo.activeSubs.add(`${w.parent.id}:${w.student.id}`);
+  for (let i = 0; i < 3; i++) await ask(true);
+  assertEquals(w.voices.length, 3);
+  await ask(true);
+  assertEquals(w.voices.length, 3);
+  assert(w.sent.at(-1)!.body.includes("ANSWER"));
+  const call = w.ai.calls.findLast((c) => c.system.includes("study helper"))!;
+  assert(call.system.includes("Teach, do not do the work"));
+});
+
+Deno.test("result sheet with suggestions for Teacher Pro", async () => {
+  const w = await world();
+  await runJob("mark_copy", { copy_id: w.copy.id }, w.deps);
+  w.sent.length = 0;
+  await runJob(
+    "class_sheet",
+    { paper_id: w.copy.paper_id, teacher_id: w.teacher.id, contact_id: w.teacher.contact_id },
+    w.deps,
+  );
+  assert(w.sent[0].body.includes("Class average: 67%"));
+  assert(!w.sent[0].body.includes("Re-teach"));
+  w.repo.teachers.get(w.teacher.id)!.plan = "pro";
+  w.sent.length = 0;
+  await runJob(
+    "class_sheet",
+    { paper_id: w.copy.paper_id, teacher_id: w.teacher.id, contact_id: w.teacher.contact_id },
+    w.deps,
+  );
+  assert(w.sent[0].body.includes("Re-teach"));
+});
+
+Deno.test("reports include earlier results so the AI can write a progress line", async () => {
+  const w = await world();
+  await runJob("mark_copy", { copy_id: w.copy.id }, w.deps);
+  const second = await w.repo.createCopy({
+    uploaded_by: w.teacher.contact_id,
+    source: "teacher",
+    paper_id: w.copy.paper_id,
+    student_id: w.student.id,
+    page_paths: w.copy.page_paths,
+  });
+  await runJob("mark_copy", { copy_id: second.id }, w.deps);
+  await runJob("send_report", { copy_id: second.id }, w.deps);
+  const call = w.ai.calls.findLast((c) => c.system.includes("reports"))!;
+  assert(call.prompt.includes("Earlier checked tests"));
 });
 
 Deno.test("learn_from_fix adds a teacher marking rule", async () => {

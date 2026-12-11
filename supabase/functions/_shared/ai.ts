@@ -1,5 +1,5 @@
 // AI provider interface and the Gemini implementation.
-// Every AI call in Guru Saarthi goes through AIProvider so the provider can be swapped in one place.
+// Every AI call in Flairbary goes through AIProvider so the provider can be swapped in one place.
 
 export interface ImagePart {
   bytes: Uint8Array;
@@ -12,8 +12,20 @@ export interface AIRequest {
   role: ModelRole;
   system: string;
   prompt: string;
-  images?: ImagePart[];
+  images?: ImagePart[]; // images or audio (any inline media Gemini accepts)
   temperature?: number;
+  /** Label for cost tracking, e.g. "read", "assistant". */
+  purpose?: string;
+  /** Image detail; default (high) is needed to read handwriting. */
+  mediaResolution?: "low" | "medium" | "high";
+}
+
+export interface Usage {
+  role: ModelRole;
+  model: string;
+  input_tokens: number;
+  output_tokens: number;
+  purpose?: string;
 }
 
 export interface AIProvider {
@@ -36,6 +48,8 @@ export interface GeminiConfig {
   models: Record<ModelRole, string>;
   fetchFn?: typeof fetch;
   baseUrl?: string;
+  /** Called after every successful call with the token counts Gemini reports, to measure real cost. */
+  onUsage?: (u: Usage) => void | Promise<void>;
 }
 
 export class GeminiProvider implements AIProvider {
@@ -46,7 +60,7 @@ export class GeminiProvider implements AIProvider {
     const base = this.cfg.baseUrl ?? "https://generativelanguage.googleapis.com/v1beta";
     const parts: unknown[] = [{ text: req.prompt }];
     for (const img of req.images ?? []) {
-      parts.push({ inline_data: { mime_type: img.mime, data: toBase64(img.bytes) } });
+      parts.push({ inline_data: { mime_type: img.mime.split(";")[0].trim(), data: toBase64(img.bytes) } });
     }
     const body = {
       system_instruction: { parts: [{ text: req.system }] },
@@ -54,6 +68,7 @@ export class GeminiProvider implements AIProvider {
       generationConfig: {
         temperature: req.temperature ?? 0,
         responseMimeType: "application/json",
+        ...(req.mediaResolution ? { mediaResolution: `MEDIA_RESOLUTION_${req.mediaResolution.toUpperCase()}` } : {}),
       },
     };
     const f = this.cfg.fetchFn ?? fetch;
@@ -68,6 +83,20 @@ export class GeminiProvider implements AIProvider {
         const data = await res.json();
         const text = data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("");
         if (!text) throw new Error(`Gemini returned no text: ${JSON.stringify(data).slice(0, 300)}`);
+        if (this.cfg.onUsage) {
+          const u = data?.usageMetadata ?? {};
+          try {
+            await this.cfg.onUsage({
+              role: req.role,
+              model,
+              input_tokens: Number(u.promptTokenCount ?? 0),
+              output_tokens: Number(u.candidatesTokenCount ?? 0) + Number(u.thoughtsTokenCount ?? 0),
+              purpose: req.purpose,
+            });
+          } catch (e) {
+            console.error("usage log failed", e);
+          }
+        }
         return parseJsonLoose<T>(text);
       }
       lastErr = `${res.status} ${(await res.text()).slice(0, 300)}`;

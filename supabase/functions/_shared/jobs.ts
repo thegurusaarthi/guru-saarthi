@@ -1,21 +1,60 @@
 // Background jobs run by the worker function. Each job is small enough to finish well inside
 // the Edge Function time limit; long work is split across jobs.
 
+import type { Accounts } from "./accounts.ts";
 import type { AIProvider, ImagePart } from "./ai.ts";
-import { t } from "./i18n.ts";
+import { institutionNumbers, institutionSuggestions, sheetNumbers, sheetText, teacherSuggestions } from "./analysis.ts";
+import { answerQuestion } from "./assistant.ts";
+import {
+  addMonths,
+  applyCredits,
+  commissionFor,
+  type CommissionSource,
+  CREDIT_VALID_MONTHS,
+  dayIST,
+  isPlanCode,
+  MINUTES_SAVED_PER_COPY,
+  parentPlans,
+  PLANS,
+  REFERRAL_BONUS_PAISE,
+  referralBonusesDue,
+  REFUND_WINDOW_DAYS,
+  teacherAllowance,
+  TEXT_REPLIES_PER_DAY,
+  VOICE_REPLIES_PER_DAY,
+} from "./billing.ts";
+import { subjectName, t } from "./i18n.ts";
 import { draftScheme, runPipeline } from "./marking.ts";
-import { type PaymentGateway, PLANS } from "./payments.ts";
+import type { PaymentGateway } from "./payments.ts";
 import type { MediaStore, Repo } from "./repo.ts";
 import { teacherSummary, writeReport } from "./report.ts";
-import type { Lang, OutMsg, SchemeItem } from "./types.ts";
+import { type Lang, type OutMsg, type SchemeItem, SUBJECTS } from "./types.ts";
 
 export interface Sender {
   send(msg: OutMsg): Promise<void>;
   sendVoice(to: string, ogg: Uint8Array): Promise<void>;
+  /** Image with a caption (used for reports with the class logo). */
+  sendImage?(to: string, image: ImagePart, caption: string): Promise<void>;
+}
+
+export interface SubscriptionRow {
+  id: string;
+  parent_id: string | null;
+  student_id: string | null;
+  teacher_id: string | null;
+  plan: string;
+  amount_paise: number;
+  status: string;
+  provider_ref: string | null;
+  referrer_parent_id: string | null;
+  credit_used_paise: number;
+  activated_at: string | null;
+  refunded_at: string | null;
 }
 
 export interface JobDeps {
   repo: Repo;
+  accounts: Accounts;
   media: MediaStore;
   ai: AIProvider;
   sender: Sender;
@@ -23,23 +62,32 @@ export interface JobDeps {
   payments?: PaymentGateway;
   /** Extra DB operations the Repo interface does not cover. */
   ops: {
-    createSubscription(
-      s: { parent_id: string; student_id: string; plan: string; amount_paise: number },
-    ): Promise<string>;
+    createSubscription(s: {
+      parent_id?: string | null;
+      student_id?: string | null;
+      teacher_id?: string | null;
+      plan: string;
+      amount_paise: number;
+      track: string;
+      referrer_parent_id?: string | null;
+      credit_used_paise?: number;
+    }): Promise<string>;
     attachPaymentLink(subscriptionId: string, linkId: string): Promise<void>;
-    getSubscription(id: string): Promise<
-      {
-        id: string;
-        parent_id: string;
-        student_id: string;
-        plan: string;
-        amount_paise: number;
-        status: string;
-        provider_ref: string | null;
-      } | null
-    >;
-    activateSubscription(id: string, periodEnd: Date): Promise<void>;
-    addCommission(teacherId: string, subscriptionId: string, amountPaise: number, month: string): Promise<void>;
+    getSubscription(id: string): Promise<SubscriptionRow | null>;
+    activateSubscription(id: string, periodEnd: Date, activatedAt: Date): Promise<void>;
+    /** Has this parent ever had a plan activated (referrals count only a parent's first plan). */
+    parentHasPaid(parentId: string): Promise<boolean>;
+    addCommission(c: {
+      teacher_id?: string | null;
+      institution_id?: string | null;
+      division_id?: string | null;
+      subscription_id: string;
+      amount_paise: number;
+      month: string;
+      note: string;
+    }): Promise<void>;
+    setTeacherPro(teacherId: string, until: Date): Promise<void>;
+    markReferralQualified(subscriptionId: string, at: Date): Promise<void>;
     deleteParentData(contactId: string): Promise<void>;
     cancelSubscriptions(parentId: string): Promise<void>;
   };
@@ -47,6 +95,7 @@ export interface JobDeps {
 }
 
 const MAX_SCHEME_WAITS = 10;
+const rupees = (paise: number) => (paise / 100).toLocaleString("en-IN");
 
 async function loadPages(media: MediaStore, paths: string[]): Promise<ImagePart[]> {
   return await Promise.all(paths.map((p) => media.read(p)));
@@ -58,6 +107,10 @@ async function waOf(repo: Repo, contactId: string): Promise<{ wa: string; lang: 
   return { wa: c.wa_id, lang: c.ui_lang, name: c.name };
 }
 
+function nowOf(deps: JobDeps): Date {
+  return (deps.now ?? (() => new Date()))();
+}
+
 export async function runJob(kind: string, payload: Record<string, unknown>, deps: JobDeps): Promise<void> {
   switch (kind) {
     case "draft_scheme":
@@ -67,9 +120,31 @@ export async function runJob(kind: string, payload: Record<string, unknown>, dep
     case "send_report":
       return await jobSendReport(payload.copy_id as string, deps);
     case "send_plans":
-      return await jobSendPlans(payload.contact_id as string, payload.parent_id as string, deps);
+      return await jobSendPlans(
+        payload.contact_id as string,
+        payload.parent_id as string,
+        (payload.plan as string | undefined) ?? null,
+        deps,
+      );
+    case "send_teacher_pro":
+      return await jobSendTeacherPro(payload.teacher_id as string, payload.contact_id as string, deps);
     case "payment_paid":
       return await jobPaymentPaid(payload.subscription_id as string, deps);
+    case "referral_check":
+      return await jobReferralCheck(payload.subscription_id as string, deps);
+    case "assistant_reply":
+      return await jobAssistant(payload, deps);
+    case "class_sheet":
+      return await jobClassSheet(
+        payload.paper_id as string,
+        payload.teacher_id as string,
+        payload.contact_id as string,
+        deps,
+      );
+    case "institution_report":
+      return await jobInstitutionReport(payload.institution_id as string, payload.contact_id as string, deps);
+    case "monthly_digest":
+      return await jobMonthlyDigest(deps);
     case "learn_from_fix":
       return await jobLearnFromFix(payload, deps);
     case "cancel_request":
@@ -125,7 +200,8 @@ async function jobMarkCopy(copyId: string, waits: number, deps: JobDeps) {
   const pages = await loadPages(media, copy.page_paths);
   const paper = copy.paper_id ? await repo.getPaper(copy.paper_id) : null;
   const student = copy.student_id ? await repo.getStudentById(copy.student_id) : null;
-  const teacher = student ? await repo.getTeacher(student.teacher_id) : null;
+  const teacherId = paper?.teacher_id ?? student?.teacher_id ?? null;
+  const teacher = teacherId ? await repo.getTeacher(teacherId) : null;
 
   let scheme: SchemeItem[] | null = paper?.scheme ?? null;
   let board = paper?.board ?? student?.board ?? null;
@@ -193,29 +269,62 @@ async function jobMarkCopy(copyId: string, waits: number, deps: JobDeps) {
 
 // ---------- reports ----------
 
+/** Name and logo shown on reports: the school or college, or the tuition class on Teacher Pro. */
+async function branding(
+  studentDivisionId: string | null | undefined,
+  teacherId: string | null,
+  deps: JobDeps,
+): Promise<{ brand: string | null; logo: string | null }> {
+  if (studentDivisionId) {
+    const d = await deps.accounts.getDivision(studentDivisionId);
+    const inst = d ? await deps.accounts.getInstitution(d.institution_id) : null;
+    return { brand: inst?.name ?? null, logo: inst?.logo_path ?? null };
+  }
+  if (!teacherId) return { brand: null, logo: null };
+  const teacher = await deps.repo.getTeacher(teacherId);
+  if (!teacher) return { brand: null, logo: null };
+  const pro = teacher.plan === "pro" && teacherAllowance(teacher.plan, teacher.plan_until ?? null, nowOf(deps)) > 150;
+  return { brand: teacher.display_name ?? null, logo: pro ? teacher.logo_path ?? null : null };
+}
+
 async function jobSendReport(copyId: string, deps: JobDeps) {
-  const { repo, ai, sender } = deps;
+  const { repo, ai, sender, accounts } = deps;
   const copy = await repo.getCopy(copyId);
   if (!copy?.result || !copy.student_id) return;
   const student = await repo.getStudentById(copy.student_id);
   if (!student) return;
-  const teacher = await repo.getTeacher(student.teacher_id);
-  const teacherName = teacher ? (await repo.getContact(teacher.contact_id))?.name ?? null : null;
   const paper = copy.paper_id ? await repo.getPaper(copy.paper_id) : null;
+  const teacherId = paper?.teacher_id ?? student.teacher_id ?? null;
+  const teacher = teacherId ? await repo.getTeacher(teacherId) : null;
+  const teacherName = teacher ? (await repo.getContact(teacher.contact_id))?.name ?? null : null;
   const subject = paper?.subject ?? copy.subject ?? null;
+  const courseSubject = paper?.subject_name ?? copy.subject_name ?? null;
+  const history = await accounts.recentResults(student.id, 6, copy.id);
+  const { brand, logo } = await branding(student.division_id, teacherId, deps);
+  const logoImage = logo && sender.sendImage ? await deps.media.read(logo).catch(() => null) : null;
 
   for (const p of await repo.getParentsOfStudent(student.id)) {
-    if (subject && p.subjects.length && !p.subjects.includes(subject)) continue;
+    if (student.track === "degree") {
+      if (courseSubject && p.course_subjects?.length && !p.course_subjects.includes(courseSubject)) continue;
+    } else if (subject && p.subjects.length && !p.subjects.includes(subject)) continue;
+    const full = p.subscribed || !p.free_report_used;
     const report = await writeReport(ai, {
       lang: p.parent.report_lang,
       childName: student.display_name,
       standard: student.standard,
+      standardLabel: student.standard_label ?? null,
       subject,
+      subjectName: courseSubject,
       teacherName,
       result: copy.result,
+      history,
+      brand,
+      maxChars: logoImage ? 950 : 1200,
     }, p.parent.voice_lang);
-    if (p.subscribed) {
-      await sender.send({ kind: "text", to: p.wa_id, body: report.full });
+    if (full) {
+      const body = p.subscribed ? report.full : `${report.full}\n\n${t(p.parent.report_lang, "free_report_note")}`;
+      if (logoImage && sender.sendImage && body.length <= 1024) await sender.sendImage(p.wa_id, logoImage, body);
+      else await sender.send({ kind: "text", to: p.wa_id, body: brand ? `*${brand}*\n${body}` : body });
       if (deps.tts && report.voice_script) {
         try {
           await sender.sendVoice(p.wa_id, await deps.tts(report.voice_script, p.parent.voice_lang));
@@ -223,6 +332,7 @@ async function jobSendReport(copyId: string, deps: JobDeps) {
           console.error("voice note failed", e);
         }
       }
+      if (!p.subscribed) await repo.updateParentLink(p.parent.id, student.id, { free_report_used: true });
     } else {
       await sender.send({
         kind: "buttons",
@@ -236,8 +346,8 @@ async function jobSendReport(copyId: string, deps: JobDeps) {
 
 // ---------- payments ----------
 
-async function jobSendPlans(contactId: string, parentId: string, deps: JobDeps) {
-  const { repo, sender, payments, ops } = deps;
+async function jobSendPlans(contactId: string, parentId: string, planCode: string | null, deps: JobDeps) {
+  const { repo, sender, payments, ops, accounts } = deps;
   const { wa, lang } = await waOf(repo, contactId);
   const links = await repo.getParentLinks(parentId);
   const link = links[0];
@@ -245,47 +355,331 @@ async function jobSendPlans(contactId: string, parentId: string, deps: JobDeps) 
     await sender.send({ kind: "text", to: wa, body: t(lang, "invalid") });
     return;
   }
-  const plan = link.subjects.length >= 8 ? PLANS.all_subjects : PLANS.three_subjects;
+  const track = link.student.track ?? "school";
+  let chosen: number;
+  let total: number;
+  if (track === "degree") {
+    const d = link.student.division_id ? await accounts.getDivision(link.student.division_id) : null;
+    total = d ? (await accounts.courseSubjects(d.institution_id, d.standard_label)).length : 0;
+    chosen = link.course_subjects?.length ?? 0;
+  } else {
+    total = SUBJECTS.length;
+    chosen = link.subjects.length;
+  }
+  const options = parentPlans(track, chosen, total);
+  const child = link.student.display_name ?? `roll ${link.student.roll_no}`;
+
+  if (!planCode) {
+    await sender.send({
+      kind: "buttons",
+      to: wa,
+      body: t(lang, "plans_menu", {
+        child,
+        monthly_label: options.monthly.label,
+        monthly: rupees(options.monthly.amount_paise),
+        yearly_label: options.yearly.label,
+        yearly: rupees(options.yearly.amount_paise),
+      }),
+      buttons: [
+        {
+          id: `plan:${options.monthly.code}`,
+          title: t(lang, "btn_monthly", { amount: rupees(options.monthly.amount_paise) }).slice(0, 20),
+        },
+        {
+          id: `plan:${options.yearly.code}`,
+          title: t(lang, "btn_yearly", { amount: rupees(options.yearly.amount_paise) }).slice(0, 20),
+        },
+      ],
+    });
+    return;
+  }
+  if (!isPlanCode(planCode) || PLANS[planCode].track !== track) {
+    await sender.send({ kind: "text", to: wa, body: t(lang, "invalid") });
+    return;
+  }
+  const plan = PLANS[planCode];
+  const now = nowOf(deps);
+  const { charge_paise, uses } = applyCredits(plan.amount_paise, await accounts.credits(parentId), now);
+  // Referral rewards count a referred parent's first plan only.
+  const referrer = (await ops.parentHasPaid(parentId)) ? null : (link.referred_by_parent ?? null);
   const subId = await ops.createSubscription({
     parent_id: parentId,
-    student_id: link.student.id,
+    student_id: link.child_ref ?? link.student.id,
     plan: plan.code,
     amount_paise: plan.amount_paise,
+    track,
+    referrer_parent_id: referrer,
+    credit_used_paise: plan.amount_paise - charge_paise,
   });
+
+  if (charge_paise === 0) {
+    // Fully paid with referral credit: no payment link, no commission (no money was paid).
+    await accounts.useCredits(uses);
+    const end = addMonths(now, plan.months);
+    await ops.activateSubscription(subId, end, now);
+    await sender.send({
+      kind: "text",
+      to: wa,
+      body: t(lang, "paid_by_credit", { label: plan.label, date: end.toISOString().slice(0, 10) }),
+    });
+    return;
+  }
   const created = await payments.createLink({
-    plan,
+    plan: { code: plan.code, amount_paise: charge_paise },
     reference: subId,
-    description: `Guru Saarthi ${
-      plan.code === "all_subjects" ? "all subjects" : "3 subjects"
-    } – Roll ${link.student.roll_no}`,
+    description: `Flairbary ${plan.label} – ${child}`,
     phone: wa,
   });
   await ops.attachPaymentLink(subId, created.id);
-  await sender.send({ kind: "text", to: wa, body: `₹${plan.amount_paise / 100}/month 👉 ${created.url}` });
+  const credit = plan.amount_paise - charge_paise;
+  await sender.send({
+    kind: "text",
+    to: wa,
+    body: t(lang, "plan_link", { label: plan.label, amount: rupees(charge_paise), url: created.url }) +
+      (credit > 0 ? `\n${t(lang, "credit_used", { credit: rupees(credit) })}` : ""),
+  });
+}
+
+async function jobSendTeacherPro(teacherId: string, contactId: string, deps: JobDeps) {
+  const { repo, sender, payments, ops } = deps;
+  const { wa, lang } = await waOf(repo, contactId);
+  if (!payments) {
+    await sender.send({ kind: "text", to: wa, body: t(lang, "invalid") });
+    return;
+  }
+  const plan = PLANS.teacher_pro;
+  const subId = await ops.createSubscription({
+    teacher_id: teacherId,
+    plan: plan.code,
+    amount_paise: plan.amount_paise,
+    track: "teacher",
+  });
+  const created = await payments.createLink({
+    plan: { code: plan.code, amount_paise: plan.amount_paise },
+    reference: subId,
+    description: "Flairbary Teacher Pro",
+    phone: wa,
+  });
+  await ops.attachPaymentLink(subId, created.id);
+  await sender.send({ kind: "text", to: wa, body: t(lang, "pro_link", { url: created.url }) });
+}
+
+/** Where the 30% goes: the class the plan was bought through (the child's first enrolment). */
+async function commissionSource(studentId: string, deps: JobDeps): Promise<CommissionSource | null> {
+  const student = await deps.repo.getStudentById(studentId);
+  if (!student) return null;
+  if (student.division_id) {
+    const d = await deps.accounts.getDivision(student.division_id);
+    if (!d) return null;
+    const { paying, students } = await deps.accounts.divisionPaying(d.id);
+    return { type: "institution", institutionId: d.institution_id, divisionId: d.id, paying, students };
+  }
+  return student.teacher_id ? { type: "tuition", teacherId: student.teacher_id } : null;
 }
 
 async function jobPaymentPaid(subscriptionId: string, deps: JobDeps) {
-  const { repo, ops, payments, sender } = deps;
+  const { repo, ops, payments, sender, accounts } = deps;
   const sub = await ops.getSubscription(subscriptionId);
   if (!sub || sub.status === "active" || !sub.provider_ref || !payments) return;
   // Never trust the webhook body alone: confirm with Zoho.
   if (!(await payments.isPaid(sub.provider_ref))) return;
-  const now = (deps.now ?? (() => new Date()))();
-  const months = sub.plan === "yearly" ? 12 : 1;
-  const end = new Date(now);
-  end.setMonth(end.getMonth() + months);
-  await ops.activateSubscription(sub.id, end);
-  const student = await repo.getStudentById(sub.student_id);
-  if (student) {
-    await ops.addCommission(
-      student.teacher_id,
-      sub.id,
-      Math.round(sub.amount_paise * 0.3),
-      now.toISOString().slice(0, 7) + "-01",
-    );
+  const now = nowOf(deps);
+  const plan = isPlanCode(sub.plan) ? PLANS[sub.plan] : null;
+  const end = addMonths(now, plan?.months ?? 1);
+  await ops.activateSubscription(sub.id, end, now);
+  const date = end.toISOString().slice(0, 10);
+
+  if (sub.teacher_id) {
+    await ops.setTeacherPro(sub.teacher_id, end);
+    const teacher = await repo.getTeacher(sub.teacher_id);
+    if (teacher) {
+      const { wa, lang } = await waOf(repo, teacher.contact_id);
+      await sender.send({ kind: "text", to: wa, body: t(lang, "pro_active", { date }) });
+    }
+    return;
+  }
+  if (!sub.parent_id || !sub.student_id) return;
+
+  if (sub.credit_used_paise > 0) {
+    const { uses } = applyCredits(sub.credit_used_paise, await accounts.credits(sub.parent_id), now);
+    await accounts.useCredits(uses);
+  }
+  const paid = sub.amount_paise - sub.credit_used_paise;
+  const source = await commissionSource(sub.student_id, deps);
+  const c = commissionFor(paid, source);
+  if (c.amount_paise > 0 && source) {
+    await ops.addCommission({
+      teacher_id: source.type === "tuition" ? source.teacherId : null,
+      institution_id: source.type === "institution" ? source.institutionId : null,
+      division_id: source.type === "institution" ? source.divisionId : null,
+      subscription_id: sub.id,
+      amount_paise: c.amount_paise,
+      month: dayIST(now).slice(0, 7) + "-01",
+      note: c.note,
+    });
+  }
+  if (sub.referrer_parent_id) {
+    // Referral counts once the 7-day refund window is over.
+    await repo.enqueue("referral_check", { subscription_id: sub.id }, REFUND_WINDOW_DAYS * 86400 + 3600);
   }
   const parent = (await repo.getParentsOfStudent(sub.student_id)).find((p) => p.parent.id === sub.parent_id);
-  if (parent) await sender.send({ kind: "text", to: parent.wa_id, body: "✅ Payment received. Full reports are on!" });
+  if (parent) {
+    await sender.send({
+      kind: "text",
+      to: parent.wa_id,
+      body: t(parent.parent.report_lang, "payment_received", { date }),
+    });
+  }
+}
+
+async function jobReferralCheck(subscriptionId: string, deps: JobDeps) {
+  const { ops, accounts, repo, sender } = deps;
+  const sub = await ops.getSubscription(subscriptionId);
+  if (!sub?.referrer_parent_id || !sub.activated_at || sub.refunded_at) return;
+  const now = nowOf(deps);
+  await ops.markReferralQualified(sub.id, now);
+  const referrer = sub.referrer_parent_id;
+  const due = referralBonusesDue(
+    await accounts.countQualifiedReferrals(referrer),
+    await accounts.countReferralBonuses(referrer),
+  );
+  if (due <= 0) return;
+  const expires = addMonths(now, CREDIT_VALID_MONTHS);
+  for (let i = 0; i < due; i++) await accounts.grantCredit(referrer, REFERRAL_BONUS_PAISE, expires.toISOString());
+  const links = await repo.getParentLinks(referrer);
+  const studentId = links[0]?.student.id;
+  const p = studentId ? (await repo.getParentsOfStudent(studentId)).find((x) => x.parent.id === referrer) : undefined;
+  if (p) {
+    await sender.send({
+      kind: "text",
+      to: p.wa_id,
+      body: t(p.parent.report_lang, "credit_granted", { date: expires.toISOString().slice(0, 10) }),
+    });
+  }
+}
+
+// ---------- study helper ----------
+
+async function jobAssistant(payload: Record<string, unknown>, deps: JobDeps) {
+  const { repo, accounts, ai, sender, media } = deps;
+  const contactId = payload.contact_id as string;
+  const parentId = payload.parent_id as string;
+  const { wa } = await waOf(repo, contactId);
+  const links = await repo.getParentLinks(parentId);
+  const link = links[0];
+  if (!link) return;
+  const p = (await repo.getParentsOfStudent(link.student.id)).find((x) => x.parent.id === parentId);
+  if (!p) return;
+  const lang = p.parent.report_lang;
+  if (!p.subscribed) {
+    await sender.send({ kind: "text", to: wa, body: t(lang, "need_plan") });
+    return;
+  }
+  const day = dayIST(nowOf(deps));
+  if ((await accounts.useAssistant(contactId, day, false, TEXT_REPLIES_PER_DAY)) < 0) {
+    await sender.send({ kind: "text", to: wa, body: t(lang, "assistant_limit") });
+    return;
+  }
+  let wantVoice = Boolean(payload.want_voice) && Boolean(deps.tts);
+  let voiceNote = "";
+  if (wantVoice && (await accounts.useAssistant(contactId, day, true, VOICE_REPLIES_PER_DAY)) < 0) {
+    wantVoice = false;
+    voiceNote = t(lang, "assistant_voice_limit");
+  }
+  const audioPath = payload.audio_path as string | undefined;
+  const audio = audioPath ? await media.read(audioPath) : undefined;
+  const subjects = link.student.track === "degree"
+    ? link.course_subjects ?? []
+    : link.subjects.map((s) => subjectName("en", s));
+  const answer = await answerQuestion(ai, {
+    question: String(payload.text ?? ""),
+    audio,
+    lang: wantVoice ? p.parent.voice_lang : lang,
+    child: {
+      name: link.student.display_name,
+      standard: link.student.standard_label ?? String(link.student.standard ?? ""),
+      board: link.student.board,
+      track: link.student.track ?? "school",
+      subjects,
+    },
+    recent: await accounts.recentResults(link.student.id, 8),
+    wantVoice,
+  });
+  await sender.send({ kind: "text", to: wa, body: voiceNote ? `${voiceNote}\n\n${answer.text}` : answer.text });
+  if (wantVoice && answer.voice_script && deps.tts) {
+    try {
+      await sender.sendVoice(wa, await deps.tts(answer.voice_script, p.parent.voice_lang));
+    } catch (e) {
+      console.error("assistant voice failed", e);
+    }
+  }
+}
+
+// ---------- analysis ----------
+
+async function jobClassSheet(paperId: string, teacherId: string, contactId: string, deps: JobDeps) {
+  const { repo, accounts, ai, sender } = deps;
+  const { wa, lang } = await waOf(repo, contactId);
+  const paper = await repo.getPaper(paperId);
+  const teacher = await repo.getTeacher(teacherId);
+  if (!paper || !teacher) return;
+  const stats = await accounts.copyStats({ paperId, sinceIso: "1970-01-01T00:00:00Z" });
+  if (!stats.length) {
+    await sender.send({ kind: "text", to: wa, body: t(lang, "sheet_none") });
+    return;
+  }
+  const n = sheetNumbers(stats);
+  const subject = paper.subject_name ?? (paper.subject ? subjectName("en", paper.subject) : "Test");
+  const title = `${subject}${paper.standard ? ` · Std ${paper.standard}` : ""} · ${dayIST(nowOf(deps))}`;
+  let body = sheetText(title, n, true);
+  const detailed = Boolean(teacher.institution_id) ||
+    teacherAllowance(teacher.plan, teacher.plan_until ?? null, nowOf(deps)) > 150;
+  if (detailed) body += `\n\n${await teacherSuggestions(ai, n, subject, lang)}`;
+  await sender.send({ kind: "text", to: wa, body: body.slice(0, 4000) });
+}
+
+async function jobInstitutionReport(institutionId: string, contactId: string, deps: JobDeps) {
+  const { repo, accounts, ai, sender } = deps;
+  const inst = await accounts.getInstitution(institutionId);
+  if (!inst || inst.admin_contact_id !== contactId) return; // Principal or Head of Department only
+  const { wa, lang } = await waOf(repo, contactId);
+  const since = new Date(nowOf(deps).getTime() - 30 * 864e5).toISOString();
+  const stats = await accounts.copyStats({ institutionId, sinceIso: since });
+  if (!stats.length) {
+    await sender.send({ kind: "text", to: wa, body: t(lang, "sheet_none") });
+    return;
+  }
+  const nums = institutionNumbers(stats);
+  const table = nums.rows.map((r) => `${r.group}: ${r.average_pct}% (${r.copies})`).join("\n");
+  const analysis = await institutionSuggestions(ai, inst.name, nums, lang);
+  await sender.send({
+    kind: "text",
+    to: wa,
+    body:
+      `*${inst.name}* · last 30 days\nCopies: ${nums.copies} · Overall: ${nums.overall_pct}%\n\n${table}\n\n${analysis}`
+        .slice(0, 4000),
+  });
+}
+
+/** 1st of every month: copies checked, hours saved and commission earned last month. */
+async function jobMonthlyDigest(deps: JobDeps) {
+  const { repo, accounts, sender } = deps;
+  const now = nowOf(deps);
+  const ist = new Date(now.getTime() + 5.5 * 3600e3);
+  const start = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth() - 1, 1) - 5.5 * 3600e3);
+  const end = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), 1) - 5.5 * 3600e3);
+  const month = start.toLocaleString("en-IN", { month: "long", timeZone: "Asia/Kolkata" });
+  for (const teacherId of await accounts.listTeacherIds()) {
+    const s = await accounts.teacherMonth(teacherId, start.toISOString(), end.toISOString());
+    if (!s.copies) continue;
+    const teacher = await repo.getTeacher(teacherId);
+    if (!teacher) continue;
+    const { wa, lang } = await waOf(repo, teacher.contact_id);
+    const hours = Math.max(1, Math.round((s.copies * MINUTES_SAVED_PER_COPY) / 60));
+    let body = t(lang, "teacher_month", { month, copies: s.copies, hours });
+    if (s.commission_paise > 0) body += `\n${t(lang, "teacher_month_earn", { amount: rupees(s.commission_paise) })}`;
+    await sender.send({ kind: "text", to: wa, body });
+  }
 }
 
 // ---------- learning ----------
@@ -297,6 +691,7 @@ async function jobLearnFromFix(payload: Record<string, unknown>, deps: JobDeps) 
   if (!teacher) return;
   const res = await deps.ai.json<{ rule: string | null }>({
     role: "write",
+    purpose: "learn_from_fix",
     system: "You turn a teacher's marking correction into one short, general marking preference.",
     prompt:
       `The AI gave ${payload.ai_mark} marks; the teacher changed it to ${payload.mark}. Teacher's reason: "${reason}". Existing preferences: ${

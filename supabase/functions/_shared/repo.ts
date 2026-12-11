@@ -24,6 +24,8 @@ export interface Paper {
   key_image_paths: string[];
   scheme: SchemeItem[] | null;
   scheme_approved: boolean;
+  division_id?: string | null;
+  subject_name?: string | null; // degree subjects are free text
 }
 
 export interface Copy {
@@ -41,6 +43,10 @@ export interface Copy {
   result: MarkingResult | null;
   total: number | null;
   max_total: number | null;
+  subject_name?: string | null;
+  quota_scope?: string | null; // 'teacher:<id>' | 'division:<id>'; null when covered by a plan
+  keep_until?: string | null;
+  created_at?: string;
 }
 
 export interface Correction {
@@ -62,6 +68,39 @@ export interface ParentLink {
   student: Student;
   subjects: Subject[];
   learning_opt_out: boolean;
+  course_subjects?: string[]; // degree colleges
+  keep_year?: boolean; // keep copies for the school or college year
+  free_report_used?: boolean;
+  child_ref?: string | null; // first student record of the same child
+  referred_by_parent?: string | null;
+}
+
+export interface LinkFields {
+  subjects?: Subject[];
+  consent_at?: string;
+  consent_text_version?: string;
+  course_subjects?: string[];
+  child_ref?: string | null;
+  referred_by_parent?: string | null;
+}
+
+export interface LinkPatch {
+  subjects?: Subject[];
+  learning_opt_out?: boolean;
+  course_subjects?: string[];
+  keep_year?: boolean;
+  free_report_used?: boolean;
+}
+
+export interface ParentOfStudent {
+  parent: Parent;
+  wa_id: string;
+  subjects: Subject[];
+  subscribed: boolean;
+  learning_opt_out: boolean;
+  course_subjects?: string[];
+  keep_year?: boolean;
+  free_report_used?: boolean;
 }
 
 export interface Repo {
@@ -85,21 +124,11 @@ export interface Repo {
   getOrCreateParent(contactId: string): Promise<Parent>;
   getParentByContact(contactId: string): Promise<Parent | null>;
   updateParent(id: string, patch: Partial<Parent>): Promise<void>;
-  linkParentStudent(
-    parentId: string,
-    studentId: string,
-    fields: { subjects?: Subject[]; consent_at?: string; consent_text_version?: string },
-  ): Promise<void>;
+  linkParentStudent(parentId: string, studentId: string, fields: LinkFields): Promise<void>;
   getParentLinks(parentId: string): Promise<ParentLink[]>;
-  updateParentLink(
-    parentId: string,
-    studentId: string,
-    patch: { subjects?: Subject[]; learning_opt_out?: boolean },
-  ): Promise<void>;
+  updateParentLink(parentId: string, studentId: string, patch: LinkPatch): Promise<void>;
   /** Parents (with contact wa_id and languages) who follow a student. */
-  getParentsOfStudent(
-    studentId: string,
-  ): Promise<{ parent: Parent; wa_id: string; subjects: Subject[]; subscribed: boolean; learning_opt_out: boolean }[]>;
+  getParentsOfStudent(studentId: string): Promise<ParentOfStudent[]>;
 
   // papers and copies
   createPaper(teacherId: string, fields: Partial<Paper>): Promise<Paper>;
@@ -125,6 +154,7 @@ export interface Repo {
   ): Promise<Correction[]>;
 
   // subscriptions
+  /** True when the parent has a paid plan for this child (any of the child's student records). */
   hasActiveSubscription(parentId: string, studentId: string): Promise<boolean>;
 
   // jobs

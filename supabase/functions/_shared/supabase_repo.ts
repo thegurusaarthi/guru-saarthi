@@ -1,7 +1,17 @@
 // Supabase implementation of Repo and MediaStore (server-side, service role key).
 
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
-import type { Copy, Correction, MediaStore, Paper, ParentLink, Repo } from "./repo.ts";
+import type {
+  Copy,
+  Correction,
+  LinkFields,
+  LinkPatch,
+  MediaStore,
+  Paper,
+  ParentLink,
+  ParentOfStudent,
+  Repo,
+} from "./repo.ts";
 import type { Board, Contact, Parent, Student, Subject, Teacher } from "./types.ts";
 import type { WhatsAppClient } from "./whatsapp.ts";
 
@@ -88,11 +98,7 @@ export class SupabaseRepo implements Repo {
   async updateParent(id: string, patch: Partial<Parent>) {
     must(await this.db.from("parents").update(patch).eq("id", id));
   }
-  async linkParentStudent(
-    parentId: string,
-    studentId: string,
-    f: { subjects?: Subject[]; consent_at?: string; consent_text_version?: string },
-  ) {
+  async linkParentStudent(parentId: string, studentId: string, f: LinkFields) {
     must(
       await this.db.from("parent_students").upsert(
         { parent_id: parentId, student_id: studentId, ...f },
@@ -102,28 +108,31 @@ export class SupabaseRepo implements Repo {
   }
   async getParentLinks(parentId: string): Promise<ParentLink[]> {
     const rows = must(
-      await this.db.from("parent_students").select("subjects, learning_opt_out, students(*)").eq("parent_id", parentId),
-    ) as unknown as { subjects: Subject[]; learning_opt_out: boolean; students: Student }[];
-    return rows.map((r) => ({ student: r.students, subjects: r.subjects, learning_opt_out: r.learning_opt_out }));
+      await this.db.from("parent_students")
+        .select(
+          "subjects, learning_opt_out, course_subjects, keep_year, free_report_used, child_ref, referred_by_parent, joined_at, students(*)",
+        )
+        .eq("parent_id", parentId).order("joined_at", { ascending: true }),
+    ) as unknown as (Omit<ParentLink, "student"> & { students: Student })[];
+    return rows.map(({ students, ...r }) => ({ ...r, student: students }));
   }
-  async updateParentLink(
-    parentId: string,
-    studentId: string,
-    patch: { subjects?: Subject[]; learning_opt_out?: boolean },
-  ) {
+  async updateParentLink(parentId: string, studentId: string, patch: LinkPatch) {
     must(await this.db.from("parent_students").update(patch).eq("parent_id", parentId).eq("student_id", studentId));
   }
-  async getParentsOfStudent(studentId: string) {
+  async getParentsOfStudent(studentId: string): Promise<ParentOfStudent[]> {
     const rows = must(
       await this.db.from("parent_students")
-        .select("subjects, learning_opt_out, parents(*, contacts(wa_id))")
+        .select("subjects, learning_opt_out, course_subjects, keep_year, free_report_used, parents(*, contacts(wa_id))")
         .eq("student_id", studentId),
     ) as unknown as {
       subjects: Subject[];
       learning_opt_out: boolean;
+      course_subjects: string[];
+      keep_year: boolean;
+      free_report_used: boolean;
       parents: Parent & { contacts: { wa_id: string } };
     }[];
-    const out = [];
+    const out: ParentOfStudent[] = [];
     for (const r of rows) {
       const { contacts, ...parent } = r.parents;
       out.push({
@@ -132,6 +141,9 @@ export class SupabaseRepo implements Repo {
         subjects: r.subjects,
         subscribed: await this.hasActiveSubscription(parent.id, studentId),
         learning_opt_out: r.learning_opt_out,
+        course_subjects: r.course_subjects,
+        keep_year: r.keep_year,
+        free_report_used: r.free_report_used,
       });
     }
     return out;
@@ -185,11 +197,7 @@ export class SupabaseRepo implements Repo {
   }
 
   async hasActiveSubscription(parentId: string, studentId: string) {
-    const rows = must(
-      await this.db.from("subscriptions").select("id").eq("parent_id", parentId).eq("student_id", studentId)
-        .in("status", ["active", "cancelled"]).gt("current_period_end", new Date().toISOString()).limit(1),
-    ) as unknown[];
-    return rows.length > 0;
+    return Boolean(must(await this.db.rpc("has_plan", { p_parent: parentId, p_student: studentId })));
   }
 
   async enqueue(kind: string, payload: Record<string, unknown>, delaySeconds = 0) {
@@ -208,7 +216,13 @@ export class SupabaseMedia implements MediaStore {
 
   async saveWhatsAppMedia(mediaId: string, folder: string): Promise<string> {
     const { bytes, mime } = await this.wa.downloadMedia(mediaId);
-    const ext = mime.includes("pdf") ? "pdf" : mime.includes("png") ? "png" : "jpg";
+    const ext = mime.includes("pdf")
+      ? "pdf"
+      : mime.includes("png")
+      ? "png"
+      : mime.includes("ogg") || mime.startsWith("audio/")
+      ? "ogg"
+      : "jpg";
     const path = `${folder}/${crypto.randomUUID()}.${ext}`;
     must(await this.db.storage.from("copies").upload(path, bytes, { contentType: mime }));
     return path;

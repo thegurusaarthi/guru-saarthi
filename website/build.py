@@ -17,7 +17,7 @@ BUSINESS = {
     "phone": "+91 98205 43299",
     "wa": "919820543299",
     "domain": "flairbary.in",
-    "updated": "10 December 2026",
+    "updated": "12 December 2026",
 }
 B = BUSINESS
 
@@ -35,7 +35,7 @@ def page(title: str, body: str, description: str) -> str:
 <body>
 <header class="site"><div class="wrap">
   <a class="logo" href="index.html">Flair<span>bary</span></a>
-  <nav><a href="index.html#how">How it works</a><a href="index.html#pricing">Pricing</a><a href="contact.html">Contact</a></nav>
+  <nav><a href="index.html#how">How it works</a><a href="index.html#pricing">Pricing</a><a href="join.html">Join a class</a><a href="contact.html">Contact</a></nav>
 </div></header>
 {body}
 <footer class="site"><div class="wrap cols">
@@ -63,9 +63,9 @@ INDEX = f"""
 <main>
 <div class="wrap hero">
   <p class="devanagari">उत्तरपत्रिका तपासणी, आता WhatsApp वर</p>
-  <h1>AI checks your students' answer copies on WhatsApp, in minutes.</h1>
-  <p class="lead">Flairbary helps tuition teachers in Maharashtra check handwritten answer copies for Std 5 to 12 (State Board, CBSE, ICSE).
-  Parents get clear reports and voice notes in the language they choose.</p>
+  <h1>AI checks answer copies on WhatsApp, in minutes.</h1>
+  <p class="lead">Flairbary checks handwritten answer copies for tuition classes, schools, junior colleges and degree colleges in Maharashtra
+  (State Board, CBSE, ICSE). Parents and students get clear reports, voice notes and a study helper in the language they choose.</p>
   <a class="btn" href="https://wa.me/{B["wa"]}?text=Hi">Start on WhatsApp</a>
   <a class="btn secondary" href="#pricing">See pricing</a>
 </div>
@@ -76,39 +76,75 @@ INDEX = f"""
   <div class="grid">
     <div class="card"><div class="step">STEP 1</div><h3>Teacher sends the paper</h3><p>A photo of the question paper, and the answer key if there is one.</p></div>
     <div class="card"><div class="step">STEP 2</div><h3>Teacher sends the copies</h3><p>Photos of each student's answer pages, with the roll number.</p></div>
-    <div class="card"><div class="step">STEP 3</div><h3>AI marks question by question</h3><p>Step marks, as board examiners give them. Unclear answers are flagged to the teacher, never guessed.</p></div>
+    <div class="card"><div class="step">STEP 3</div><h3>AI marks question by question</h3><p>Step marks, as examiners give them. Unclear answers are flagged to the teacher for confirmation, never guessed.</p></div>
     <div class="card"><div class="step">STEP 4</div><h3>Parents get the report</h3><p>Marks, where marks were lost, practice questions and a voice note in Marathi, Hindi, English or another language.</p></div>
   </div>
 </div></section>
 
 <section><div class="wrap">
-  <h2>Subjects and boards</h2>
-  <p class="sub">English, Hindi, Marathi, Sanskrit, Science, Maths, History and Geography · Maharashtra State Board, CBSE and ICSE · Std 5 to 12.</p>
+  <h2>Why parents and teachers trust it</h2>
+  <p class="sub">English, Hindi, Marathi, Sanskrit, Science, Maths, History and Geography for Std 5 to 12, and course subjects for degree colleges.</p>
   <div class="grid">
+    <div class="card"><h3>Checked by AI, confirmed by your teacher</h3><p>Any answer the AI is unsure about goes to the teacher before the report is sent.</p></div>
     <div class="card"><h3>Learns from teachers</h3><p>Every correction a teacher makes is remembered and used for similar answers, so checking gets more accurate over time.</p></div>
     <div class="card"><h3>Reads real handwriting</h3><p>Each page is read twice independently. Photos that are too blurred are sent back for a retake.</p></div>
-    <div class="card"><h3>Private by design</h3><p>Parents give consent before any copy is checked. Photos are deleted after 30 days.</p></div>
+    <div class="card"><h3>See progress, not just marks</h3><p>Weak topics are tracked test after test, so you can see what improved and what needs practice.</p></div>
+    <div class="card"><h3>Ask anything about the syllabus</h3><p>Paid plans include a study helper on WhatsApp. It explains step by step and gives hints, so the child learns instead of copying answers.</p></div>
+    <div class="card"><h3>Private by design</h3><p>Parents give consent before any copy is checked. Photos are deleted after 30 days, or kept for the school year only if the parent chooses.</p></div>
   </div>
 </div></section>
 
 <section id="pricing"><div class="wrap">
   <h2>Pricing</h2>
-  <p class="sub">Free for teachers. Parents choose a plan for detailed reports. All prices in INR, inclusive of taxes.</p>
+  <p class="sub">All prices in INR, inclusive of taxes. The first report for every child is free.</p>
+
+  <h3>Parents and students · tuition classes, schools and junior colleges (Std 5 to 12)</h3>
   <div class="grid">
-    <div class="card"><span class="tag">Teachers</span><div class="price">Free</div>
-      <ul class="ticks"><li>Unlimited copies for children whose parents subscribe</li><li>100 other copies a month</li><li>Class result sheet</li></ul></div>
-    <div class="card"><span class="tag">Parents</span><div class="price">₹129 <small>/ month</small></div>
-      <ul class="ticks"><li>Any 3 subjects</li><li>Detailed report after every test</li><li>Voice note and practice questions</li></ul></div>
-    <div class="card featured"><span class="tag">Parents · most chosen</span><div class="price">₹199 <small>/ month</small></div>
-      <ul class="ticks"><li>All 8 subjects</li><li>Upload school test copies too</li><li>Monthly progress graph</li></ul></div>
-    <div class="card"><span class="tag">Parents</span><div class="price">₹1,499 <small>/ year</small></div>
-      <ul class="ticks"><li>All 8 subjects for 12 months</li><li>Saves ₹889 on monthly</li></ul></div>
+    <div class="card"><span class="tag">Free</span><div class="price">₹0</div>
+      <ul class="ticks"><li>Total marks after every test</li><li>Short summary of where marks were lost</li></ul></div>
+    <div class="card"><span class="tag">Monthly</span><div class="price">₹149 <small>/ month</small></div>
+      <ul class="ticks"><li>Any 4 subjects</li><li>Detailed report after every test</li><li>3 voice notes daily and practice questions</li><li>Study helper for syllabus questions</li><li>Progress and weak-topic tracking</li><li>Copies kept for the school year (optional)</li></ul></div>
+    <div class="card featured"><span class="tag">Most chosen</span><div class="price">₹199 <small>/ month</small></div>
+      <ul class="ticks"><li>All 8 subjects</li><li>Everything in the ₹149 plan</li><li>Upload school test copies too</li></ul></div>
+    <div class="card"><span class="tag">Yearly</span><div class="price">₹1,499 <small>/ year</small></div>
+      <ul class="ticks"><li>All subjects of your course for 12 months</li><li>Everything in the ₹199 plan</li><li>Saves ₹889 on monthly</li></ul></div>
   </div>
-  <div class="grid" style="margin-top:20px">
-    <div class="card"><span class="tag">Teachers</span><div class="price">₹499 <small>/ month</small></div><p>Teacher Pro: up to 1,500 copies a month and your own logo on reports.</p></div>
-    <div class="card"><span class="tag">Std 10 &amp; 12</span><div class="price">₹299 <small>one-time</small></div><p>Pre-Board Mock Pack: 5 full mock papers checked with detailed feedback.</p></div>
+
+  <h3 style="margin-top:28px">Parents and students · degree colleges</h3>
+  <div class="grid">
+    <div class="card"><span class="tag">Free</span><div class="price">₹0</div>
+      <ul class="ticks"><li>Total marks after every test</li><li>Short summary of where marks were lost</li></ul></div>
+    <div class="card"><span class="tag">Monthly</span><div class="price">₹349 <small>/ month</small></div>
+      <ul class="ticks"><li>Any 4 subjects</li><li>Detailed report after every test</li><li>3 voice notes daily and practice questions</li><li>Study helper, progress tracking and year-long storage (optional)</li></ul></div>
+    <div class="card featured"><span class="tag">Monthly</span><div class="price">₹499 <small>/ month</small></div>
+      <ul class="ticks"><li>All subjects of your course</li><li>Everything in the ₹349 plan</li></ul></div>
+    <div class="card"><span class="tag">Yearly</span><div class="price">₹2,499 <small>/ year</small></div>
+      <ul class="ticks"><li>All subjects of your course for 12 months</li><li>Everything in the ₹499 plan</li></ul></div>
   </div>
-  <p class="note">Reports are practice feedback to help students improve; they are not official board marks. 7-day full refund on your first payment of any plan, see the <a href="refund.html">Refund &amp; Cancellation Policy</a>.</p>
+  <p class="note">Refer parents and earn: when 10 parents you refer start a paid plan and their 7-day refund period is over, you get ₹300 credit
+  in your Flairbary account, usable for 5 months.</p>
+
+  <h3 style="margin-top:28px">Tuition teachers</h3>
+  <div class="grid">
+    <div class="card"><span class="tag">Free</span><div class="price">₹0</div>
+      <ul class="ticks"><li>Unlimited copies for children whose parents subscribe</li><li>150 other copies a month</li><li>Class result sheet</li></ul></div>
+    <div class="card featured"><span class="tag">Teacher Pro</span><div class="price">₹499 <small>/ month</small></div>
+      <ul class="ticks"><li>Unlimited copies for children whose parents subscribe</li><li>Up to 1,000 other copies a month</li><li>Your own logo on reports</li><li>Subject-wise result sheet with detailed analysis and suggestions</li></ul></div>
+  </div>
+
+  <h3 style="margin-top:28px">Schools, junior colleges and degree colleges</h3>
+  <div class="grid">
+    <div class="card"><span class="tag">Schools &amp; junior colleges</span><div class="price">₹1,499 <small>/ standard / year</small></div>
+      <ul class="ticks"><li>Syllabus onboarding for the standard, any number of divisions</li><li>Unlimited copies for children whose parents subscribe</li><li>Up to 3,500 copies a month per division*</li><li>School's own logo on reports</li><li>Division and standard result sheets with subject-wise analysis and suggestions for teachers</li><li>Whole-school analysis and suggestions for the Principal</li></ul></div>
+    <div class="card"><span class="tag">Degree colleges</span><div class="price">₹2,499 <small>/ standard / year</small></div>
+      <ul class="ticks"><li>Syllabus onboarding for the year of the course, any number of divisions</li><li>Unlimited copies for students who subscribe</li><li>Up to 4,000 copies a month per division*</li><li>College's own logo on reports</li><li>Division and standard result sheets with subject-wise analysis and suggestions for teachers</li><li>Department-wide analysis and suggestions for the Head of Department</li></ul></div>
+  </div>
+  <p class="note">* Each division starts with 500 copies a month for students without a paid plan, plus 100 more for every paying parent or
+  student in that division, up to the limit shown. Copies of subscribed students are always unlimited.<br>
+  Tuition classes, schools and colleges earn 30% of the subscriptions of parents who join through them. Schools and colleges earn it for a
+  division in any month in which at least half of that division has a paid plan.</p>
+  <p class="note">Reports are practice feedback to help students improve; they are not official board or university marks. 7-day full refund
+  on your first payment of any plan, see the <a href="refund.html">Refund &amp; Cancellation Policy</a>.</p>
 </div></section>
 </main>
 """
@@ -138,9 +174,10 @@ TERMS = f"""
 {B["legal"]} ("Flairbary", "we", "us"), {B["address"]}. By using the service or paying for a plan you agree to these terms.</p>
 
 <h2>1. The service</h2>
-<p>Tuition teachers send photos of question papers and students' handwritten answer copies to our WhatsApp number. Our software, which
-uses artificial intelligence, suggests marks and feedback. Parents who subscribe receive detailed reports, voice notes and practice
-questions on WhatsApp in the language they choose. Teachers may review and change any mark.</p>
+<p>Teachers at tuition classes, schools, junior colleges and degree colleges send photos of question papers and students' handwritten
+answer copies to our WhatsApp number. Our software, which uses artificial intelligence, suggests marks and feedback. Parents and students
+on a paid plan receive detailed reports, voice notes, practice questions and a study helper on WhatsApp in the language they choose.
+Teachers may review and change any mark.</p>
 
 <h2>2. Practice feedback, not official marks</h2>
 <p>Marks and feedback are for practice and learning only. They are not official marks of any board, school or examination authority,
@@ -153,7 +190,14 @@ who has given consent, as described in our <a href="privacy.html">Privacy Policy
 <h2>4. Plans and payment</h2>
 <p>Prices are listed on our <a href="index.html#pricing">website</a> in Indian Rupees and include applicable taxes. Payments are
 processed by Zoho Payments; we do not see or store your card or bank details. Monthly plans renew every month by UPI AutoPay or
-payment link until cancelled. Teacher Pro is billed monthly to the teacher.</p>
+payment link until cancelled. Teacher Pro is billed monthly to the teacher. The onboarding fee for schools and colleges is billed per
+standard (or year of a degree course) for one academic year.</p>
+<p><strong>Copy limits.</strong> Copies of students on a paid plan are unlimited. Copies of other students count towards the monthly
+limit of the teacher's or institution's plan. For schools and colleges, each division starts with 500 such copies a month plus 100 for
+every paying parent or student in that division, up to the limit of the plan.</p>
+<p><strong>Fair use.</strong> Paid plans include up to 3 voice notes a day from the study helper, in addition to report voice notes.
+Written answers from the study helper are included within reasonable personal use. The study helper is for learning: it explains and
+gives hints, and it may decline to write out graded homework or test answers.</p>
 
 <h2>5. Cancellation and refunds</h2>
 <p>See our <a href="refund.html">Refund &amp; Cancellation Policy</a>.</p>
@@ -163,9 +207,14 @@ payment link until cancelled. Teacher Pro is billed monthly to the teacher.</p>
 You must not send content that is unlawful, offensive, or that you have no right to share, and must not misuse or attempt to
 disrupt the service.</p>
 
-<h2>7. Teacher income share</h2>
-<p>Teachers who invite parents may receive a share of the parent subscriptions from their students, as stated to them in writing on
-WhatsApp. Shares are paid monthly to the teacher's bank or UPI account after deduction of any taxes required by law.</p>
+<h2>7. Income share and referral credit</h2>
+<p>Tuition classes, schools and colleges earn 30% of the subscription payments of parents and students who join through them. A school
+or college earns it for a division only in months in which at least half of the students of that division have a paid plan. Each
+subscription earns one share only, for the tuition class, school or college through which the parent or student joined first.
+Shares are paid monthly to a bank or UPI account after deduction of any taxes required by law.</p>
+<p>A parent or student on a paid plan who refers others gets ₹300 credit when 10 people they referred have started a paid plan and
+the 7-day refund period of each has ended. Credit can be used only towards Flairbary plans, cannot be exchanged for cash, and expires
+5 months after it is given.</p>
 
 <h2>8. Intellectual property</h2>
 <p>You keep all rights in the papers and answer copies you send. You give us permission to process them to provide the service and,
@@ -205,6 +254,8 @@ India's Digital Personal Data Protection Act, 2023.</p>
 <li>Photos of question papers and answer copies, the text read from them, and the marks and feedback.</li>
 <li>Parent's chosen subjects and languages, and the date of consent.</li>
 <li>Payment status and plan. Card, UPI and bank details are handled by Zoho Payments, not by us.</li>
+<li>Questions asked to the study helper, and its answers, to provide the service and keep it safe.</li>
+<li>For schools and colleges: the institution's name, standards, divisions and the contact details of the staff who use the service.</li>
 </ul>
 
 <h2>2. Children's data and parental consent</h2>
@@ -222,7 +273,10 @@ services that do not use your data to train their models), Supabase (secure data
 We share data with authorities only when the law requires it.</p>
 
 <h2>5. How long we keep it</h2>
-<p>Photos of answer copies are deleted 30 days after upload. Marks and reports are kept while the account is active. Payment records
+<p>Photos of answer copies are deleted 30 days after upload. If a parent or student on a paid plan chooses to keep their copies for
+the school or college year, the photos are kept until the end of that academic year (31 May, or the academic year end set by the school or college) and then
+deleted. If the plan ends, the 30-day rule applies again. A copy of the photos can be requested by email before deletion.
+This choice can be changed at any time by sending <em>storage</em> on WhatsApp. Marks and reports are kept while the account is active. Payment records
 are kept as long as tax law requires. When you ask us to delete your data, we do so within 7 days, except records we must keep by law.</p>
 
 <h2>6. Your rights</h2>
@@ -247,8 +301,11 @@ REFUND = f"""
 <p class="updated">Last updated: {B["updated"]}</p>
 
 <h2>7-day full refund</h2>
-<p>If you are not happy, ask for a refund within 7 days of your first payment for any plan (₹129 or ₹199 monthly, ₹1,499 yearly,
-₹299 Pre-Board Mock Pack, or ₹499 Teacher Pro). We will refund the full amount, no questions asked.</p>
+<p>If you are not happy, ask for a refund within 7 days of your first payment for any plan: parent and student plans (₹149, ₹199,
+₹349 or ₹499 monthly, ₹1,499 or ₹2,499 yearly), Teacher Pro (₹499 monthly), or the onboarding fee for schools and colleges (₹1,499 or
+₹2,499 per standard per year). We will refund the full amount, no questions asked.</p>
+<p>Referral credit is not refundable or exchangeable for cash. If a payment made partly with credit is refunded, the credit is returned
+to your Flairbary account with its original expiry date.</p>
 
 <h2>Cancelling a plan</h2>
 <p>You can cancel any time by sending <em>cancel</em> on WhatsApp or emailing {B["email"]}. Auto-renewal stops immediately.</p>
@@ -287,6 +344,39 @@ are sent after the teacher confirms them.</p>
 </main>
 """
 
+JOIN = f"""
+<main class="wrap legal">
+<h1>Join your child's class on Flairbary</h1>
+<p>Enter the class code from your child's tuition class, school or college. If another parent invited you, their referral code is
+filled in already. Tapping the button opens WhatsApp with a message ready to send.</p>
+<form id="join" class="card" style="max-width:520px" onsubmit="return go(event)">
+  <label for="code"><strong>Class code</strong> (8 letters and numbers, from the teacher's link)</label><br>
+  <input id="code" name="code" required pattern="[A-Za-z0-9]{{6,12}}" autocomplete="off"
+    style="width:100%;padding:10px;margin:6px 0 14px;font-size:16px;border:1px solid #ccc;border-radius:8px">
+  <label for="ref"><strong>Referral code</strong> (optional)</label><br>
+  <input id="ref" name="ref" pattern="[A-Za-z0-9]{{4,10}}" autocomplete="off"
+    style="width:100%;padding:10px;margin:6px 0 18px;font-size:16px;border:1px solid #ccc;border-radius:8px">
+  <button class="btn" type="submit" style="border:0;cursor:pointer">Continue on WhatsApp</button>
+</form>
+<p class="note">After you send the message, Flairbary asks for your language and your consent before anything is saved.
+See our <a href="privacy.html">Privacy Policy</a>.</p>
+<script>
+  const q = new URLSearchParams(location.search);
+  const clean = (v) => (v || "").replace(/[^A-Za-z0-9]/g, "");
+  document.getElementById("code").value = clean(q.get("code"));
+  document.getElementById("ref").value = clean(q.get("ref"));
+  function go(e) {{
+    e.preventDefault();
+    const code = clean(document.getElementById("code").value).toLowerCase();
+    const ref = clean(document.getElementById("ref").value).toUpperCase();
+    const text = "JOIN " + code + (ref ? " REF " + ref : "");
+    location.href = "https://wa.me/{B["wa"]}?text=" + encodeURIComponent(text);
+    return false;
+  }}
+</script>
+</main>
+"""
+
 PAGES = {
     "index.html": ("Flairbary – AI answer-copy checking on WhatsApp", INDEX,
                    "AI checks handwritten answer copies for Std 5–12 on WhatsApp, with reports for parents in their language."),
@@ -295,6 +385,7 @@ PAGES = {
     "privacy.html": ("Privacy Policy – Flairbary", PRIVACY, "How Flairbary collects, uses and protects personal data."),
     "refund.html": ("Refund & Cancellation Policy – Flairbary", REFUND, "Flairbary refund and cancellation policy."),
     "delivery.html": ("Service Delivery Policy – Flairbary", DELIVERY, "How Flairbary delivers its digital service."),
+    "join.html": ("Join a class – Flairbary", JOIN, "Join your child's tuition class, school or college on Flairbary."),
 }
 
 for name, (title, body, desc) in PAGES.items():

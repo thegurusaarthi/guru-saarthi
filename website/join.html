@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Join a class – Flairbary</title>
+    <meta name="description" content="Join your child's tuition class, school or college on Flairbary.">
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <header class="site">
+      <div class="wrap">
+        <a class="logo" href="index.html">Flair<span>bary</span></a>
+        <nav><a href="index.html#how">How it works</a><a href="index.html#pricing">Pricing</a><a href="join.html">Join a class</a><a href="contact.html">Contact</a></nav>
+      </div>
+    </header>
+
+    <main class="wrap legal">
+      <h1>Join your child's class on Flairbary</h1>
+      <p>Enter the class code from your child's tuition class, school or college. If another parent invited you, their referral code is
+filled in already. Tapping the button opens WhatsApp with a message ready to send.</p>
+      <form id="join" class="card" style="max-width:520px" onsubmit="return go(event)">
+  <label for="code"><strong>Class code</strong> (8 letters and numbers, from the teacher's link)</label><br>
+  <input id="code" name="code" required pattern="[A-Za-z0-9]{6,12}" autocomplete="off"
+    style="width:100%;padding:10px;margin:6px 0 14px;font-size:16px;border:1px solid #ccc;border-radius:8px">
+  <label for="ref"><strong>Referral code</strong> (optional)</label><br>
+  <input id="ref" name="ref" pattern="[A-Za-z0-9]{4,10}" autocomplete="off"
+    style="width:100%;padding:10px;margin:6px 0 18px;font-size:16px;border:1px solid #ccc;border-radius:8px">
+  <button class="btn" type="submit" style="border:0;cursor:pointer">Continue on WhatsApp</button>
+      </form>
+      <p
+        class="note">After you send the message, Flairbary asks for your language and your consent before anything is saved.
+See our <a href="privacy.html">Privacy Policy</a>.</p>
+      <script>
+      const q = new URLSearchParams(location.search);
+      const clean = (v) => (v || "").replace(/[^A-Za-z0-9]/g, "");
+      document.getElementById("code").value = clean(q.get("code"));
+      document.getElementById("ref").value = clean(q.get("ref"));
+      function go(e) {
+        e.preventDefault();
+        const code = clean(document.getElementById("code").value).toLowerCase();
+        const ref = clean(document.getElementById("ref").value).toUpperCase();
+        const text = "JOIN " + code + (ref ? " REF " + ref : "");
+        location.href = "https://wa.me/919820543299?text=" + encodeURIComponent(text);
+        return false;
+      }
+      </script>
+    </main>
+
+    <footer class="site">
+      <div class="wrap cols">
+        <div>
+    <strong>Flairbary Industries Pvt. Ltd.</strong><br>
+    32/23 Saraswati Baugh, near Dominos Pizza, Chembur Naka, Chembur, Mumbai (Suburban), Maharashtra 400071, India<br>
+    Email: <a style="display:inline" href="mailto:help@flairbary.in">help@flairbary.in</a> · Phone/WhatsApp: +91 98205 43299
+  </div>
+        <div>
+          <a href="terms.html">Terms of Service</a>
+          <a href="privacy.html">Privacy Policy</a>
+          <a href="refund.html">Refund &amp; Cancellation Policy</a>
+          <a href="delivery.html">Service Delivery Policy</a>
+          <a href="contact.html">Contact &amp; Grievances</a>
+        </div>
+      </div>
+      <div class="wrap"
+        style="margin-top:16px">© 2026 Flairbary Industries Pvt. Ltd.. All prices in Indian Rupees (INR), inclusive of applicable taxes.</div>
+    </footer>
+  </body>
+</html>

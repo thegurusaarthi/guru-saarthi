@@ -1,21 +1,15 @@
-// Zoho Payments (India): payment links for parent plans.
+// Zoho Payments (India): payment links for parent plans and Teacher Pro. Plans and prices live in billing.ts.
 // API: POST https://payments.zoho.in/api/v1/paymentlinks?account_id=... with "Zoho-oauthtoken" auth,
 // scope ZohoPay.payments.CREATE. Webhook event payment_link.paid carries reference_id and payment_link_id.
 // We never trust a webhook body on its own: the worker re-reads the link from Zoho before activating a plan.
 // TODO(before go-live): confirm the request fields below and add X-Zoho-Webhook-Signature verification
 // against Zoho's docs (Settings > Developer Space > Webhooks gives the signing key).
 
-export interface Plan {
-  code: "three_subjects" | "all_subjects" | "yearly";
+/** What a payment link charges: the plan code and the amount after any referral credit. */
+export interface Charge {
+  code: string;
   amount_paise: number;
-  months: number;
 }
-
-export const PLANS: Record<Plan["code"], Plan> = {
-  three_subjects: { code: "three_subjects", amount_paise: 12900, months: 1 },
-  all_subjects: { code: "all_subjects", amount_paise: 19900, months: 1 },
-  yearly: { code: "yearly", amount_paise: 149900, months: 12 },
-};
 
 export interface ZohoConfig {
   accountId: string;
@@ -27,7 +21,7 @@ export interface ZohoConfig {
 
 export interface PaymentGateway {
   createLink(
-    opts: { plan: Plan; reference: string; description: string; phone: string },
+    opts: { plan: Charge; reference: string; description: string; phone: string },
   ): Promise<{ id: string; url: string }>;
   isPaid(linkId: string): Promise<boolean>;
 }
@@ -55,7 +49,7 @@ export class ZohoPayments implements PaymentGateway {
     return this.token.value;
   }
 
-  async createLink(opts: { plan: Plan; reference: string; description: string; phone: string }) {
+  async createLink(opts: { plan: Charge; reference: string; description: string; phone: string }) {
     const expires = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
     const res = await this.f(`https://payments.zoho.in/api/v1/paymentlinks?account_id=${this.cfg.accountId}`, {
       method: "POST",
@@ -89,8 +83,8 @@ export class ZohoPayments implements PaymentGateway {
 /** Fallback while Zoho API access is pending: fixed links created by hand in the Zoho dashboard.
  *  Activation is then manual (you confirm payments in Zoho and mark the subscription active). */
 export class StaticLinks implements PaymentGateway {
-  constructor(private links: Partial<Record<Plan["code"], string>>) {}
-  async createLink(opts: { plan: Plan }) {
+  constructor(private links: Partial<Record<string, string>>) {}
+  async createLink(opts: { plan: Charge }) {
     const url = this.links[opts.plan.code];
     if (!url) throw new Error(`No static link configured for ${opts.plan.code}`);
     return { id: `static:${opts.plan.code}`, url };

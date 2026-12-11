@@ -1,22 +1,25 @@
 import { deepStrictEqual as assertEquals, ok as assert } from "node:assert";
 import { handleMessage, parentJoinLink } from "../supabase/functions/_shared/conversation.ts";
 import type { InMsg, OutMsg } from "../supabase/functions/_shared/types.ts";
+import { MemoryAccounts } from "./memory_accounts.ts";
 import { MemoryMedia, MemoryRepo } from "./memory_repo.ts";
 
 const BUSINESS = "15556532287";
 
 function setup() {
   const repo = new MemoryRepo();
+  const accounts = new MemoryAccounts(repo);
   const media = new MemoryMedia();
   let n = 0;
   const send = async (from: string, m: Partial<InMsg>): Promise<OutMsg[]> =>
     await handleMessage({ from, id: `m${++n}`, type: "text", ...m } as InMsg, {
       repo,
       media,
+      accounts,
       businessNumber: BUSINESS,
       now: () => new Date("2026-12-07T10:00:00Z"),
     });
-  return { repo, media, send };
+  return { repo, accounts, media, send };
 }
 
 function bodyOf(out: OutMsg[]): string {
@@ -128,16 +131,18 @@ Deno.test("parent joins through the link, consents and picks languages", async (
   await env.send(p, { text: "Aarav" });
   await env.send(p, { type: "interactive", replyId: "board:CBSE" });
   await env.send(p, { text: "9" });
-  await env.send(p, { text: "1,5,6" });
+  out = await env.send(p, { text: "1,5,6" });
+  assert(bodyOf(out).includes("4")); // exactly 4 subjects, or all
+  await env.send(p, { text: "1,5,6,7" });
   await env.send(p, { type: "interactive", replyId: "report_lang:en" });
   out = await env.send(p, { type: "interactive", replyId: "voice_lang:mr" });
-  assert(bodyOf(out).includes("₹199"));
+  assert(bodyOf(out).includes("plans"));
 
   const parent = [...env.repo.parents.values()][0];
   assertEquals(parent.report_lang, "en");
   assertEquals(parent.voice_lang, "mr");
   const link = env.repo.links[0];
-  assertEquals(link.subjects, ["english", "science", "maths"]);
+  assertEquals(link.subjects, ["english", "science", "maths", "history"]);
   assertEquals(link.consent_at, "2026-12-07T10:00:00.000Z");
   const student = env.repo.students.get(link.student_id)!;
   assertEquals(student.roll_no, "12");
@@ -212,4 +217,206 @@ Deno.test("unsubscribed parent cannot upload copies", async () => {
   await env.send(p, { text: "done" });
   assertEquals(env.repo.copies.size, before + 1);
   assertEquals(env.repo.jobs.at(-1)?.kind, "mark_copy");
+});
+
+async function joinParent(
+  env: ReturnType<typeof setup>,
+  p: string,
+  code: string,
+  roll: string,
+  extra: Partial<InMsg>[] = [],
+) {
+  const steps: Partial<InMsg>[] = [
+    { text: `JOIN ${code}` },
+    { type: "interactive", replyId: "ui_lang:en" },
+    { type: "interactive", replyId: "consent:yes" },
+    { text: roll },
+    ...extra,
+  ];
+  let out: OutMsg[] = [];
+  for (const m of steps) out = await env.send(p, m);
+  return out;
+}
+
+async function finishSchoolParent(env: ReturnType<typeof setup>, p: string) {
+  for (
+    const m of [
+      { text: "Riya" },
+      { type: "interactive", replyId: "board:STATE" },
+      { text: "8" }, // standard (tuition classes ask for it)
+      { text: "all" },
+      { type: "interactive", replyId: "report_lang:en" },
+      { type: "interactive", replyId: "voice_lang:mr" },
+    ] as Partial<InMsg>[]
+  ) await env.send(p, m);
+}
+
+Deno.test("school staff join with the staff code, pick a class, and parents join that division", async () => {
+  const env = setup();
+  const inst = env.accounts.addInstitution("school", "Sunrise School");
+  const div = env.accounts.addDivision(inst.id, "8", "A");
+  env.accounts.addDivision(inst.id, "8", "B");
+  const t = "919811111111";
+  await env.send(t, { text: "Hi" });
+  await env.send(t, { type: "interactive", replyId: "ui_lang:en" });
+  let out = await env.send(t, { text: `STAFF ${inst.staff_code}` });
+  assert(bodyOf(out).includes("Sunrise School") && bodyOf(out).includes("8A, 8B"));
+  out = await env.send(t, { type: "image", mediaId: "p1", text: "paper" });
+  assert(bodyOf(out).includes("class 8A")); // must pick a class first
+  out = await env.send(t, { text: "class 8 a" });
+  assert(bodyOf(out).includes(div.join_code));
+
+  // Parent joins with the division code; standard comes from the division (no standard question).
+  const p = "919822222222";
+  await joinParent(env, p, div.join_code, "12");
+  await env.send(p, { text: "Riya" });
+  out = await env.send(p, { type: "interactive", replyId: "board:STATE" });
+  assert(bodyOf(out).includes("all")); // straight to subjects
+  const student = [...env.repo.students.values()].find((s) => s.division_id === div.id)!;
+  assertEquals([student.roll_no, student.standard, student.teacher_id], ["12", 8, null]);
+
+  // Teacher's copy for roll 12 lands on the same division student.
+  await env.send(t, { type: "image", mediaId: "p2", text: "paper" });
+  await env.send(t, { text: "done" });
+  await env.send(t, { type: "image", mediaId: "c1", text: "12" });
+  await env.send(t, { text: "done" });
+  const copy = [...env.repo.copies.values()].at(-1)!;
+  assertEquals(copy.student_id, student.id);
+  assertEquals(copy.quota_scope, `division:${div.id}`);
+  assertEquals(env.repo.jobs.at(-1)?.kind, "mark_copy");
+});
+
+Deno.test("free tuition teacher: 150 copies a month for students without a plan, then a clear message", async () => {
+  const env = setup();
+  await signUpTeacher(env);
+  const teacher = [...env.repo.teachers.values()][0];
+  const wa = "919800000001";
+  await env.send(wa, { type: "image", mediaId: "q", text: "paper" });
+  await env.send(wa, { text: "done" });
+  for (let i = 0; i < 150; i++) {
+    await env.repo.createCopy({ uploaded_by: "x", student_id: null, created_at: "2026-12-05T00:00:00Z" });
+    [...env.repo.copies.values()].at(-1)!.quota_scope = `teacher:${teacher.id}`;
+  }
+  await env.send(wa, { type: "image", mediaId: "c", text: "21" });
+  const out = await env.send(wa, { text: "done" });
+  assert(bodyOf(out).includes("150") && bodyOf(out).includes("pro"));
+  assertEquals([...env.repo.copies.values()].at(-1)!.status, "over_limit");
+  assert(!env.repo.jobs.some((j) => j.kind === "mark_copy"));
+
+  // A student whose parent has a plan is still checked.
+  const st = await env.repo.getStudent(teacher.id, "21");
+  const pc = await env.repo.getOrCreateContact("9190");
+  const parent = await env.repo.getOrCreateParent(pc.id);
+  await env.repo.linkParentStudent(parent.id, st!.id, {});
+  env.repo.activeSubs.add(`${parent.id}:${st!.id}`);
+  await env.send(wa, { type: "image", mediaId: "c2", text: "21" });
+  await env.send(wa, { text: "done" });
+  assertEquals(env.repo.jobs.at(-1)?.kind, "mark_copy");
+});
+
+Deno.test("division limit grows with paying parents", async () => {
+  const { divisionAllowance } = await import("../supabase/functions/_shared/billing.ts");
+  assertEquals(divisionAllowance("school", 0), 500);
+  assertEquals(divisionAllowance("school", 12), 1700);
+  assertEquals(divisionAllowance("school", 40), 3500);
+  assertEquals(divisionAllowance("degree", 40), 4000);
+});
+
+Deno.test("same child in tuition and school: one plan covers both", async () => {
+  const env = setup();
+  await signUpTeacher(env);
+  const teacher = [...env.repo.teachers.values()][0];
+  const inst = env.accounts.addInstitution("school", "Sunrise School");
+  const div = env.accounts.addDivision(inst.id, "9", "C");
+  const p = "919833333333";
+  await joinParent(env, p, teacher.consent_link_code, "7");
+  await env.send(p, { text: "Riya" });
+  await env.send(p, { type: "interactive", replyId: "board:STATE" });
+  await env.send(p, { text: "9" });
+  for (
+    const m of [{ text: "all" }, { type: "interactive", replyId: "report_lang:en" }, {
+      type: "interactive",
+      replyId: "voice_lang:mr",
+    }] as Partial<InMsg>[]
+  ) await env.send(p, m);
+  const first = env.repo.links[0].student_id;
+  // Joins the school division too, and says it is the same child.
+  await env.send(p, { text: `JOIN ${div.join_code}` });
+  await env.send(p, { type: "interactive", replyId: "consent:yes" });
+  const out = await env.send(p, { text: "33" });
+  assert(bodyOf(out).includes("Riya"));
+  await env.send(p, { type: "interactive", replyId: `same:${first}` });
+  const second = env.repo.links[1];
+  assertEquals(second.child_ref, first);
+  const parent = [...env.repo.parents.values()][0];
+  env.repo.activeSubs.add(`${parent.id}:${first}`);
+  assert(await env.repo.hasActiveSubscription(parent.id, second.student_id));
+  assert(await env.accounts.studentHasPlan(second.student_id));
+});
+
+Deno.test("referral link, JOIN with REF, storage and study-helper questions", async () => {
+  const env = setup();
+  await signUpTeacher(env);
+  const teacher = [...env.repo.teachers.values()][0];
+  const a = "919844444444";
+  await joinParent(env, a, teacher.consent_link_code, "1");
+  await finishSchoolParent(env, a);
+  const parentA = [...env.repo.parents.values()][0];
+
+  let out = await env.send(a, { text: "refer" });
+  assert(bodyOf(out).includes("plans")); // needs a paid plan
+  env.repo.activeSubs.add(`${parentA.id}:${env.repo.links[0].student_id}`);
+  out = await env.send(a, { text: "refer" });
+  const url = `https://flairbary.in/join.html?code=${teacher.consent_link_code}&ref=${parentA.referral_code}`;
+  assert(bodyOf(out).includes(url));
+
+  // Parent B arrives through the website: "JOIN <code> REF <code>".
+  const b = "919855555555";
+  await env.send(b, { text: `JOIN ${teacher.consent_link_code} REF ${parentA.referral_code}` });
+  await env.send(b, { type: "interactive", replyId: "ui_lang:en" });
+  await env.send(b, { type: "interactive", replyId: "consent:yes" });
+  await env.send(b, { text: "2" });
+  await finishSchoolParent(env, b);
+  assertEquals(env.repo.links[1].referred_by_parent, parentA.id);
+
+  out = await env.send(a, { text: "storage" });
+  assert(bodyOf(out).includes("2027-05-31"));
+  assert(env.repo.links[0].keep_year);
+  out = await env.send(a, { text: "storage" });
+  assert(!env.repo.links[0].keep_year);
+
+  out = await env.send(a, { text: "What is photosynthesis? voice" });
+  assertEquals(out.length, 0);
+  assertEquals(env.repo.jobs.at(-1)?.kind, "assistant_reply");
+  assertEquals(env.repo.jobs.at(-1)?.payload.want_voice, true);
+  await env.send(a, { type: "audio", mediaId: "v1" });
+  assert(String(env.repo.jobs.at(-1)?.payload.audio_path).startsWith("a/"));
+
+  // Plan buttons.
+  await env.send(a, { type: "interactive", replyId: "plan:s_yearly" });
+  assertEquals(env.repo.jobs.at(-1)?.payload.plan, "s_yearly");
+});
+
+Deno.test("degree college: course subjects, any 4 or all", async () => {
+  const env = setup();
+  const inst = env.accounts.addInstitution("degree", "City College");
+  const div = env.accounts.addDivision(inst.id, "FY BCom", "A");
+  env.accounts.courses.set(`${inst.id}:FY BCom`, ["Accountancy", "Economics", "Business Law", "Maths", "English"]);
+  const p = "919866666666";
+  await joinParent(env, p, div.join_code, "101");
+  const out = await env.send(p, { text: "Kabir" }); // degree: no board or standard questions
+  assert(bodyOf(out).includes("Accountancy"));
+  await env.send(p, { text: "1,2,4,5" });
+  assertEquals(env.repo.links[0].course_subjects, ["Accountancy", "Economics", "Maths", "English"]);
+  const st = env.repo.students.get(env.repo.links[0].student_id)!;
+  assertEquals([st.track, st.standard_label, st.standard], ["degree", "FY BCom", null]);
+});
+
+Deno.test("Principal asks for the institution report", async () => {
+  const env = setup();
+  const c = await env.repo.getOrCreateContact("919877777777");
+  env.accounts.addInstitution("school", "Sunrise School", c.id);
+  const out = await env.send("919877777777", { text: "report" });
+  assertEquals(out.length, 0);
+  assertEquals(env.repo.jobs.at(-1)?.kind, "institution_report");
 });

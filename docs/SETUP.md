@@ -1,4 +1,4 @@
-# Guru Saarthi — setup guide
+# Flairbary — setup guide
 
 Follow the steps in order. **Never paste keys, tokens or passwords into a chat.** They go only into GitHub secrets,
 Supabase secrets or Supabase Vault, as described below.
@@ -46,7 +46,10 @@ Optional:
 | Secret                                                         | Purpose                                                                                                 |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `GEMINI_MODEL_READ`, `GEMINI_MODEL_MARK`, `GEMINI_MODEL_WRITE` | Override model ids (default `gemini-3.5-flash-lite`). Check the exact ids in AI Studio.                 |
-| `TTS_MODEL`, `TTS_VOICE`                                       | Turns on voice notes. Use the current Gemini-TTS model id from Google Cloud docs; voice default `Kore`. |
+| `TTS_ENABLED`                                                  | Voice notes are on by default (Google Cloud WaveNet voices); set `false` to turn them off.              |
+| `TTS_MODEL`, `TTS_VOICE`                                       | Optional: a Gemini-TTS model id and voice instead of WaveNet (costs several times more per note).       |
+| `TTS_API_KEY`                                                  | Optional: a separate Google Cloud key with the Text-to-Speech API enabled (defaults to the Gemini key). |
+| `SITE_URL`                                                     | Website for referral links, default `https://flairbary.in`.                                             |
 
 ## 4. WhatsApp (Meta)
 
@@ -95,6 +98,34 @@ The migration already schedules the worker every minute and a daily 03:00 IST cl
    `https://<project-ref>.supabase.co/functions/v1/zoho-webhook?key=<ZOHO_WEBHOOK_KEY>`, event `payment_link.paid`.
 
 Until step 3 is done, the bot cannot create payment links; parents who type _plans_ get a polite "not understood" reply.
+Fallback: fixed payment links made by hand in Zoho, as secrets `ZOHO_STATIC_LINK_S_FOUR`, `ZOHO_STATIC_LINK_ALL`,
+`ZOHO_STATIC_LINK_S_YEARLY`, `ZOHO_STATIC_LINK_D_FOUR`, `ZOHO_STATIC_LINK_D_ALL`, `ZOHO_STATIC_LINK_D_YEARLY`,
+`ZOHO_STATIC_LINK_PRO` (plans are then activated by hand).
+
+Refunds: after refunding in Zoho, set `refunded_at` on the subscription row so the refund is not counted as a referral.
+
+## 6b. Onboarding a school or college (Supabase → SQL Editor)
+
+```sql
+-- 1. The institution and its Principal / Head of Department (WhatsApp number, digits only). Note the staff_code.
+select * from add_institution('school', 'Sunrise High School', 'Chembur', '919800000000');
+-- kind: 'school', 'jr_college' or 'degree'
+
+-- 2. One row per standard (or course year) per academic year: the onboarding fee, invoiced in Zoho Books.
+insert into institution_standards (institution_id, standard_label, board, academic_year, fee_paise)
+values ('<institution id>', '8', 'STATE', '2026-27', 149900);
+-- degree colleges: add the course subjects, fee 249900
+-- insert into institution_standards (institution_id, standard_label, course_subjects, academic_year, fee_paise)
+-- values ('<id>', 'FY BCom', '{Accountancy,Economics,Business Law,Maths,English}', '2026-27', 249900);
+-- when the invoice is paid: update institution_standards set paid_at = now() where id = '<id>';
+
+-- 3. Divisions. Each returns the parent join code for that division.
+select * from add_division('<institution id>', '8', 'A');
+select * from add_division('<institution id>', '8', 'B');
+```
+
+Staff send `STAFF <staff_code>` to the Flairbary number, then `class 8A`. Parents join with the division link the bot
+shows the teacher (`code`). The Principal sends `report` for the analysis.
 
 ## 7. Gold set (accuracy testing)
 

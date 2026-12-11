@@ -15,11 +15,11 @@ Deno.serve(async (req) => {
   const url = new URL(req.url);
 
   if (url.searchParams.get("task") === "cleanup") {
-    // Delete page images older than 30 days (privacy promise in the consent notice).
-    const cutoff = new Date(Date.now() - 30 * 864e5).toISOString();
-    const { data } = await s.db.from("copies").select("id, page_paths").lt("created_at", cutoff).neq("page_paths", "{}")
-      .limit(200);
-    for (const c of data ?? []) {
+    // Delete page images after 30 days, or at the end of the academic year when a parent on a paid plan
+    // chose to keep them (privacy promise in the consent notice and Privacy Policy).
+    const { data, error: purgeError } = await s.db.rpc("copies_to_purge", { p_limit: 200 });
+    if (purgeError) return new Response(purgeError.message, { status: 500 });
+    for (const c of (data ?? []) as { id: string; page_paths: string[] }[]) {
       if (c.page_paths.length) await s.db.storage.from("copies").remove(c.page_paths);
       await s.db.from("copies").update({ page_paths: [] }).eq("id", c.id);
     }

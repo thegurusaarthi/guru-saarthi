@@ -1,0 +1,216 @@
+// Plans, copy limits, commission, referral credit and daily limits.
+// Pure functions only, so every money rule is unit-tested in tests/billing_test.ts.
+
+export type Track = "school" | "degree";
+export type InstitutionKind = "school" | "jr_college" | "degree";
+
+export type PlanCode =
+  | "s_four"
+  | "s_all"
+  | "s_yearly"
+  | "d_four"
+  | "d_all"
+  | "d_yearly"
+  | "teacher_pro";
+
+export interface Plan {
+  code: PlanCode;
+  amount_paise: number;
+  months: number;
+  track: Track | "teacher";
+  /** 4 = any four subjects; "all" = all subjects of the course. */
+  subjects: 4 | "all" | null;
+  label: string;
+}
+
+export const PLANS: Record<PlanCode, Plan> = {
+  s_four: { code: "s_four", amount_paise: 14900, months: 1, track: "school", subjects: 4, label: "Any 4 subjects" },
+  s_all: { code: "s_all", amount_paise: 19900, months: 1, track: "school", subjects: "all", label: "All 8 subjects" },
+  s_yearly: {
+    code: "s_yearly",
+    amount_paise: 149900,
+    months: 12,
+    track: "school",
+    subjects: "all",
+    label: "All subjects, 12 months",
+  },
+  d_four: { code: "d_four", amount_paise: 34900, months: 1, track: "degree", subjects: 4, label: "Any 4 subjects" },
+  d_all: {
+    code: "d_all",
+    amount_paise: 49900,
+    months: 1,
+    track: "degree",
+    subjects: "all",
+    label: "All course subjects",
+  },
+  d_yearly: {
+    code: "d_yearly",
+    amount_paise: 249900,
+    months: 12,
+    track: "degree",
+    subjects: "all",
+    label: "All course subjects, 12 months",
+  },
+  teacher_pro: {
+    code: "teacher_pro",
+    amount_paise: 49900,
+    months: 1,
+    track: "teacher",
+    subjects: null,
+    label: "Teacher Pro",
+  },
+};
+
+/** Onboarding fee per standard (or year of a degree course) per academic year, invoiced through Zoho Books. */
+export const ONBOARDING_FEE_PAISE: Record<InstitutionKind, number> = {
+  school: 149900,
+  jr_college: 149900,
+  degree: 249900,
+};
+
+export function isPlanCode(s: string): s is PlanCode {
+  return s in PLANS;
+}
+
+/** The monthly plan that matches what the parent chose, and the yearly alternative. */
+export function parentPlans(
+  track: Track,
+  subjectCount: number,
+  totalSubjects: number,
+): { monthly: Plan; yearly: Plan } {
+  const all = totalSubjects > 0 && subjectCount >= totalSubjects;
+  if (track === "degree") return { monthly: all ? PLANS.d_all : PLANS.d_four, yearly: PLANS.d_yearly };
+  return { monthly: all ? PLANS.s_all : PLANS.s_four, yearly: PLANS.s_yearly };
+}
+
+// ---------- copy limits ----------
+
+export const TEACHER_FREE_COPIES = 150;
+export const TEACHER_PRO_COPIES = 1000;
+export const DIVISION_BASE_COPIES = 500;
+export const DIVISION_COPIES_PER_PAYING = 100;
+export const DIVISION_CAP: Record<InstitutionKind, number> = { school: 3500, jr_college: 3500, degree: 4000 };
+
+/** Copies a month for students without a paid plan. Copies of subscribed students never count. */
+export function teacherAllowance(plan: string, planUntil: string | null, now: Date): number {
+  const pro = plan === "pro" && (!planUntil || new Date(planUntil) > now);
+  return pro ? TEACHER_PRO_COPIES : TEACHER_FREE_COPIES;
+}
+
+export function divisionAllowance(kind: InstitutionKind, payingStudents: number): number {
+  return Math.min(DIVISION_CAP[kind], DIVISION_BASE_COPIES + DIVISION_COPIES_PER_PAYING * Math.max(0, payingStudents));
+}
+
+/** First day of the month in India time, as an ISO timestamp, for counting monthly copies. */
+export function monthStartIST(now: Date): string {
+  const ist = new Date(now.getTime() + 5.5 * 3600e3);
+  const start = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), 1) - 5.5 * 3600e3;
+  return new Date(start).toISOString();
+}
+
+/** Calendar date in India, e.g. "2026-12-12". */
+export function dayIST(now: Date): string {
+  return new Date(now.getTime() + 5.5 * 3600e3).toISOString().slice(0, 10);
+}
+
+// ---------- commission ----------
+
+export const COMMISSION_RATE = 0.3;
+export const INSTITUTION_MIN_PAYING_SHARE = 0.5;
+
+export type CommissionSource =
+  | { type: "tuition"; teacherId: string }
+  | { type: "institution"; institutionId: string; divisionId: string; paying: number; students: number };
+
+/** 30% to the tuition class, school or college through which the child joined first.
+ *  Schools and colleges earn it only when at least half of the division has a paid plan. */
+export function commissionFor(
+  amountPaise: number,
+  source: CommissionSource | null,
+): { amount_paise: number; note: string } {
+  if (!source) return { amount_paise: 0, note: "no source" };
+  if (source.type === "tuition") {
+    return { amount_paise: Math.round(amountPaise * COMMISSION_RATE), note: "tuition 30%" };
+  }
+  const share = source.students > 0 ? source.paying / source.students : 0;
+  if (share < INSTITUTION_MIN_PAYING_SHARE) {
+    return { amount_paise: 0, note: `division ${(share * 100).toFixed(0)}% paying, below 50%` };
+  }
+  return {
+    amount_paise: Math.round(amountPaise * COMMISSION_RATE),
+    note: `division ${(share * 100).toFixed(0)}% paying`,
+  };
+}
+
+// ---------- referral credit ----------
+
+export const REFUND_WINDOW_DAYS = 7;
+export const REFERRALS_PER_BONUS = 10;
+export const REFERRAL_BONUS_PAISE = 30000;
+export const CREDIT_VALID_MONTHS = 5;
+
+/** How many new ₹300 credits are due, given qualified referrals so far and credits already given. */
+export function referralBonusesDue(qualifiedReferrals: number, bonusesGiven: number): number {
+  return Math.max(0, Math.floor(qualifiedReferrals / REFERRALS_PER_BONUS) - bonusesGiven);
+}
+
+export function addMonths(d: Date, months: number): Date {
+  const out = new Date(d);
+  out.setUTCMonth(out.getUTCMonth() + months);
+  return out;
+}
+
+export interface Credit {
+  id: string;
+  remaining_paise: number;
+  expires_at: string;
+}
+
+/** Use the credits that expire first. Returns what is left to pay and which credits to draw from. */
+export function applyCredits(
+  amountPaise: number,
+  credits: Credit[],
+  now: Date,
+): { charge_paise: number; uses: { id: string; paise: number }[] } {
+  let left = amountPaise;
+  const uses: { id: string; paise: number }[] = [];
+  const usable = credits.filter((c) => c.remaining_paise > 0 && new Date(c.expires_at) > now)
+    .sort((a, b) => a.expires_at.localeCompare(b.expires_at));
+  for (const c of usable) {
+    if (left <= 0) break;
+    const take = Math.min(left, c.remaining_paise);
+    uses.push({ id: c.id, paise: take });
+    left -= take;
+  }
+  return { charge_paise: left, uses };
+}
+
+// ---------- study helper ----------
+
+export const VOICE_REPLIES_PER_DAY = 3;
+export const TEXT_REPLIES_PER_DAY = 30; // fair use; not advertised as a number
+
+// ---------- storage ----------
+
+export const DEFAULT_KEEP_DAYS = 30;
+
+/** End of the academic year that contains `d`: 31 May, or the institution's own year end. */
+export function academicYearEnd(d: Date, yearEnd?: string | null): Date {
+  if (yearEnd) {
+    const ye = new Date(yearEnd + "T23:59:59+05:30");
+    if (ye > d) return ye;
+  }
+  const y = d.getUTCMonth() >= 5 ? d.getUTCFullYear() + 1 : d.getUTCFullYear(); // June onwards -> next May
+  return new Date(`${y}-05-31T23:59:59+05:30`);
+}
+
+/** When the photos of a copy are deleted. */
+export function keepUntil(uploadedAt: Date, keepYear: boolean, yearEnd?: string | null): Date {
+  const thirty = new Date(uploadedAt.getTime() + DEFAULT_KEEP_DAYS * 864e5);
+  if (!keepYear) return thirty;
+  const end = academicYearEnd(uploadedAt, yearEnd);
+  return end > thirty ? end : thirty;
+}
+
+/** Minutes a teacher would spend checking one copy by hand; used for the "time saved" line. */
+export const MINUTES_SAVED_PER_COPY = 5;

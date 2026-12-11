@@ -164,7 +164,7 @@ ul.ticks {
   margin-top: 16px;
 }
 .legal {
-  padding: 48px 0 64px;
+  padding: 48px 24px 64px;
   max-width: 760px;
 }
 .legal h1 {
@@ -205,4 +205,8 @@ footer.site a {
   .btn.secondary {
     margin: 10px 0 0;
   }
+}
+section h3 {
+  font-size: 1.1rem;
+  margin: 8px 0 14px;
 }
