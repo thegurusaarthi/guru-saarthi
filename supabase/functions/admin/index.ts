@@ -1,0 +1,46 @@
+// Admin API for website/admin.html: POST {t: token, action, ...}. Only admin WhatsApp numbers can sign in.
+
+import { adminAction, AdminError } from "../_shared/admin_api.ts";
+import { env, services } from "../_shared/env.ts";
+
+const ALLOWED = (Deno.env.get("DASHBOARD_ORIGINS") ?? "https://flairbary.in,https://www.flairbary.in").split(",");
+
+function headers(origin: string | null): Record<string, string> {
+  return {
+    "access-control-allow-origin": origin && ALLOWED.includes(origin) ? origin : ALLOWED[0],
+    "access-control-allow-methods": "POST, OPTIONS",
+    "access-control-allow-headers": "content-type",
+    "cache-control": "no-store",
+    "content-type": "application/json; charset=utf-8",
+    vary: "origin",
+  };
+}
+
+Deno.serve(async (req) => {
+  const h = headers(req.headers.get("origin"));
+  if (req.method === "OPTIONS") return new Response(null, { headers: h });
+  if (req.method !== "POST") return new Response('{"error":"method"}', { status: 405, headers: h });
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return new Response('{"error":"json"}', { status: 400, headers: h });
+  }
+  const s = services();
+  try {
+    const out = await adminAction(String(body.t ?? ""), String(body.action ?? ""), body, {
+      db: s.db,
+      drive: s.driveSettings,
+      driveClientId: Deno.env.get("GOOGLE_OAUTH_CLIENT_ID") ?? "",
+      supabaseUrl: env("SUPABASE_URL"),
+      now: new Date(),
+    });
+    return new Response(JSON.stringify(out), { headers: h });
+  } catch (e) {
+    if (e instanceof AdminError) {
+      return new Response(JSON.stringify({ error: e.message }), { status: e.status, headers: h });
+    }
+    console.error("admin", e);
+    return new Response('{"error":"Something went wrong."}', { status: 500, headers: h });
+  }
+});

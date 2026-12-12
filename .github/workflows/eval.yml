@@ -1,0 +1,35 @@
+name: Gold-set evaluation
+# Runs the real AI on teacher-marked copies stored privately in Supabase Storage
+# (bucket "goldset", file "goldset.zip"). Start it by hand from the Actions tab.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Gemini model id to test (blank = default)"
+        required: false
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Download gold set
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          mkdir -p eval/data
+          curl -sf -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+            "$SUPABASE_URL/storage/v1/object/goldset/goldset.zip" -o /tmp/goldset.zip
+          unzip -q /tmp/goldset.zip -d eval/data
+      - name: Run evaluation
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL_MARK: ${{ inputs.model }}
+        run: deno task eval
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: eval/results.json

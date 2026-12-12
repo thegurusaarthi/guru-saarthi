@@ -1,0 +1,96 @@
+name: Deploy to Supabase
+# Applies database migrations, copies function secrets from GitHub secrets, deploys the Edge Functions and sets the
+# worker's two database-vault values. Every secret lives in GitHub only; nothing is printed.
+on:
+  push:
+    branches: [main]
+    paths: ["supabase/**", ".github/workflows/deploy.yml"]
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the deploy secrets
+        run: |
+          missing=""
+          for k in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_REF; do
+            [ -n "${!k}" ] || missing="$missing $k"
+          done
+          if [ -n "$missing" ]; then echo "::error::Add these GitHub secrets first:$missing"; exit 1; fi
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+      - run: supabase db push --password "$SUPABASE_DB_PASSWORD"
+      - name: Function secrets from GitHub secrets
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          WHATSAPP_TOKEN: ${{ secrets.WHATSAPP_TOKEN }}
+          WHATSAPP_PHONE_NUMBER_ID: ${{ secrets.WHATSAPP_PHONE_NUMBER_ID }}
+          WHATSAPP_APP_SECRET: ${{ secrets.WHATSAPP_APP_SECRET }}
+          WHATSAPP_VERIFY_TOKEN: ${{ secrets.WHATSAPP_VERIFY_TOKEN }}
+          WHATSAPP_DISPLAY_NUMBER: ${{ secrets.WHATSAPP_DISPLAY_NUMBER }}
+          WORKER_SECRET: ${{ secrets.WORKER_SECRET }}
+          ZOHO_WEBHOOK_KEY: ${{ secrets.ZOHO_WEBHOOK_KEY }}
+          ZOHO_CLIENT_ID: ${{ secrets.ZOHO_CLIENT_ID }}
+          ZOHO_CLIENT_SECRET: ${{ secrets.ZOHO_CLIENT_SECRET }}
+          ZOHO_REFRESH_TOKEN: ${{ secrets.ZOHO_REFRESH_TOKEN }}
+          ZOHO_PAYMENTS_ACCOUNT_ID: ${{ secrets.ZOHO_PAYMENTS_ACCOUNT_ID }}
+          FILES_SIGNING_KEY: ${{ secrets.FILES_SIGNING_KEY }}
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          TTS_API_KEY: ${{ secrets.TTS_API_KEY }}
+          ADMIN_WA_IDS: ${{ secrets.ADMIN_WA_IDS }}
+        run: |
+          f="$RUNNER_TEMP/functions.env"
+          umask 077
+          : > "$f"
+          set_names=""
+          for k in GEMINI_API_KEY WHATSAPP_TOKEN WHATSAPP_PHONE_NUMBER_ID WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN \
+                   WHATSAPP_DISPLAY_NUMBER WORKER_SECRET ZOHO_WEBHOOK_KEY ZOHO_CLIENT_ID ZOHO_CLIENT_SECRET \
+                   ZOHO_REFRESH_TOKEN ZOHO_PAYMENTS_ACCOUNT_ID FILES_SIGNING_KEY GOOGLE_OAUTH_CLIENT_ID \
+                   GOOGLE_OAUTH_CLIENT_SECRET BREVO_API_KEY TTS_API_KEY ADMIN_WA_IDS; do
+            v="${!k}"
+            [ -n "$v" ] || continue
+            v="${v//\\/\\\\}"; v="${v//\"/\\\"}"
+            printf '%s="%s"\n' "$k" "$v" >> "$f"
+            set_names="$set_names $k"
+          done
+          if [ -s "$f" ]; then supabase secrets set --env-file "$f" --project-ref "$SUPABASE_PROJECT_REF" > /dev/null; fi
+          rm -f "$f"
+          echo "Function secrets set:$set_names"
+      - run: supabase functions deploy --project-ref "$SUPABASE_PROJECT_REF"
+      - name: Worker settings in the database vault
+        env:
+          WORKER_SECRET: ${{ secrets.WORKER_SECRET }}
+        run: |
+          if [ -z "$WORKER_SECRET" ]; then echo "::warning::WORKER_SECRET is not set: the background worker will not run."; exit 0; fi
+          python3 - <<'PY' > "$RUNNER_TEMP/vault.json"
+          import json, os
+          lit = lambda v: "'" + v.replace("'", "''") + "'"
+          url = f"https://{os.environ['SUPABASE_PROJECT_REF']}.supabase.co"
+          ws = os.environ["WORKER_SECRET"]
+          q = "do $$ declare _id uuid; begin "
+          for name, value in (("project_url", url), ("worker_secret", ws)):
+              q += (f"select id into _id from vault.secrets where name = {lit(name)}; "
+                    f"if _id is null then perform vault.create_secret({lit(value)}, {lit(name)}); "
+                    f"else perform vault.update_secret(_id, {lit(value)}); end if; ")
+          q += "end $$;"
+          print(json.dumps({"query": q}))
+          PY
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST \
+            "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/query" \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
+            --data @"$RUNNER_TEMP/vault.json")
+          rm -f "$RUNNER_TEMP/vault.json"
+          if [ "$code" -ge 300 ]; then
+            echo "::warning::Could not set the vault values (HTTP $code). Run the SQL in docs/SETUP.md step 5 by hand."
+          else
+            echo "Vault values set."
+          fi

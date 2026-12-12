@@ -1,0 +1,122 @@
+# Flairbary — setup guide
+
+**Never paste keys, tokens or passwords into a chat.** Every secret goes into **GitHub secrets only**. The deploy
+workflows copy them to Supabase (function secrets and the database vault) and to Cloudflare by themselves.
+
+---
+
+## 1. GitHub secrets
+
+GitHub → repository → Settings → Secrets and variables → Actions → **New repository secret**.
+
+| Secret                                                                                   | How to get it                                                                                                                           | Needed for      |
+| ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| `GEMINI_API_KEY`                                                                         | Google AI Studio → API keys                                                                                                             | marking (done)  |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_PASSWORD`                      | Supabase → Project Settings → API / Database                                                                                            | (done)          |
+| `SUPABASE_ACCESS_TOKEN`                                                                  | supabase.com → avatar → Account preferences → Access Tokens → Generate new token                                                        | deploy          |
+| `SUPABASE_PROJECT_REF`                                                                   | Supabase → Project Settings → General → Project ID (the part before `.supabase.co`)                                                     | deploy          |
+| `WHATSAPP_PHONE_NUMBER_ID`                                                               | `1499436666587440` (test number)                                                                                                        | bot             |
+| `WHATSAPP_DISPLAY_NUMBER`                                                                | `15556532287` (test number, digits only)                                                                                                | bot             |
+| `WHATSAPP_TOKEN`                                                                         | Permanent token, see step 3                                                                                                             | bot             |
+| `WHATSAPP_APP_SECRET`                                                                    | developers.facebook.com → app → App settings → Basic → App secret                                                                       | bot             |
+| `WHATSAPP_VERIFY_TOKEN`                                                                  | A long random text you make up; you type it once in Meta (step 3)                                                                       | bot             |
+| `WORKER_SECRET`                                                                          | Another long random text                                                                                                                | background jobs |
+| `ZOHO_WEBHOOK_KEY`                                                                       | Another long random text                                                                                                                | payments        |
+| `FILES_SIGNING_KEY`                                                                      | Another long random text                                                                                                                | download links  |
+| `CLOUDFLARE_API_TOKEN`                                                                   | dash.cloudflare.com → My Profile → API Tokens → Create Token → template **Edit Cloudflare Workers** → your account, zone `flairbary.in` | website deploy  |
+| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`                                   | Step 5                                                                                                                                  | Google Drive    |
+| `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_REFRESH_TOKEN`, `ZOHO_PAYMENTS_ACCOUNT_ID` | Step 6 (later)                                                                                                                          | payment links   |
+| `BREVO_API_KEY` (optional)                                                               | Brevo free plan; verify `help@flairbary.in` as a sender                                                                                 | Monday email    |
+| `ADMIN_WA_IDS` (optional)                                                                | Admin WhatsApp numbers, digits with country code, comma-separated. Default `919820543299`                                               | admin page      |
+
+Random texts: use a password generator, 40+ characters. Letters and digits are safest.
+
+## 2. Go live
+
+Merge the pull request into `main` (or run the workflows by hand: Actions → Run workflow).
+
+- **Deploy to Supabase**: creates or updates the tables, copies the function secrets, deploys the functions
+  (`whatsapp-webhook`, `worker`, `zoho-webhook`, `dashboard`, `paper-maker`, `scan`, `admin`, `drive-connect`) and sets
+  the worker's two vault values. If the vault step warns, run this once in Supabase → SQL Editor:
+
+  ```sql
+  select vault.create_secret('https://<project-ref>.supabase.co', 'project_url');
+  select vault.create_secret('<same text as WORKER_SECRET>', 'worker_secret');
+  ```
+
+- **Deploy website to Cloudflare**: builds flairbary.in and deploys it with the `/files/…` download worker. No more zip
+  uploads; every change to `website/` on `main` goes live by itself.
+
+## 3. WhatsApp (Meta)
+
+Already done: app **Guru Saarthi Dev**, test number **+1 555 653 2287**, your number verified as a test recipient (the
+test number can message up to 5 verified numbers).
+
+**Permanent token**: business.facebook.com → Settings → Users → **System users** → Add (`flairbary-bot`, Admin) →
+**Assign assets**: the app and your WhatsApp account (full control) → **Generate token** → expiry **Never** →
+permissions `whatsapp_business_messaging`, `whatsapp_business_management`. Paste it straight into the GitHub secret
+`WHATSAPP_TOKEN`.
+
+**Webhook** (after the first deploy): Meta app → WhatsApp → Configuration → Webhook → Edit → Callback URL
+`https://<project-ref>.supabase.co/functions/v1/whatsapp-webhook`, verify token = `WHATSAPP_VERIFY_TOKEN` → Verify and
+save → subscribe to `messages`.
+
+**Test**: send `Hi` to +1 555 653 2287 from your phone. You should get the language menu.
+
+## 4. Admin page
+
+From your own WhatsApp, send `admin` to the Flairbary number. You get a link to flairbary.in/admin.html that works once,
+for 10 minutes, and opens a 12-hour session in that browser tab. Only numbers in `ADMIN_WA_IDS` get a link; anyone else
+gets the normal reply.
+
+On the admin page: find anyone by phone, name, child's name or school; change names and languages; switch Teacher Pro
+and Paper Maker and their end dates; give, extend or end a parent's plan by hand; switch "keep copies for the year"; add
+schools and colleges, their standards (mark the invoice paid, switch Paper Maker on) and divisions; connect Google
+Drive. Every change is recorded in `admin_log`.
+
+## 5. Google Drive (copies parents keep)
+
+A day after a copy is marked, photos of students without a plan are deleted (marks and reports stay). For students on a
+paid plan, the copy becomes one PDF in Flairbary's Google Drive, kept 30 days or the school year as the parent chose,
+then deleted. Parents send `copies`, teachers send `copy 12`, and parents' progress pages show download links (7 days
+each). Downloads are streamed by Cloudflare, so they do not use Supabase's data allowance.
+
+1. console.cloud.google.com (signed in as gurusaarthi@gmail.com) → APIs & Services → Library → **Google Drive API** →
+   Enable.
+2. **Google Auth Platform** → Get started: app name _Flairbary_, audience **External**, your emails. Branding: home page
+   `https://flairbary.in`, privacy policy `https://flairbary.in/privacy`, authorised domain `flairbary.in`. Data access:
+   add the scope `https://www.googleapis.com/auth/drive.file` (Flairbary can only see files it creates).
+3. Audience → **Publish app** (In production). In Testing, Google disconnects Drive every 7 days.
+4. Clients → Create client → **Web application** → authorised redirect URI
+   `https://<project-ref>.supabase.co/functions/v1/drive-connect` → put the Client ID and secret into the GitHub secrets
+   `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` → run **Deploy to Supabase**.
+5. Admin page → **Connect Google Drive** → sign in with gurusaarthi@gmail.com → allow. The sign-in is stored encrypted
+   in Supabase Vault. Until Drive is connected, kept copies simply stay in Supabase for 30 days.
+
+Storage: Drive's free 15 GB is shared with Gmail and Photos. Google AI Plus (₹399/month) or a Google One plan adds more.
+
+## 6. Zoho Payments, Billing and Books (later)
+
+1. Create the Zoho Payments account (India) and finish verification.
+2. Connect it to Zoho Books and Zoho Billing for GST invoices.
+3. api-console.zoho.in → **Self Client** → code with scopes `ZohoPay.payments.CREATE,ZohoPay.payments.READ` → exchange
+   for a refresh token → GitHub secrets `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_REFRESH_TOKEN`,
+   `ZOHO_PAYMENTS_ACCOUNT_ID`.
+4. Webhook: Zoho Payments → Settings → Developer Space → Webhooks →
+   `https://<project-ref>.supabase.co/functions/v1/zoho-webhook?key=<ZOHO_WEBHOOK_KEY>`, event `payment_link.paid`.
+
+Until then, give plans by hand on the admin page after a parent pays you directly.
+
+## 7. Day to day
+
+- **Teachers**: `scan` (scan a class), `dashboard`, `sheet`, `copy 12`, `paper maker`, `help`.
+- **Parents**: `plans`, `dashboard`, `copies`, `storage`, `refer`, `help`.
+- **Schools**: onboard on the admin page; staff send `STAFF <code>`, then `class 8A`; the Principal sends `report`.
+- **Gold set** (accuracy testing): private bucket `goldset` with `goldset.zip`, then Actions → Gold-set evaluation.
+
+## 8. Before real parents use it
+
+- A native speaker reviews the Marathi and Hindi texts in `supabase/functions/_shared/i18n.ts`.
+- A lawyer reviews the consent text and the partner commission agreement.
+- Upgrade Supabase to Pro (about ₹2,250/month) when several classes use it every week, so the project never pauses.
+- Meta: a real business number, business verification and display-name approval to leave the 5-number test limit.

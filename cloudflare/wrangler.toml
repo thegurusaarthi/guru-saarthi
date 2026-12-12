@@ -1,0 +1,15 @@
+# flairbary.in: the website (static files) plus /files/* downloads of copies kept in Google Drive.
+# Deployed by .github/workflows/site.yml (free Workers plan). Secret: FILES_SIGNING_KEY. Variable: FILES_API.
+name = "flairbary"
+main = "worker.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+routes = [
+  { pattern = "flairbary.in", custom_domain = true },
+  { pattern = "www.flairbary.in", custom_domain = true },
+]
+
+[assets]
+directory = "../dist"
+binding = "ASSETS"
+run_worker_first = ["/files/*"]

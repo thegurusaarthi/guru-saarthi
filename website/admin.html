@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#08313f">
+<title>Admin – Flairbary</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Mukta:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --sea: #08313f; --sea-2: #0d4a5c; --lagoon: #1cc6d8; --lagoon-ink: #077b90; --shallows: #c9f1f5; --foam: #f1fbfc;
+    --mango: #ffb21e; --redpen: #de3b3b; --muted: #557380; --line: #d7ecef;
+    --display: "Bricolage Grotesque", system-ui, sans-serif; --body: "Mukta", system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--foam); color: var(--sea); font: 16px/1.5 var(--body); }
+  button, input, select { font: inherit; }
+  [hidden] { display: none !important; }
+  header { background: var(--sea); color: #e7f8fa; }
+  header .wrap { display: flex; align-items: center; gap: 14px; padding: 14px 20px; }
+  .brand { font: 800 20px var(--display); color: #fff; display: flex; gap: 8px; align-items: center; }
+  .brand svg { width: 20px; height: 24px; }
+  .brand small { font: 600 13px var(--body); color: var(--mango); background: rgba(255,178,30,.15); padding: 1px 8px; border-radius: 999px; }
+  header .me { margin-left: auto; font-size: 14px; color: #a9d6de; }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  main { padding: 20px; }
+  .grid { display: grid; grid-template-columns: 360px 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: #fff; border-radius: 18px; padding: 18px; box-shadow: 0 14px 30px -26px rgba(8,49,63,.6); margin-bottom: 16px; }
+  h2 { font: 800 20px var(--display); margin: 0 0 12px; }
+  h3 { font: 700 16px var(--body); margin: 16px 0 8px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+  .stat { background: var(--foam); border-radius: 14px; padding: 10px 12px; }
+  .stat b { display: block; font: 800 26px var(--display); }
+  .stat span { font-size: 13px; color: var(--muted); }
+  input, select { padding: 8px 11px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; color: var(--sea); min-width: 0; }
+  input:focus, select:focus, button:focus-visible { outline: 3px solid var(--lagoon); outline-offset: 1px; }
+  .search { width: 100%; font-size: 17px; padding: 11px 14px; }
+  .btn { border: 0; border-radius: 999px; padding: 8px 16px; font-weight: 700; background: var(--sea); color: #fff; cursor: pointer; }
+  .btn.alt { background: var(--foam); color: var(--sea); box-shadow: inset 0 0 0 1.5px var(--line); }
+  .btn.warn { background: #fde9e9; color: #a32121; }
+  .btn.go { background: var(--mango); color: var(--sea); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .results { display: grid; gap: 6px; margin-top: 10px; }
+  .results button { text-align: left; border: 0; background: var(--foam); border-radius: 12px; padding: 9px 12px; cursor: pointer; color: var(--sea); }
+  .results button:hover, .results button.on { background: var(--shallows); }
+  .results small { display: block; color: var(--muted); }
+  .tag { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--shallows); color: var(--lagoon-ink); margin-left: 4px; }
+  .tag.off { background: #eee; color: #777; }
+  .tag.warn { background: #fff1d3; color: #8a5a00; }
+  .form { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; align-items: end; }
+  .form label { display: grid; gap: 3px; font-size: 13px; color: var(--muted); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  .muted { color: var(--muted); }
+  .child { border: 1.5px solid var(--line); border-radius: 14px; padding: 12px; margin: 10px 0; }
+  .login { max-width: 520px; margin: 60px auto; text-align: center; }
+  .login h1 { font: 800 30px var(--display); }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--sea); color: #fff; padding: 9px 18px; border-radius: 999px; font-weight: 600; z-index: 9; }
+  .toast.bad { background: #a32121; }
+  code { background: var(--foam); padding: 1px 6px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="brand"><svg viewBox="0 0 24 28" aria-hidden="true"><path d="M12 1C12 1 2 12 2 18a10 10 0 0 0 20 0C22 12 12 1 12 1Z" fill="#1cc6d8"/><path d="M7.5 18.5l3 3 6-7" fill="none" stroke="#08313f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Flairbary <small>admin</small></div>
+  <span class="me" id="me"></span>
+  <button class="btn alt" id="out" hidden>Sign out</button>
+</div></header>
+
+<section class="login" id="login" hidden>
+  <h1>Admin</h1>
+  <p id="loginText">Send <code>admin</code> to Flairbary on WhatsApp from your own number. You will get a login link that works once, for 10 minutes.</p>
+</section>
+
+<main class="wrap" id="app" hidden>
+  <div class="card"><h2>Overview</h2><div class="stats" id="stats"></div></div>
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>Find someone</h2>
+        <input class="search" id="q" type="search" placeholder="Phone number, name, child's name or school" autocomplete="off" aria-label="Search">
+        <div class="results" id="results"></div>
+      </div>
+      <div class="card" id="drive"></div>
+      <div class="card">
+        <h2>Add a school or college</h2>
+        <div class="form" id="newInst">
+          <label>Kind<select name="kind"><option value="school">School</option><option value="jr_college">Junior college</option><option value="degree">Degree college</option></select></label>
+          <label>Name<input name="name" placeholder="Sunrise High School"></label>
+          <label>Town<input name="town" placeholder="Chembur"></label>
+          <label>Principal's WhatsApp<input name="admin_wa" placeholder="98XXXXXXXX" inputmode="tel"></label>
+          <button class="btn" data-do="add_institution">Add</button>
+        </div>
+      </div>
+      <div class="card"><h2>Recent changes</h2><div id="recent" class="muted"></div></div>
+    </div>
+    <div id="detail"><div class="card muted">Search for a teacher, parent or school to see and change their details.</div></div>
+  </div>
+</main>
+<script src="admin.js"></script>
+</body>
+</html>

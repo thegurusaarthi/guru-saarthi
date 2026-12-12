@@ -1,0 +1,463 @@
+// Admin API for website/admin.html. Only the owner can sign in: send "admin" to Flairbary on WhatsApp from an
+// admin number (ADMIN_WA_IDS) to get a one-time link (10 minutes), which opens a 12-hour session.
+// Every change is written to admin_log.
+
+import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { hashToken, newToken } from "./accounts.ts";
+import { PLANS } from "./billing.ts";
+import { authUrl, type DriveSettings } from "./drive.ts";
+
+export class AdminError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+export const ADMIN_LOGIN_MINUTES = 10;
+const SESSION_HOURS = 12;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function adminNumbers(): string[] {
+  return (Deno.env.get("ADMIN_WA_IDS") ?? "919820543299").split(",").map((x) => x.replace(/\D/g, "")).filter(Boolean);
+}
+
+function must<T>(r: { data: T; error: { message: string } | null }): T {
+  if (r.error) throw new AdminError(400, r.error.message);
+  return r.data;
+}
+function id(v: unknown, what = "id"): string {
+  const s = String(v ?? "");
+  if (!UUID.test(s)) throw new AdminError(400, `bad ${what}`);
+  return s;
+}
+function text(v: unknown, max = 80): string | null {
+  const s = String(v ?? "").trim();
+  return s ? s.slice(0, max) : null;
+}
+function dateOrNull(v: unknown): string | null {
+  const s = String(v ?? "").trim();
+  if (!s) return null;
+  const d = new Date(s.length === 10 ? `${s}T23:59:59+05:30` : s);
+  if (Number.isNaN(d.getTime())) throw new AdminError(400, `bad date ${s}`);
+  return d.toISOString();
+}
+
+export interface AdminDeps {
+  db: SupabaseClient;
+  drive: DriveSettings;
+  driveClientId: string;
+  supabaseUrl: string;
+  now: Date;
+}
+
+/** Turns a one-time login token or a session token into the admin's contact id. */
+async function session(db: SupabaseClient, token: string, now: Date) {
+  if (!/^[0-9a-f]{48}$/.test(token)) throw new AdminError(401, "link");
+  const row = must(
+    await db.from("dashboard_tokens").select("kind, contact_id, expires_at").eq("token_hash", await hashToken(token))
+      .maybeSingle(),
+  ) as { kind: string; contact_id: string; expires_at: string } | null;
+  if (!row || !["admin", "admin_login"].includes(row.kind) || new Date(row.expires_at) < now) {
+    throw new AdminError(401, "expired");
+  }
+  const c = must(await db.from("contacts").select("wa_id, name").eq("id", row.contact_id).maybeSingle()) as
+    | { wa_id: string; name: string | null }
+    | null;
+  if (!c || !adminNumbers().includes(c.wa_id)) throw new AdminError(403, "not an admin");
+  return { kind: row.kind, contactId: row.contact_id, name: c.name, wa: c.wa_id };
+}
+
+async function log(db: SupabaseClient, adminId: string, action: string, target: string, details: unknown) {
+  await db.from("admin_log").insert({ admin_contact_id: adminId, action, target, details });
+}
+
+export async function adminAction(token: string, action: string, b: Record<string, unknown>, d: AdminDeps) {
+  const { db, now } = d;
+  const me = await session(db, token, now);
+
+  if (action === "login") {
+    if (me.kind !== "admin_login") throw new AdminError(400, "already signed in");
+    await db.from("dashboard_tokens").delete().eq("token_hash", await hashToken(token)); // one-time
+    const sessionToken = newToken();
+    must(
+      await db.from("dashboard_tokens").insert({
+        token_hash: await hashToken(sessionToken),
+        kind: "admin",
+        subject_id: me.contactId,
+        contact_id: me.contactId,
+        expires_at: new Date(now.getTime() + SESSION_HOURS * 3600e3).toISOString(),
+      }),
+    );
+    await log(db, me.contactId, "login", `contact:${me.contactId}`, null);
+    return { session: sessionToken, name: me.name, hours: SESSION_HOURS };
+  }
+  if (me.kind !== "admin") throw new AdminError(401, "expired");
+  const done = async (act: string, target: string, details: unknown) => {
+    await log(db, me.contactId, act, target, details);
+    return { ok: true };
+  };
+
+  switch (action) {
+    case "overview": {
+      const count = async (table: string, f?: (q: ReturnType<SupabaseClient["from"]>["select"]) => unknown) => {
+        let q = db.from(table).select("*", { count: "exact", head: true });
+        if (f) q = f(q as never) as typeof q;
+        const { count: n } = await q;
+        return n ?? 0;
+      };
+      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+      const [contacts, teachers, parents, students, copies, plans, institutions] = await Promise.all([
+        count("contacts"),
+        count("teachers"),
+        count("parents"),
+        count("students"),
+        count(
+          "copies",
+          (q) => (q as unknown as { gte: (c: string, v: string) => unknown }).gte("created_at", monthStart),
+        ),
+        count(
+          "subscriptions",
+          (q) =>
+            (q as unknown as { in: (c: string, v: string[]) => { gt: (c: string, v: string) => unknown } })
+              .in("status", ["active", "cancelled"]).gt("current_period_end", now.toISOString()),
+        ),
+        count("institutions"),
+      ]);
+      const recent = must(
+        await db.from("admin_log").select("at, action, target, details").order("at", { ascending: false }).limit(15),
+      );
+      return {
+        me: { name: me.name, wa: me.wa },
+        counts: { contacts, teachers, parents, students, copies_this_month: copies, active_plans: plans, institutions },
+        drive: await driveStatus(d),
+        recent,
+      };
+    }
+
+    case "search": {
+      const q = String(b.q ?? "").trim();
+      if (q.length < 2) return { people: [], institutions: [] };
+      const digits = q.replace(/\D/g, "");
+      const like = `%${q.replace(/[%_,()]/g, "")}%`;
+      const people = must(
+        await db.from("contacts").select("id, wa_id, name, role, ui_lang, created_at")
+          .or(digits.length >= 4 ? `wa_id.ilike.%${digits}%,name.ilike.${like}` : `name.ilike.${like}`)
+          .order("created_at", { ascending: false }).limit(30),
+      );
+      const institutions = must(
+        await db.from("institutions").select("id, kind, name, town, staff_code")
+          .or(`name.ilike.${like},staff_code.ilike.${like}`).limit(10),
+      );
+      // A child's name finds the parents who follow that child.
+      const students = must(
+        await db.from("students").select("id, roll_no, display_name").ilike("display_name", like).limit(15),
+      ) as { id: string; roll_no: string; display_name: string | null }[];
+      const parentsOf = students.length
+        ? must(
+          await db.from("parent_students").select(
+            "student_id, parents(contact_id, contacts(id, wa_id, name, role, ui_lang))",
+          )
+            .in("student_id", students.map((x) => x.id)),
+        ) as unknown as { student_id: string; parents: { contacts: Record<string, unknown> | null } | null }[]
+        : [];
+      for (const ps of parentsOf) {
+        const c = ps.parents?.contacts;
+        const st = students.find((x) => x.id === ps.student_id);
+        if (c && !(people as { id: string }[]).some((p) => p.id === c.id)) {
+          (people as Record<string, unknown>[]).push({
+            ...c,
+            note: `parent of ${st?.display_name ?? ""} (roll ${st?.roll_no})`,
+          });
+        }
+      }
+      return { people, institutions };
+    }
+
+    case "person": {
+      const cid = id(b.contact_id, "contact");
+      const contact = must(await db.from("contacts").select("*").eq("id", cid).maybeSingle());
+      if (!contact) throw new AdminError(404, "not found");
+      const teacher = must(await db.from("teachers").select("*").eq("contact_id", cid).maybeSingle()) as
+        | Record<string, unknown>
+        | null;
+      const parent = must(await db.from("parents").select("*").eq("contact_id", cid).maybeSingle()) as
+        | Record<string, unknown>
+        | null;
+      const out: Record<string, unknown> = { contact, teacher, parent };
+      if (teacher) {
+        out.institution = teacher.institution_id
+          ? must(await db.from("institutions").select("id, name, kind").eq("id", teacher.institution_id).maybeSingle())
+          : null;
+        out.teacher_subscriptions = must(
+          await db.from("subscriptions").select("*").eq("teacher_id", teacher.id).order("created_at", {
+            ascending: false,
+          })
+            .limit(10),
+        );
+        out.student_count = (await db.from("students").select("*", { count: "exact", head: true })
+          .eq("teacher_id", teacher.id)).count ?? 0;
+      }
+      if (parent) {
+        out.children = must(
+          await db.from("parent_students")
+            .select(
+              "student_id, subjects, course_subjects, keep_year, free_report_used, child_ref, students(id, roll_no, display_name, standard, standard_label, teacher_id, division_id)",
+            ).eq("parent_id", parent.id),
+        );
+        out.subscriptions = must(
+          await db.from("subscriptions").select("*").eq("parent_id", parent.id).order("created_at", {
+            ascending: false,
+          })
+            .limit(20),
+        );
+      }
+      const inst = must(await db.from("institutions").select("id, name, kind").eq("admin_contact_id", cid));
+      out.admin_of = inst;
+      out.copies = must(
+        await db.from("copies").select("id, status, total, max_total, subject, subject_name, created_at, drive_file_id")
+          .eq("uploaded_by", cid).order("created_at", { ascending: false }).limit(8),
+      );
+      out.log = must(
+        await db.from("admin_log").select("at, action, details").like("target", `%${cid}%`).order("at", {
+          ascending: false,
+        }).limit(10),
+      );
+      return out;
+    }
+
+    case "save_contact": {
+      const cid = id(b.contact_id, "contact");
+      const patch: Record<string, unknown> = {};
+      if ("name" in b) patch.name = text(b.name, 60);
+      if (b.ui_lang) {
+        if (!["en", "mr", "hi", "gu", "ur"].includes(String(b.ui_lang))) throw new AdminError(400, "bad language");
+        patch.ui_lang = b.ui_lang;
+      }
+      must(await db.from("contacts").update(patch).eq("id", cid));
+      return await done("save_contact", `contact:${cid}`, patch);
+    }
+
+    case "save_teacher": {
+      const tid = id(b.teacher_id, "teacher");
+      const patch: Record<string, unknown> = {};
+      if (b.plan) {
+        if (!["free", "pro"].includes(String(b.plan))) throw new AdminError(400, "bad plan");
+        patch.plan = b.plan;
+      }
+      if ("plan_until" in b) patch.plan_until = dateOrNull(b.plan_until);
+      if ("paper_maker_until" in b) patch.paper_maker_until = dateOrNull(b.paper_maker_until);
+      if ("display_name" in b) patch.display_name = text(b.display_name, 60);
+      if ("town" in b) patch.town = text(b.town, 60);
+      must(await db.from("teachers").update(patch).eq("id", tid));
+      const t = must(await db.from("teachers").select("contact_id").eq("id", tid).maybeSingle()) as
+        | { contact_id: string }
+        | null;
+      return await done("save_teacher", `teacher:${tid} contact:${t?.contact_id ?? ""}`, patch);
+    }
+
+    case "save_student": {
+      const sid = id(b.student_id, "student");
+      const patch: Record<string, unknown> = {};
+      if (b.roll_no) patch.roll_no = text(b.roll_no, 12)!.toUpperCase();
+      if ("display_name" in b) patch.display_name = text(b.display_name, 60);
+      if ("standard" in b) {
+        const n = b.standard === "" || b.standard === null ? null : Number(b.standard);
+        if (n !== null && !(Number.isInteger(n) && n >= 5 && n <= 12)) throw new AdminError(400, "standard 5 to 12");
+        patch.standard = n;
+      }
+      must(await db.from("students").update(patch).eq("id", sid));
+      return await done("save_student", `student:${sid} ${text(b.contact_id) ?? ""}`, patch);
+    }
+
+    case "save_link": {
+      const pid = id(b.parent_id, "parent"), sid = id(b.student_id, "student");
+      const patch: Record<string, unknown> = {};
+      if ("keep_year" in b) patch.keep_year = Boolean(b.keep_year);
+      must(await db.from("parent_students").update(patch).eq("parent_id", pid).eq("student_id", sid));
+      return await done("save_link", `parent:${pid} student:${sid} ${text(b.contact_id) ?? ""}`, patch);
+    }
+
+    case "grant_plan": {
+      // A plan given by hand (paid outside Zoho, a pilot, or a refund fix). Same row the payment flow creates.
+      const pid = id(b.parent_id, "parent"), sid = id(b.student_id, "student");
+      const code = String(b.plan ?? "") as keyof typeof PLANS;
+      const plan = PLANS[code];
+      if (!plan || plan.track === "teacher") throw new AdminError(400, "choose a parent plan");
+      const until = dateOrNull(b.until);
+      if (!until) throw new AdminError(400, "choose the end date");
+      const link = must(
+        await db.from("parent_students").select("child_ref").eq("parent_id", pid).eq("student_id", sid).maybeSingle(),
+      ) as { child_ref: string | null } | null;
+      if (!link) throw new AdminError(400, "this parent does not follow this student");
+      const row = {
+        parent_id: pid,
+        student_id: link.child_ref ?? sid, // plans belong to the child's first student record
+        plan: code,
+        track: plan.track,
+        amount_paise: Math.max(0, Math.round(Number(b.amount_rupees ?? 0) * 100)),
+        status: "active",
+        provider: "manual",
+        provider_ref: text(b.note, 120),
+        period_start: now.toISOString(),
+        activated_at: now.toISOString(),
+        current_period_end: until,
+      };
+      must(await db.from("subscriptions").insert(row));
+      return await done("grant_plan", `parent:${pid} student:${sid} ${text(b.contact_id) ?? ""}`, row);
+    }
+
+    case "end_plan": {
+      const subId = id(b.subscription_id, "subscription");
+      const sub = must(await db.from("subscriptions").select("parent_id, teacher_id").eq("id", subId).maybeSingle()) as
+        | { parent_id: string | null; teacher_id: string | null }
+        | null;
+      if (!sub) throw new AdminError(404, "no such plan");
+      const patch = { status: "expired", current_period_end: now.toISOString() };
+      must(await db.from("subscriptions").update(patch).eq("id", subId));
+      return await done(
+        "end_plan",
+        `subscription:${subId} parent:${sub.parent_id ?? ""} ${text(b.contact_id) ?? ""}`,
+        patch,
+      );
+    }
+
+    case "extend_plan": {
+      const subId = id(b.subscription_id, "subscription");
+      const until = dateOrNull(b.until);
+      if (!until) throw new AdminError(400, "choose the end date");
+      const patch = { status: "active", current_period_end: until };
+      must(await db.from("subscriptions").update(patch).eq("id", subId));
+      return await done("extend_plan", `subscription:${subId} ${text(b.contact_id) ?? ""}`, patch);
+    }
+
+    // ---------- schools and colleges ----------
+    case "institution": {
+      const iid = id(b.institution_id, "institution");
+      const inst = must(await db.from("institutions").select("*").eq("id", iid).maybeSingle());
+      if (!inst) throw new AdminError(404, "not found");
+      const [standards, divisions, staff, admin] = await Promise.all([
+        db.from("institution_standards").select("*").eq("institution_id", iid).order("standard_label"),
+        db.from("divisions").select("id, standard_label, name, join_code").eq("institution_id", iid).order(
+          "standard_label",
+        ),
+        db.from("teachers").select("id, contact_id, contacts(name, wa_id)").eq("institution_id", iid),
+        (inst as { admin_contact_id: string | null }).admin_contact_id
+          ? db.from("contacts").select("id, name, wa_id").eq(
+            "id",
+            (inst as { admin_contact_id: string }).admin_contact_id,
+          )
+            .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
+      ]);
+      return {
+        institution: inst,
+        admin: must(admin as never),
+        standards: must(standards),
+        divisions: must(divisions),
+        staff: must(staff),
+      };
+    }
+    case "add_institution": {
+      const kind = String(b.kind ?? "");
+      if (!["school", "jr_college", "degree"].includes(kind)) throw new AdminError(400, "bad kind");
+      const name = text(b.name, 100);
+      const wa = String(b.admin_wa ?? "").replace(/\D/g, "");
+      if (!name || wa.length < 10) throw new AdminError(400, "name and the Principal's WhatsApp number are needed");
+      const res = must(
+        await db.rpc("add_institution", {
+          p_kind: kind,
+          p_name: name,
+          p_town: text(b.town, 60),
+          p_admin_wa: wa.length === 10 ? `91${wa}` : wa,
+        }),
+      ) as { institution_id: string; staff_code: string }[];
+      await log(db, me.contactId, "add_institution", `institution:${res[0].institution_id}`, { name, kind });
+      return res[0];
+    }
+    case "save_institution": {
+      const iid = id(b.institution_id, "institution");
+      const patch: Record<string, unknown> = {};
+      if ("name" in b) patch.name = text(b.name, 100);
+      if ("town" in b) patch.town = text(b.town, 60);
+      if ("year_end" in b) patch.year_end = text(b.year_end, 10);
+      must(await db.from("institutions").update(patch).eq("id", iid));
+      return await done("save_institution", `institution:${iid}`, patch);
+    }
+    case "add_standard": {
+      const iid = id(b.institution_id, "institution");
+      const label = text(b.standard_label, 30);
+      const year = text(b.academic_year, 9);
+      if (!label || !year || !/^\d{4}-\d{2}$/.test(year)) throw new AdminError(400, "standard and year like 2026-27");
+      const row = {
+        institution_id: iid,
+        standard_label: label,
+        board: b.board ? String(b.board) : null,
+        academic_year: year,
+        fee_paise: Math.round(Number(b.fee_rupees ?? 0) * 100),
+        course_subjects: String(b.course_subjects ?? "").split(",").map((x) => x.trim()).filter(Boolean),
+      };
+      must(await db.from("institution_standards").insert(row));
+      return await done("add_standard", `institution:${iid}`, row);
+    }
+    case "save_standard": {
+      const sid = id(b.standard_id, "standard");
+      const patch: Record<string, unknown> = {};
+      if ("paid" in b) patch.paid_at = b.paid ? now.toISOString() : null;
+      if ("paper_maker" in b) patch.paper_maker = Boolean(b.paper_maker);
+      const row = must(
+        await db.from("institution_standards").update(patch).eq("id", sid).select("institution_id").single(),
+      ) as {
+        institution_id: string;
+      };
+      return await done("save_standard", `institution:${row.institution_id} standard:${sid}`, patch);
+    }
+    case "add_division": {
+      const iid = id(b.institution_id, "institution");
+      const label = text(b.standard_label, 30), name = text(b.name, 5);
+      if (!label || !name) throw new AdminError(400, "standard and division");
+      const res = must(await db.rpc("add_division", { p_institution: iid, p_standard: label, p_name: name })) as {
+        division_id: string;
+        join_code: string;
+      }[];
+      await log(db, me.contactId, "add_division", `institution:${iid}`, { label, name });
+      return res[0];
+    }
+
+    // ---------- Google Drive ----------
+    case "drive_connect": {
+      if (!d.driveClientId) {
+        throw new AdminError(400, "Add GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET to GitHub first.");
+      }
+      const nonce = newToken();
+      await d.drive.set("drive_oauth_state", `${nonce}|${now.getTime() + 10 * 60e3}`);
+      await log(db, me.contactId, "drive_connect", "drive", null);
+      return { url: authUrl(d.driveClientId, `${d.supabaseUrl}/functions/v1/drive-connect`, nonce) };
+    }
+    case "drive_disconnect": {
+      await d.drive.deleteSecret("drive_refresh_token");
+      for (const k of ["drive_account", "drive_connected_at", "drive_error"]) await d.drive.set(k, null);
+      return await done("drive_disconnect", "drive", null);
+    }
+  }
+  throw new AdminError(400, "unknown action");
+}
+
+export async function driveStatus(d: AdminDeps) {
+  const [account, at, error, folder] = await Promise.all([
+    d.drive.get("drive_account"),
+    d.drive.get("drive_connected_at"),
+    d.drive.get("drive_error"),
+    d.drive.get("drive_folder_id"),
+  ]);
+  const kept = (await d.db.from("copies").select("*", { count: "exact", head: true }).not("drive_file_id", "is", null))
+    .count ?? 0;
+  return {
+    configured: Boolean(d.driveClientId),
+    connected: Boolean(account),
+    account,
+    connected_at: at,
+    error,
+    folder,
+    kept,
+  };
+}

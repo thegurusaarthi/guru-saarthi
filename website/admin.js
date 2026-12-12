@@ -1,0 +1,385 @@
+// Flairbary admin: owner-only. Login link from WhatsApp ("admin"), 12-hour session kept in this tab only.
+(() => {
+  "use strict";
+  const $ = (s, el = document) => el.querySelector(s);
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const day = (iso) => (iso ? String(iso).slice(0, 10) : "");
+  const KEY = "fb_admin";
+  let S = null; // { token, api }
+  try {
+    S = JSON.parse(sessionStorage.getItem(KEY) || "null");
+  } catch { /* none */ }
+
+  const PLANS = [
+    ["s_four", "Std 5–12 · Any 4 subjects (₹149/month)"],
+    ["s_all", "Std 5–12 · All subjects (₹199/month)"],
+    ["s_yearly", "Std 5–12 · Yearly (₹1,499)"],
+    ["d_four", "Degree · Any 4 subjects (₹349/month)"],
+    ["d_all", "Degree · All subjects (₹499/month)"],
+    ["d_yearly", "Degree · Yearly (₹2,499)"],
+  ];
+  const LANGS = [["en", "English"], ["mr", "मराठी"], ["hi", "हिंदी"], ["gu", "ગુજરાતી"], ["ur", "اردو"]];
+
+  function toast(text, bad = false) {
+    const t = document.createElement("div");
+    t.className = `toast${bad ? " bad" : ""}`;
+    t.textContent = text;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 2600);
+  }
+  async function call(action, body = {}, token = S && S.token, api = S && S.api) {
+    const res = await fetch(`${api}/admin`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ t: token, action, ...body }),
+    });
+    const j = await res.json().catch(() => ({}));
+    if (res.status === 401 || res.status === 403) {
+      signOut(j.error === "expired" ? "Your session has ended. Send “admin” on WhatsApp for a new login link." : undefined);
+      throw new Error("signed out");
+    }
+    if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
+    return j;
+  }
+  async function act(action, body, msg = "Saved") {
+    try {
+      const r = await call(action, body);
+      toast(msg);
+      return r;
+    } catch (e) {
+      if (e.message !== "signed out") toast(e.message, true);
+      throw e;
+    }
+  }
+  function signOut(text) {
+    sessionStorage.removeItem(KEY);
+    S = null;
+    $("#app").hidden = true;
+    $("#out").hidden = true;
+    $("#me").textContent = "";
+    $("#login").hidden = false;
+    if (text) $("#loginText").textContent = text;
+  }
+  $("#out").addEventListener("click", () => signOut());
+  const formData = (el) => Object.fromEntries([...el.querySelectorAll("[name]")].map((i) => [i.name, i.type === "checkbox" ? i.checked : i.value]));
+  const opts = (list, cur) => list.map(([v, l]) => `<option value="${v}"${v === cur ? " selected" : ""}>${esc(l)}</option>`).join("");
+
+  // ---------- overview ----------
+  async function overview() {
+    const o = await call("overview");
+    $("#me").textContent = `Signed in as ${o.me.name || o.me.wa}`;
+    const labels = {
+      contacts: "people",
+      teachers: "teachers",
+      parents: "parents",
+      students: "students",
+      copies_this_month: "copies this month",
+      active_plans: "active plans",
+      institutions: "schools & colleges",
+    };
+    $("#stats").innerHTML = Object.entries(o.counts).map(([k, v]) =>
+      `<div class="stat"><b>${Number(v).toLocaleString("en-IN")}</b><span>${labels[k] || k}</span></div>`
+    ).join("");
+    drive(o.drive);
+    $("#recent").innerHTML = o.recent.length
+      ? `<table>${o.recent.map((r) => `<tr><td>${esc(day(r.at))}</td><td>${esc(r.action)}</td><td class="muted">${esc(r.target || "")}</td></tr>`).join("")}</table>`
+      : "Nothing yet.";
+  }
+  function drive(d) {
+    const el = $("#drive");
+    const status = !d.configured
+      ? `<span class="tag off">not set up</span>`
+      : d.connected ? `<span class="tag">connected</span>` : `<span class="tag warn">not connected</span>`;
+    el.innerHTML = `<h2>Google Drive ${status}</h2>
+      ${d.error ? `<p class="muted" style="color:#a32121">${esc(d.error)}</p>` : ""}
+      ${
+      !d.configured
+        ? `<p class="muted">Add <code>GOOGLE_OAUTH_CLIENT_ID</code> and <code>GOOGLE_OAUTH_CLIENT_SECRET</code> to GitHub and deploy. Until then, kept copies stay in Supabase for 30 days.</p>`
+        : d.connected
+        ? `<p class="muted">${esc(d.account)} · since ${esc(day(d.connected_at))} · ${d.kept} copies kept</p>
+           <div class="row"><button class="btn alt" data-drive="connect">Connect again</button><button class="btn warn" data-drive="disconnect">Disconnect</button></div>`
+        : `<p class="muted">Sign in once with the Google account whose Drive should keep parents' copies (gurusaarthi@gmail.com).</p>
+           <button class="btn go" data-drive="connect">Connect Google Drive</button>`
+    }`;
+  }
+  $("#drive").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-drive]");
+    if (!b) return;
+    if (b.dataset.drive === "connect") {
+      const r = await act("drive_connect", {}, "Opening Google…");
+      location.href = r.url;
+    } else if (confirmInline(b, "Disconnect? Click again")) {
+      await act("drive_disconnect", {}, "Drive disconnected");
+      overview();
+    }
+  });
+  function confirmInline(btn, text) {
+    if (btn.dataset.armed) return true;
+    btn.dataset.armed = "1";
+    const old = btn.textContent;
+    btn.textContent = text;
+    setTimeout(() => {
+      delete btn.dataset.armed;
+      btn.textContent = old;
+    }, 3000);
+    return false;
+  }
+
+  // ---------- search ----------
+  let timer;
+  $("#q").addEventListener("input", (e) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => search(e.target.value), 300);
+  });
+  async function search(q) {
+    if (q.trim().length < 2) return ($("#results").innerHTML = "");
+    const r = await call("search", { q });
+    const people = r.people.map((p) =>
+      `<button data-person="${p.id}"><b>${esc(p.name || "No name")}</b> <span class="tag">${esc(p.role || "new")}</span>
+       <small>+${esc(p.wa_id)}${p.note ? ` · ${esc(p.note)}` : ""}</small></button>`
+    );
+    const inst = r.institutions.map((i) =>
+      `<button data-inst="${i.id}"><b>${esc(i.name)}</b> <span class="tag">${esc(i.kind)}</span><small>${esc(i.town || "")} · staff code ${esc(i.staff_code)}</small></button>`
+    );
+    $("#results").innerHTML = [...people, ...inst].join("") || `<p class="muted">No one found.</p>`;
+  }
+  $("#results").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    document.querySelectorAll("#results button").forEach((x) => x.classList.toggle("on", x === b));
+    if (b.dataset.person) person(b.dataset.person);
+    if (b.dataset.inst) institution(b.dataset.inst);
+  });
+
+  // ---------- a person ----------
+  async function person(id) {
+    const p = await call("person", { contact_id: id });
+    const c = p.contact;
+    let h = `<div class="card"><h2>${esc(c.name || "No name")} <span class="tag">${esc(c.role || "new")}</span></h2>
+      <p class="muted">+${esc(c.wa_id)} · joined ${esc(day(c.created_at))}</p>
+      <div class="form" data-form="save_contact">
+        <label>Name<input name="name" value="${esc(c.name || "")}"></label>
+        <label>WhatsApp language<select name="ui_lang">${opts(LANGS, c.ui_lang)}</select></label>
+        <button class="btn" data-save>Save</button></div></div>`;
+    if (p.teacher) {
+      const t = p.teacher;
+      h += `<div class="card"><h2>Teacher${p.institution ? ` · ${esc(p.institution.name)}` : ""}</h2>
+        <p class="muted">${p.student_count} students · consent code <code>${esc(t.consent_link_code)}</code></p>
+        <div class="form" data-form="save_teacher" data-teacher="${t.id}">
+          <label>Plan<select name="plan">${opts([["free", "Free"], ["pro", "Teacher Pro"]], t.plan)}</select></label>
+          <label>Pro until<input type="date" name="plan_until" value="${day(t.plan_until)}"></label>
+          <label>Paper Maker until<input type="date" name="paper_maker_until" value="${day(t.paper_maker_until)}"></label>
+          <label>Class name on reports<input name="display_name" value="${esc(t.display_name || "")}"></label>
+          <label>Town<input name="town" value="${esc(t.town || "")}"></label>
+          <button class="btn" data-save>Save</button></div>
+        ${subsTable(p.teacher_subscriptions)}</div>`;
+    }
+    if (p.parent) {
+      h += `<div class="card"><h2>Parent</h2><p class="muted">Reports in ${esc(p.parent.report_lang)}, voice notes in ${esc(p.parent.voice_lang)}</p>`;
+      for (const ch of p.children || []) {
+        const st = ch.students || {};
+        const key = ch.child_ref || ch.student_id;
+        const subs = (p.subscriptions || []).filter((s) => s.student_id === key || s.student_id === ch.student_id);
+        h += `<div class="child">
+          <h3>${esc(st.display_name || "Child")} · roll ${esc(st.roll_no)}${st.standard ? ` · Std ${st.standard}` : st.standard_label ? ` · ${esc(st.standard_label)}` : ""}</h3>
+          <div class="form" data-form="save_student" data-student="${st.id}">
+            <label>Roll<input name="roll_no" value="${esc(st.roll_no)}"></label>
+            <label>Name<input name="display_name" value="${esc(st.display_name || "")}"></label>
+            <label>Standard<input name="standard" type="number" min="5" max="12" value="${st.standard ?? ""}"></label>
+            <button class="btn alt" data-save>Save child</button></div>
+          <div class="row" style="margin-top:8px" data-form="save_link" data-parent="${p.parent.id}" data-student="${ch.student_id}">
+            <label class="row"><input type="checkbox" name="keep_year"${ch.keep_year ? " checked" : ""}> Keep copies for the whole school year</label>
+            <button class="btn alt" data-save>Save</button></div>
+          ${subsTable(subs)}
+          <h3>Give a plan by hand</h3>
+          <div class="form" data-form="grant_plan" data-parent="${p.parent.id}" data-student="${ch.student_id}">
+            <label>Plan<select name="plan">${opts(PLANS)}</select></label>
+            <label>Until<input type="date" name="until"></label>
+            <label>Amount received (₹)<input name="amount_rupees" type="number" min="0" value="0"></label>
+            <label>Note<input name="note" placeholder="e.g. paid by UPI, pilot"></label>
+            <button class="btn go" data-save>Give plan</button></div>
+        </div>`;
+      }
+      if (!(p.children || []).length) h += `<p class="muted">Has not added a child yet.</p>`;
+      h += `</div>`;
+    }
+    if (p.admin_of && p.admin_of.length) {
+      h += `<div class="card"><h2>Principal / Head of Department</h2>${
+        p.admin_of.map((i) => `<button class="btn alt" data-open-inst="${i.id}">${esc(i.name)}</button>`).join(" ")
+      }</div>`;
+    }
+    h += `<div class="card"><h2>Recent copies sent</h2>${
+      p.copies.length
+        ? `<table><tr><th>Date</th><th>Subject</th><th>Marks</th><th>Status</th><th>Kept</th></tr>${
+          p.copies.map((x) =>
+            `<tr><td>${day(x.created_at)}</td><td>${esc(x.subject_name || x.subject || "")}</td><td>${x.total ?? ""}${x.max_total ? `/${x.max_total}` : ""}</td><td>${esc(x.status)}</td><td>${x.drive_file_id ? "Drive" : ""}</td></tr>`
+          ).join("")
+        }</table>`
+        : `<p class="muted">None.</p>`
+    }</div>`;
+    if (p.log.length) {
+      h += `<div class="card"><h2>Changes made here</h2><table>${
+        p.log.map((l) => `<tr><td>${day(l.at)}</td><td>${esc(l.action)}</td><td class="muted">${esc(JSON.stringify(l.details || ""))}</td></tr>`).join("")
+      }</table></div>`;
+    }
+    const d = $("#detail");
+    d.innerHTML = h;
+    d.dataset.contact = id;
+    d.dataset.kind = "person";
+  }
+  function subsTable(subs) {
+    if (!subs || !subs.length) return `<p class="muted">No plans.</p>`;
+    const now = Date.now();
+    return `<table><tr><th>Plan</th><th>Status</th><th>Until</th><th>Paid</th><th></th></tr>${
+      subs.map((s) => {
+        const live = ["active", "cancelled"].includes(s.status) && new Date(s.current_period_end).getTime() > now;
+        return `<tr><td>${esc(s.plan)}</td><td>${live ? `<span class="tag">${esc(s.status)}</span>` : `<span class="tag off">${esc(s.status)}</span>`}</td>
+          <td>${day(s.current_period_end)}</td><td>₹${Math.round((s.amount_paise || 0) / 100)} ${esc(s.provider || "")}</td>
+          <td class="row" data-sub="${s.id}"><input type="date" name="until" value="${day(s.current_period_end)}" style="width:150px">
+          <button class="btn alt" data-sub-act="extend_plan">Set end</button>${live ? `<button class="btn warn" data-sub-act="end_plan">End now</button>` : ""}</td></tr>`;
+      }).join("")
+    }</table>`;
+  }
+
+  // ---------- a school or college ----------
+  async function institution(id) {
+    const r = await call("institution", { institution_id: id });
+    const i = r.institution;
+    let h = `<div class="card"><h2>${esc(i.name)} <span class="tag">${esc(i.kind)}</span></h2>
+      <p class="muted">Staff code <code>${esc(i.staff_code)}</code> · Principal / HoD: ${esc(r.admin?.name || "")} ${r.admin ? `+${esc(r.admin.wa_id)}` : ""}</p>
+      <div class="form" data-form="save_institution" data-inst="${i.id}">
+        <label>Name<input name="name" value="${esc(i.name)}"></label>
+        <label>Town<input name="town" value="${esc(i.town || "")}"></label>
+        <label>Academic year ends<input type="date" name="year_end" value="${day(i.year_end)}"></label>
+        <button class="btn" data-save>Save</button></div></div>
+      <div class="card"><h2>Standards</h2>${
+      r.standards.length
+        ? `<table><tr><th>Standard</th><th>Year</th><th>Fee</th><th>Paid</th><th>Paper Maker</th></tr>${
+          r.standards.map((s) =>
+            `<tr data-standard="${s.id}"><td>${esc(s.standard_label)}${s.board ? ` · ${esc(s.board)}` : ""}</td><td>${esc(s.academic_year)}</td>
+             <td>₹${Math.round(s.fee_paise / 100).toLocaleString("en-IN")}</td>
+             <td><input type="checkbox" data-std="paid"${s.paid_at ? " checked" : ""}> ${s.paid_at ? day(s.paid_at) : ""}</td>
+             <td><input type="checkbox" data-std="paper_maker"${s.paper_maker ? " checked" : ""}></td></tr>`
+          ).join("")
+        }</table>`
+        : `<p class="muted">No standards yet.</p>`
+    }
+      <h3>Add a standard</h3>
+      <div class="form" data-form="add_standard" data-inst="${i.id}">
+        <label>Standard<input name="standard_label" placeholder="8, 11 Science, FY BCom"></label>
+        <label>Board<select name="board"><option value="">—</option><option>STATE</option><option>CBSE</option><option>ICSE</option></select></label>
+        <label>Academic year<input name="academic_year" value="2026-27"></label>
+        <label>Fee (₹)<input name="fee_rupees" type="number" value="${i.kind === "degree" ? 2499 : 1499}"></label>
+        <label>Course subjects (degree)<input name="course_subjects" placeholder="Accountancy, Economics"></label>
+        <button class="btn" data-save>Add</button></div></div>
+      <div class="card"><h2>Divisions</h2>${
+      r.divisions.length
+        ? `<table><tr><th>Class</th><th>Parent join code</th></tr>${
+          r.divisions.map((d) => `<tr><td>${esc(d.standard_label)}${esc(d.name)}</td><td><code>JOIN ${esc(d.join_code)}</code></td></tr>`).join("")
+        }</table>`
+        : `<p class="muted">No divisions yet.</p>`
+    }
+      <h3>Add a division</h3>
+      <div class="form" data-form="add_division" data-inst="${i.id}">
+        <label>Standard<input name="standard_label" placeholder="8"></label>
+        <label>Division<input name="name" placeholder="A"></label>
+        <button class="btn" data-save>Add</button></div></div>
+      <div class="card"><h2>Staff on WhatsApp</h2>${
+      r.staff.length
+        ? r.staff.map((s) => `<button class="btn alt" data-open-person="${s.contact_id}">${esc(s.contacts?.name || "")} +${esc(s.contacts?.wa_id || "")}</button>`).join(" ")
+        : `<p class="muted">No teachers have joined with the staff code yet.</p>`
+    }</div>`;
+    const d = $("#detail");
+    d.innerHTML = h;
+    d.dataset.inst = id;
+    d.dataset.kind = "inst";
+  }
+
+  // ---------- saving ----------
+  const reload = () => ($("#detail").dataset.kind === "inst" ? institution($("#detail").dataset.inst) : person($("#detail").dataset.contact));
+  $("#detail").addEventListener("click", async (e) => {
+    const openP = e.target.closest("[data-open-person]");
+    if (openP) return person(openP.dataset.openPerson);
+    const openI = e.target.closest("[data-open-inst]");
+    if (openI) return institution(openI.dataset.openInst);
+    const subBtn = e.target.closest("[data-sub-act]");
+    if (subBtn) {
+      const cell = subBtn.closest("[data-sub]");
+      if (subBtn.dataset.subAct === "end_plan" && !confirmInline(subBtn, "End it? Click again")) return;
+      await act(subBtn.dataset.subAct, {
+        subscription_id: cell.dataset.sub,
+        until: $("input[name=until]", cell).value,
+        contact_id: $("#detail").dataset.contact,
+      });
+      return reload();
+    }
+    const save = e.target.closest("[data-save]");
+    if (!save) return;
+    const f = save.closest("[data-form]");
+    const body = { ...formData(f), contact_id: $("#detail").dataset.contact };
+    if (f.dataset.teacher) body.teacher_id = f.dataset.teacher;
+    if (f.dataset.student) body.student_id = f.dataset.student;
+    if (f.dataset.parent) body.parent_id = f.dataset.parent;
+    if (f.dataset.inst) body.institution_id = f.dataset.inst;
+    if (f.dataset.form === "save_contact") body.contact_id = $("#detail").dataset.contact;
+    if (f.dataset.form === "grant_plan" && !body.until) return toast("Choose the end date", true);
+    save.disabled = true;
+    try {
+      const r = await act(f.dataset.form, body, f.dataset.form === "grant_plan" ? "Plan given" : "Saved");
+      if (f.dataset.form === "add_division" && r.join_code) toast(`Parents join with: JOIN ${r.join_code}`);
+      reload();
+    } catch { /* shown */ } finally {
+      save.disabled = false;
+    }
+  });
+  $("#detail").addEventListener("change", async (e) => {
+    const cb = e.target.closest("[data-std]");
+    if (!cb) return;
+    await act("save_standard", { standard_id: cb.closest("[data-standard]").dataset.standard, [cb.dataset.std]: cb.checked });
+    reload();
+  });
+  $("#newInst").addEventListener("click", async (e) => {
+    if (!e.target.closest("[data-do]")) return;
+    const r = await act("add_institution", formData($("#newInst")), "School added");
+    toast(`Staff code: ${r.staff_code}`);
+    institution(r.institution_id);
+    overview();
+  });
+
+  // ---------- start ----------
+  async function start() {
+    const h = new URLSearchParams(location.hash.slice(1));
+    const drv = h.get("drive");
+    if (h.get("t")) {
+      const api = (h.get("api") || "").replace(/\/$/, "");
+      history.replaceState(null, "", location.pathname); // the login link works once; keep it out of history
+      try {
+        const r = await call("login", {}, h.get("t"), api);
+        S = { token: r.session, api };
+        sessionStorage.setItem(KEY, JSON.stringify(S));
+      } catch (e) {
+        if (e.message !== "signed out") signOut("That login link has expired or was already used. Send “admin” on WhatsApp for a new one.");
+        return;
+      }
+    } else if (drv) history.replaceState(null, "", location.pathname);
+    if (!S) return signOut();
+    $("#login").hidden = true;
+    $("#app").hidden = false;
+    $("#out").hidden = false;
+    if (drv) {
+      const m = {
+        connected: "Google Drive connected",
+        cancelled: "Drive connection cancelled",
+        expired: "That took too long. Try connecting again.",
+        error: "Google did not finish the connection. Try again.",
+      };
+      toast(m[drv] || drv, drv !== "connected");
+    }
+    try {
+      await overview();
+    } catch (e) {
+      if (e.message !== "signed out") toast(e.message, true);
+    }
+  }
+  start();
+})();

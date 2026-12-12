@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper Maker – Flairbary</title>
+<meta name="description" content="Make model question papers with answer keys.">
+<meta name="theme-color" content="#08313f">
+<link rel="icon" href="data:image/svg+xml,<svg viewBox='0 0 32 32' aria-hidden='true'><path d='M16 2C16 2 5 14 5 20.5A11 11 0 0 0 27 20.5C27 14 16 2 16 2Z' fill='%231cc6d8'/><path d='M10.5 20l4 4 7.5-9' fill='none' stroke='%2308313f' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Caveat:wght@500;700&family=Mukta:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site"><div class="wrap">
+  <a class="logo" href="index.html" aria-label="Flairbary home"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2C16 2 5 14 5 20.5A11 11 0 0 0 27 20.5C27 14 16 2 16 2Z" fill="#1cc6d8"/>
+<path d="M10.5 20l4 4 7.5-9" fill="none" stroke="#08313f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>Flairbary</a>
+  <button class="menu-btn" aria-expanded="false" aria-controls="nav">Menu</button>
+  <nav id="nav" aria-label="Main"><a href="how-it-works.html">How it works</a><a href="parents.html">Parents</a><a href="teachers.html">Teachers</a><a href="schools.html">Schools & colleges</a><a href="sample-report.html">Sample report</a><a href="faq.html">FAQ</a><a href="contact.html">Contact</a><a class="btn" style="padding:10px 18px;font-size:16px;margin-left:6px" href="https://wa.me/919820543299?text=Hi">Start on WhatsApp</a></nav>
+</div></header>
+<div id="main">
+<main class="wrap pm">
+<h1>Paper Maker</h1>
+<p class="muted" id="status">Loading…</p>
+<div id="app"></div>
+<p class="note noprint">Private page for you, valid for 7 days. Send “paper maker” to Flairbary on WhatsApp for a new link.
+Questions are newly written for you; check every question and the answer key before you use them.</p>
+</main>
+<style>
+  .pm { padding: 32px 24px 56px; }
+  .pm h1 { font-size: 28px; margin: 0 0 4px; }
+  .muted { color: var(--muted, #6b6b6b); margin: 0 0 18px; }
+  .panel { background: #fff; border: 1px solid #e6e2da; border-radius: 12px; padding: 18px; margin: 0 0 18px; }
+  .panel h2 { font-size: 18px; margin: 0 0 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 0 0 10px; }
+  .row label { display: flex; flex-direction: column; font-size: 13px; color: #555; gap: 4px; }
+  select, input[type=number], input[type=text], textarea { font: inherit; font-size: 15px; padding: 8px 10px; border: 1px solid #ccc;
+    border-radius: 8px; background: #fff; }
+  textarea { width: 100%; min-height: 80px; }
+  .btn2 { font: inherit; border: 1px solid #2e7d5b; color: #2e7d5b; background: #fff; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+  .btnp { font: inherit; border: 0; color: #fff; background: #2e7d5b; border-radius: 8px; padding: 10px 18px; cursor: pointer; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .topics label { display: inline-flex; gap: 6px; align-items: center; margin: 4px 14px 4px 0; font-size: 15px; }
+  table.spec { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.spec td, table.spec th { padding: 6px; border-bottom: 1px solid #eee; text-align: left; }
+  table.spec input[type=number] { width: 70px; }
+  .sum { font-weight: 600; margin: 10px 0; }
+  .sum.bad { color: #c0462b; } .sum.ok { color: #2e7d5b; }
+  .q { border: 1px solid #eee; border-radius: 10px; padding: 12px; margin: 0 0 10px; cursor: pointer; }
+  .q:hover { border-color: #2e7d5b; }
+  .q .meta { font-size: 12px; color: #777; margin: 0 0 4px; }
+  .q .text { white-space: pre-wrap; font-size: 15px; }
+  .q.editing { cursor: default; border-color: #2e7d5b; background: #f6faf8; }
+  .err { color: #c0462b; font-weight: 600; }
+  .key li { margin: 0 0 8px; white-space: pre-wrap; }
+  .paper-print { display: none; }
+  @media print {
+    header.site, footer.site, .noprint, #status, .panel.noprint { display: none !important; }
+    .paper-print { display: block; font-size: 13pt; }
+    .paper-print h2 { text-align: center; }
+    .paper-print .pq { margin: 0 0 12px; white-space: pre-wrap; }
+    body { background: #fff; }
+  }
+</style>
+<script>
+(() => {
+  const app = document.getElementById("app");
+  const status = document.getElementById("status");
+  const h = new URLSearchParams(location.hash.slice(1));
+  const token = h.get("t") || "";
+  const api = h.get("api") || "";
+  if (!/^[0-9a-f]{48}$/.test(token) || !/^https:\/\/[a-z0-9]+\.supabase\.co\/functions\/v1$/.test(api)) {
+    status.textContent = "This link is incomplete. Send paper maker to Flairbary on WhatsApp for a new link.";
+    return;
+  }
+  const REASONS = {
+    need_pro: "Paper Maker is an add-on for Teacher Pro. Send pro on WhatsApp first.",
+    need_addon: "Paper Maker is not on yet. Send buy paper maker on WhatsApp (₹99/month for 30 papers).",
+    standard_not_enabled: "Paper Maker is not switched on for this standard. Please ask your school office.",
+    limit: "You have made 30 papers this month. More can be made from the 1st of next month.",
+  };
+  async function call(action, body = {}) {
+    const r = await fetch(`${api}/paper-maker`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ t: token, action, ...body }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401) throw new Error("This link has expired. Send paper maker on WhatsApp for a new link.");
+    if (!r.ok) throw new Error(REASONS[j.error] || j.error || "Something went wrong. Please try again.");
+    return j;
+  }
+  function el(tag, attrs, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (k === "class") e.className = v;
+      else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+      else if (v !== false && v !== null && v !== undefined) e.setAttribute(k, v);
+    }
+    for (const k of kids) if (k !== null && k !== undefined) e.append(k.nodeType ? k : String(k));
+    return e;
+  }
+  const select = (opts, value) => {
+    const s = el("select");
+    for (const o of opts) {
+      const [v, label] = Array.isArray(o) ? o : [o, o];
+      const op = el("option", { value: v }, label);
+      if (v === value) op.selected = true;
+      s.append(op);
+    }
+    return s;
+  };
+  const busy = (btn, on, label) => { btn.disabled = on; if (label) btn.textContent = on ? "Working…" : label; };
+
+  let init, draft = null;
+
+  // ---------- steps 1–4: choices ----------
+  function chooser() {
+    app.replaceChildren();
+    if (!init.access.allowed && init.access.reason !== "limit") {
+      app.append(el("div", { class: "panel" }, el("p", { class: "err" }, REASONS[init.access.reason] || "Not available.")));
+      return;
+    }
+    status.textContent = `${init.access.used} of ${init.access.limit} papers used this month`;
+    const p = el("div", { class: "panel noprint" }, el("h2", {}, "1. Standard, subject and marks"));
+    const stds = init.standards;
+    const stdSel = select(stds.map((s) => [s.standard, /^\d+$/.test(s.standard) ? "Std " + s.standard : s.standard]));
+    const boardSel = select([["STATE", "Maharashtra State Board"], ["CBSE", "CBSE"], ["ICSE", "ICSE"]]);
+    const subjSel = el("select");
+    const langSel = select(["English", "Marathi", "Hindi"]);
+    const total = el("input", { type: "number", min: 5, max: 200, value: 20 });
+    const title = el("input", { type: "text", placeholder: "e.g. Unit Test 2", maxlength: 80 });
+    const fillSubjects = () => {
+      const s = stds.find((x) => x.standard === stdSel.value);
+      subjSel.replaceChildren(...s.subjects.map((x) => el("option", { value: x }, x)));
+      if (s.board) { boardSel.value = s.board; boardSel.disabled = true; } else boardSel.disabled = false;
+    };
+    stdSel.addEventListener("change", fillSubjects);
+    fillSubjects();
+    p.append(el("div", { class: "row" },
+      el("label", {}, "Standard", stdSel), el("label", {}, "Board", boardSel), el("label", {}, "Subject", subjSel),
+      el("label", {}, "Language", langSel), el("label", {}, "Total marks", total), el("label", {}, "Title (optional)", title)));
+    app.append(p);
+
+    const p2 = el("div", { class: "panel noprint" }, el("h2", {}, "2. Topics"));
+    const topicBox = el("div", { class: "topics" });
+    const custom = el("input", { type: "text", placeholder: "Add your own topic", maxlength: 80 });
+    const loadBtn = el("button", { class: "btn2", type: "button" }, "Show syllabus topics");
+    p2.append(el("div", { class: "row" }, loadBtn, custom,
+      el("button", { class: "btn2", type: "button", onclick: () => { if (custom.value.trim()) { addTopic(custom.value.trim(), true); custom.value = ""; } } }, "Add")),
+      topicBox);
+    app.append(p2);
+
+    const p3 = el("div", { class: "panel noprint" }, el("h2", {}, "3. Questions from each topic"));
+    const body = el("tbody");
+    const sum = el("p", { class: "sum" });
+    p3.append(el("table", { class: "spec" }, el("thead", {}, el("tr", {}, el("th", {}, "Topic"), el("th", {}, "Questions"),
+      el("th", {}, "Marks each"), el("th", {}, "Difficulty"), el("th", {}, "Type"))), body), sum);
+    const gen = el("button", { class: "btnp", type: "button" }, "Make the paper");
+    const err = el("p", { class: "err" });
+    p3.append(gen, err);
+    app.append(p3);
+
+    const rows = new Map();
+    function update() {
+      let t = 0;
+      for (const r of rows.values()) t += Number(r.count.value) * Number(r.marks.value);
+      const want = Number(total.value);
+      sum.textContent = `Questions add up to ${t} of ${want} marks`;
+      sum.className = "sum " + (t === want && rows.size ? "ok" : "bad");
+      gen.disabled = !(t === want && rows.size);
+    }
+    function addTopic(name, checked) {
+      if ([...topicBox.querySelectorAll("input")].some((i) => i.value === name)) return;
+      const cb = el("input", { type: "checkbox", value: name });
+      cb.checked = checked;
+      cb.addEventListener("change", () => toggle(name, cb.checked));
+      topicBox.append(el("label", {}, cb, name));
+      if (checked) toggle(name, true);
+    }
+    function toggle(name, on) {
+      if (!on) { rows.get(name)?.tr.remove(); rows.delete(name); update(); return; }
+      const count = el("input", { type: "number", min: 1, max: 30, value: 2 });
+      const marks = el("input", { type: "number", min: 0.5, max: 20, step: 0.5, value: 2 });
+      const diff = select([["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]], "medium");
+      const type = select([["", "Any"], ["mcq", "MCQ"], ["short", "Short answer"], ["long", "Long answer"], ["numerical", "Numerical"],
+        ["diagram", "Diagram"], ["map", "Map"], ["essay", "Essay"], ["grammar", "Grammar"], ["translation", "Translation"]], "");
+      const tr = el("tr", {}, el("td", {}, name), el("td", {}, count), el("td", {}, marks), el("td", {}, diff), el("td", {}, type));
+      [count, marks].forEach((i) => i.addEventListener("input", update));
+      body.append(tr);
+      rows.set(name, { tr, count, marks, diff, type });
+      update();
+    }
+    total.addEventListener("input", update);
+    loadBtn.addEventListener("click", async () => {
+      busy(loadBtn, true, "Show syllabus topics");
+      try {
+        const r = await call("topics", { board: boardSel.value, standard: stdSel.value, subject: subjSel.value });
+        r.topics.forEach((t) => addTopic(t, false));
+      } catch (e) { err.textContent = e.message; }
+      busy(loadBtn, false, "Show syllabus topics");
+    });
+    update();
+    gen.addEventListener("click", async () => {
+      err.textContent = "";
+      const spec = {
+        board: boardSel.value, standard: stdSel.value, subject: subjSel.value, language: langSel.value,
+        total_marks: Number(total.value), title: title.value.trim() || undefined,
+        sections: [...rows.entries()].map(([topic, r]) => ({
+          topic, count: Number(r.count.value), marks_each: Number(r.marks.value), difficulty: r.diff.value, type: r.type.value || undefined,
+        })),
+      };
+      busy(gen, true, "Make the paper");
+      try { draft = await call("generate", { spec }); editor(); }
+      catch (e) { err.textContent = e.message; busy(gen, false, "Make the paper"); }
+    });
+
+    if (init.recent?.length) {
+      const list = el("div", { class: "panel noprint" }, el("h2", {}, "Your recent papers"));
+      for (const d of init.recent) {
+        list.append(el("p", {}, el("a", { href: "#", onclick: async (e) => {
+          e.preventDefault();
+          try { draft = await call("get", { draft_id: d.id }); editor(); } catch (x) { status.textContent = x.message; }
+        } }, `${d.subject} · ${/^\d+$/.test(d.standard) ? "Std " + d.standard : d.standard} · ${String(d.created_at).slice(0, 10)}`),
+        d.status === "approved" ? " ✅" : ""));
+      }
+      app.append(list);
+    }
+  }
+
+  // ---------- steps 5–7: review, edit, approve ----------
+  function editor() {
+    app.replaceChildren();
+    const s = draft.spec;
+    const done = draft.status === "approved";
+    status.textContent = done ? "Approved — answer key below." : "Click any question to change it. Changes are saved as you go.";
+    const head = `${s.title || "Question paper"} · ${s.subject} · ${/^\d+$/.test(s.standard) ? "Std " + s.standard : s.standard} · ${s.total_marks} marks`;
+    const panel = el("div", { class: "panel noprint" }, el("h2", {}, head));
+    const err = el("p", { class: "err" });
+    const save = async () => {
+      try { draft = await call("save", { draft_id: draft.id, questions: draft.questions }); }
+      catch (e) { err.textContent = e.message; }
+    };
+    draft.questions.forEach((q, i) => {
+      const box = el("div", { class: "q" },
+        el("div", { class: "meta" }, `${q.id} · ${q.topic} · ${q.difficulty} · ${q.type} · ${q.marks} mark${q.marks === 1 ? "" : "s"}`),
+        el("div", { class: "text" }, q.question));
+      if (!done) box.addEventListener("click", () => {
+        if (box.classList.contains("editing")) return;
+        box.classList.add("editing");
+        const ta = el("textarea", {}, q.question);
+        const topic = el("input", { type: "text", value: q.topic, maxlength: 120 });
+        const diff = select([["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]], q.difficulty);
+        const marks = el("input", { type: "number", min: 0.5, max: 20, step: 0.5, value: q.marks });
+        const ask = el("input", { type: "text", placeholder: "Optional: how should the new question be different?", maxlength: 300 });
+        const apply = () => {
+          draft.questions[i] = { ...q, question: ta.value, topic: topic.value, difficulty: diff.value, marks: Number(marks.value) };
+        };
+        const rewrite = el("button", { class: "btn2", type: "button", onclick: async (e) => {
+          e.stopPropagation(); apply(); busy(rewrite, true, "Write a new question");
+          try { draft = await call("regenerate", { draft_id: draft.id, qid: q.id, instruction: ask.value, questions: draft.questions }); editor(); }
+          catch (x) { err.textContent = x.message; busy(rewrite, false, "Write a new question"); }
+        } }, "Write a new question");
+        const ok = el("button", { class: "btnp", type: "button", onclick: async (e) => { e.stopPropagation(); apply(); await save(); editor(); } }, "Done");
+        box.replaceChildren(el("div", { class: "row" }, el("label", {}, "Topic", topic), el("label", {}, "Difficulty", diff),
+          el("label", {}, "Marks", marks)), ta, el("div", { class: "row" }, ask), el("div", { class: "row" }, ok, rewrite));
+        ta.focus();
+      });
+      panel.append(box);
+    });
+    const sumMarks = draft.questions.reduce((a, q) => a + Number(q.marks), 0);
+    panel.append(el("p", { class: "sum " + (sumMarks === s.total_marks ? "ok" : "bad") }, `Total: ${sumMarks} of ${s.total_marks} marks`));
+    if (!done) {
+      const approve = el("button", { class: "btnp", type: "button" }, "Approve and make the answer key");
+      approve.addEventListener("click", async () => {
+        busy(approve, true, "Approve and make the answer key");
+        try { draft = await call("approve", { draft_id: draft.id, questions: draft.questions }); editor(); }
+        catch (e) { err.textContent = e.message; busy(approve, false, "Approve and make the answer key"); }
+      });
+      panel.append(approve);
+    }
+    panel.append(err, el("p", {}, el("a", { href: "#", onclick: async (e) => { e.preventDefault(); init = await call("init"); chooser(); } }, "← Make another paper")));
+    app.append(panel);
+
+    // Printable paper (and key, after approval).
+    const printPaper = el("div", { class: "paper-print", id: "print-paper" }, el("h2", {}, head),
+      ...draft.questions.map((q) => el("div", { class: "pq" }, `${q.id}. ${q.question}  [${q.marks}]`)));
+    app.append(printPaper);
+    if (done && draft.answer_key) {
+      const key = el("div", { class: "panel noprint" }, el("h2", {}, "Answer key"), el("p", { class: "muted" },
+        "Check the key before using it. Copies you now send on WhatsApp are marked against this paper."),
+        el("ol", { class: "key" }, ...draft.answer_key.map((k) => el("li", {}, `${k.q} [${k.max}]\n${k.points.join("\n")}`))));
+      const printKey = el("div", { class: "paper-print", id: "print-key" }, el("h2", {}, "Answer key — " + head),
+        ...draft.answer_key.map((k) => el("div", { class: "pq" }, `${k.q} [${k.max}]\n${k.points.join("\n")}`)));
+      const pick = (which) => {
+        printPaper.style.display = which === "paper" ? "" : "none";
+        printKey.style.display = which === "key" ? "" : "none";
+        window.print();
+        printPaper.style.display = ""; printKey.style.display = "";
+      };
+      key.append(el("div", { class: "row noprint" },
+        el("button", { class: "btnp", type: "button", onclick: () => pick("paper") }, "Print / PDF: paper"),
+        el("button", { class: "btn2", type: "button", onclick: () => pick("key") }, "Print / PDF: answer key")));
+      app.append(key, printKey);
+    } else {
+      panel.append(el("button", { class: "btn2", type: "button", onclick: () => window.print() }, "Print / PDF draft"));
+    }
+  }
+
+  call("init").then((r) => { init = r; chooser(); }).catch((e) => { status.textContent = e.message; });
+})();
+</script>
+
+</div>
+<footer class="site">
+<svg class="wave-top" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true" style="color:#08313f"><path d="M0 60V30C120 8 240 0 360 14s240 40 360 36 240-38 360-40 240 18 360 30v20Z" fill="currentColor"/></svg>
+<div class="wrap">
+  <div class="cols">
+    <div>
+      <a class="logo" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2C16 2 5 14 5 20.5A11 11 0 0 0 27 20.5C27 14 16 2 16 2Z" fill="#1cc6d8"/>
+<path d="M10.5 20l4 4 7.5-9" fill="none" stroke="#08313f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>Flairbary</a>
+      <p>Handwritten answer copies checked on WhatsApp, with reports for parents in the language they choose.</p>
+      <p class="devanagari" style="color:#7fe3ee">उत्तरपत्रिका तपासणी, आता WhatsApp वर</p>
+    </div>
+    <div><h4>For you</h4><a href="parents.html">Parents and students</a><a href="teachers.html">Tuition teachers</a><a href="schools.html">Schools and colleges</a><a href="join.html">Join a class</a></div>
+    <div><h4>Flairbary</h4><a href="how-it-works.html">How it works</a><a href="sample-report.html">Sample report</a><a href="trust.html">Accuracy and privacy</a><a href="about.html">About us</a><a href="faq.html">FAQ</a><a href="contact.html">Contact</a></div>
+    <div><h4>Policies</h4><a href="terms.html">Terms of Service</a><a href="privacy.html">Privacy Policy</a><a href="refund.html">Refund &amp; Cancellation</a><a href="delivery.html">Service Delivery</a><a href="contact.html#grievance">Grievances</a></div>
+  </div>
+  <div class="base">© 2026 Flairbary Industries Pvt. Ltd. · 32/23 Saraswati Baugh, near Dominos Pizza, Chembur Naka, Chembur, Mumbai (Suburban), Maharashtra 400071, India · <a style="display:inline" href="mailto:help@flairbary.in">help@flairbary.in</a> · +91 98205 43299<br>
+  All prices in Indian Rupees (INR), inclusive of applicable taxes.</div>
+</div>
+</footer>
+
+<script src="site.js" defer></script>
+</body>
+</html>

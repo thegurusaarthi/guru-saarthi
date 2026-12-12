@@ -1,0 +1,91 @@
+// Supabase implementation of the Paper Maker store.
+
+import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
+import type { Pattern } from "./papermaker.ts";
+import type { Draft, PaperStore } from "./papermaker_api.ts";
+import type { Board } from "./types.ts";
+
+function must<T>(res: { data: T | null; error: { message: string } | null }): T {
+  if (res.error) throw new Error(res.error.message);
+  return res.data as T;
+}
+
+/** "2026-27" for dates from June 2026 to May 2027. */
+export function academicYear(d: Date): string {
+  const y = d.getUTCMonth() >= 5 ? d.getUTCFullYear() : d.getUTCFullYear() - 1;
+  return `${y}-${String((y + 1) % 100).padStart(2, "0")}`;
+}
+
+export class SupabasePapers implements PaperStore {
+  constructor(private db: SupabaseClient) {}
+
+  async cachedTopics(board: Board | null, standard: string, subject: string) {
+    if (!board) board = "STATE";
+    const row = must(
+      await this.db.from("syllabus_topics").select("topics").eq("board", board).eq("standard", standard)
+        .eq("subject", subject).maybeSingle(),
+    ) as { topics: string[] } | null;
+    return row?.topics ?? null;
+  }
+  async saveTopics(board: Board | null, standard: string, subject: string, topics: string[]) {
+    must(
+      await this.db.from("syllabus_topics").upsert({ board: board ?? "STATE", standard, subject, topics }),
+    );
+  }
+  async patterns(board: Board | null, standard: number | null, subject: string) {
+    if (standard === null) return [];
+    const rows = must(
+      await this.db.rpc("paper_patterns", { p_board: board, p_standard: standard, p_subject: subject }),
+    ) as Pattern[];
+    return rows.map((r) => ({
+      ...r,
+      avg_marks: Number(r.avg_marks),
+      score_pct: r.score_pct === null ? null : Number(r.score_pct),
+    }));
+  }
+  async storedQuestions(standard: number | null, subject: string, limit: number) {
+    if (standard === null) return [];
+    const rows = must(
+      await this.db.rpc("stored_questions", { p_standard: standard, p_subject: subject, p_limit: limit }),
+    ) as { question: string }[];
+    return rows.map((r) => r.question);
+  }
+  async countTeacherDrafts(teacherId: string, sinceIso: string) {
+    const { count, error } = await this.db.from("paper_drafts").select("id", { count: "exact", head: true })
+      .eq("teacher_id", teacherId).gte("created_at", sinceIso);
+    if (error) throw new Error(error.message);
+    return count ?? 0;
+  }
+  async countInstitutionDrafts(institutionId: string, standard: string, sinceIso: string) {
+    const { count, error } = await this.db.from("paper_drafts").select("id", { count: "exact", head: true })
+      .eq("institution_id", institutionId).eq("standard", standard).gte("created_at", sinceIso);
+    if (error) throw new Error(error.message);
+    return count ?? 0;
+  }
+  async enabledStandards(institutionId: string) {
+    const rows = must(
+      await this.db.from("institution_standards").select("standard_label, board").eq("institution_id", institutionId)
+        .eq("paper_maker", true).eq("academic_year", academicYear(new Date())),
+    ) as { standard_label: string; board: Board | null }[];
+    return rows.map((r) => ({ standard: r.standard_label, board: r.board }));
+  }
+  async createDraft(d: Omit<Draft, "id" | "created_at" | "answer_key" | "regenerations" | "status" | "paper_id">) {
+    return must(await this.db.from("paper_drafts").insert(d).select("*").single()) as Draft;
+  }
+  async getDraft(id: string) {
+    if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+    return must(await this.db.from("paper_drafts").select("*").eq("id", id).maybeSingle()) as Draft | null;
+  }
+  async updateDraft(id: string, patch: Partial<Draft>) {
+    must(await this.db.from("paper_drafts").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id));
+  }
+  async recentDrafts(teacherId: string, limit: number) {
+    return must(
+      await this.db.from("paper_drafts").select("id, standard, subject, status, created_at, spec").eq(
+        "teacher_id",
+        teacherId,
+      )
+        .order("created_at", { ascending: false }).limit(limit),
+    ) as Draft[];
+  }
+}
