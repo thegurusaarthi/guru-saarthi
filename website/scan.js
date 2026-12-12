@@ -25,9 +25,9 @@
   }
 
   const FATAL = {
-    expired: "This scan link has expired. Send “scan” to Flairbary on WhatsApp for a new one.",
-    finished: "This scan is already finished. Send “scan” to Flairbary on WhatsApp to scan more copies.",
-    link: "This link is not complete. Open it again from WhatsApp.",
+    expired: "This scan link has expired. Get a new one from WhatsApp (send “scan”) or from your class page.",
+    finished: "This scan is already finished. To scan more copies, get a new link from WhatsApp (send “scan”) or from your class page.",
+    link: "This link is not complete. Open it again from where you got it.",
   };
   function fatal(e) {
     return e && (e.status === 401 || e.status === 400 && e.message === "link" || e.message === "finished");
@@ -622,7 +622,7 @@
     } catch { /* ignore */ }
     $("#endTitle").textContent = "Done";
     $("#endText").textContent =
-      "pages sent. The teacher gets the sorted list on WhatsApp in a few minutes. You can close this page.";
+      "pages sent. The sorted list is ready in a few minutes, on WhatsApp or on the class page. You can close this page.";
     $("#endNote").textContent = S.skipped.length
       ? `Could not open: ${S.skipped.join(", ")}. Check the internet and choose ${S.skipped.length === 1 ? "it" : "them"} again with the same link.`
       : "";

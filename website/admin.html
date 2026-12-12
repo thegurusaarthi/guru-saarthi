@@ -60,6 +60,12 @@
   .child { border: 1.5px solid var(--line); border-radius: 14px; padding: 12px; margin: 10px 0; }
   .login { max-width: 520px; margin: 60px auto; text-align: center; }
   .login h1 { font: 800 30px var(--display); }
+  .loginForm { display: grid; gap: 12px; text-align: left; background: #fff; padding: 22px; border-radius: 18px; box-shadow: 0 14px 30px -26px rgba(8,49,63,.6); }
+  .loginForm label { display: grid; gap: 4px; font-weight: 600; }
+  .loginForm input { font-size: 17px; padding: 10px 12px; }
+  textarea { width: 100%; padding: 8px 11px; border: 1.5px solid var(--line); border-radius: 10px; font: inherit; color: var(--sea); }
+  .linkbox { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; background: #fff6df; border-radius: 14px; padding: 12px; margin-top: 12px; }
+  .linkbox input { flex: 1 1 320px; font-size: 14px; }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--sea); color: #fff; padding: 9px 18px; border-radius: 999px; font-weight: 600; z-index: 9; }
   .toast.bad { background: #a32121; }
   code { background: var(--foam); padding: 1px 6px; border-radius: 6px; }
@@ -73,12 +79,36 @@
 </div></header>
 
 <section class="login" id="login" hidden>
-  <h1>Admin</h1>
-  <p id="loginText">Send <code>admin</code> to Flairbary on WhatsApp from your own number. You will get a login link that works once, for 10 minutes.</p>
+  <h1>Admin sign-in</h1>
+  <form id="loginForm" class="loginForm" autocomplete="on">
+    <label>Email<input name="email" type="email" autocomplete="username" required></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="btn" type="submit">Sign in</button>
+    <p id="loginText" class="muted" role="status"></p>
+  </form>
 </section>
 
 <main class="wrap" id="app" hidden>
   <div class="card"><h2>Overview</h2><div class="stats" id="stats"></div></div>
+  <div class="card" id="trials">
+    <h2>Free trials</h2>
+    <p class="muted">A trial gives a class Teacher Pro on the website for 7 days: the teacher adds the question paper, scans copies with the phone and sees the marks. No WhatsApp needed. You send the teacher their private link.</p>
+    <div class="form" id="newTrial">
+      <label>Teacher's name<input name="teacher_name" placeholder="Sunita Patil" maxlength="60"></label>
+      <label>Class name<input name="class_name" placeholder="Patil Classes, Std 8" maxlength="60"></label>
+      <label>Phone<input name="phone" placeholder="98XXXXXXXX" inputmode="tel"></label>
+      <label>Email (optional)<input name="email" type="email" placeholder="teacher@gmail.com"></label>
+      <label>Board<select name="board"><option value="">Any</option><option value="STATE">State board</option><option value="CBSE">CBSE</option><option value="ICSE">ICSE</option></select></label>
+      <label>Standard<select name="standard"><option value="">Any</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option></select></label>
+      <label>Days<input name="days" type="number" min="1" max="60" value="7"></label>
+      <label style="grid-column: 1 / -1"><span>Roll list (optional; the teacher can add it too). One per line, like “12 Riya Patil”, or a range like “1-40”.</span>
+        <textarea name="roll_list" rows="3" placeholder="1-40"></textarea></label>
+      <label style="grid-column: 1 / -1">Notes for us (optional)<input name="notes" maxlength="300" placeholder="Met at the Chembur teachers' meet"></label>
+      <button class="btn go" data-do="trial_create">Start the trial</button>
+    </div>
+    <div id="trialNew"></div>
+    <div id="trialList" class="muted" style="margin-top:14px"></div>
+  </div>
   <div class="grid">
     <div>
       <div class="card">
@@ -95,6 +125,21 @@
           <label>Town<input name="town" placeholder="Chembur"></label>
           <label>Principal's WhatsApp<input name="admin_wa" placeholder="98XXXXXXXX" inputmode="tel"></label>
           <button class="btn" data-do="add_institution">Add</button>
+        </div>
+      </div>
+      <div class="card" id="admins"><h2>Admins</h2><div id="adminList" class="muted"></div>
+        <h3>Add an admin</h3>
+        <div class="form" id="newAdmin">
+          <label>Name<input name="name" maxlength="60"></label>
+          <label>Email<input name="email" type="email" autocomplete="off"></label>
+          <label>Password (10+ characters)<input name="password" type="password" autocomplete="new-password"></label>
+          <button class="btn" data-do="admin_add">Add admin</button>
+        </div>
+        <h3>Change my password</h3>
+        <div class="form" id="myPass">
+          <label>Current password<input name="current" type="password" autocomplete="current-password"></label>
+          <label>New password<input name="password" type="password" autocomplete="new-password"></label>
+          <button class="btn alt" data-do="password">Change</button>
         </div>
       </div>
       <div class="card"><h2>Recent changes</h2><div id="recent" class="muted"></div></div>

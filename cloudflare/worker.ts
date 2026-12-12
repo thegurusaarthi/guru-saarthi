@@ -1,4 +1,6 @@
-// flairbary.in on Cloudflare: serves the website, and /files/<signed token> downloads of copies kept in Google Drive.
+// flairbary.in on Cloudflare: serves the website, /api/<name> (passes the admin and class page requests to the
+// Supabase functions, so the pages need no other address), and /files/<signed token> downloads of copies kept in
+// Google Drive.
 // The token is signed by Supabase with FILES_SIGNING_KEY; the file is streamed straight from Drive, so downloads
 // use neither Supabase's data allowance nor any paid service.
 
@@ -37,9 +39,42 @@ main{max-width:460px;padding:28px}h1{font-size:28px;margin:0 0 8px}a{color:#077b
   });
 }
 
+const API_NAMES = new Set(["admin", "class"]);
+const MAX_BODY = 64 * 1024;
+
+/** Same-site API: only POST to the admin and class functions, small JSON bodies, nothing cached. */
+async function api(req: Request, url: URL, env: Env): Promise<Response> {
+  const json = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+    });
+  const name = url.pathname.slice(5).replace(/\/$/, "");
+  if (!API_NAMES.has(name)) return json(404, { error: "not found" });
+  if (req.method !== "POST") return json(405, { error: "method" });
+  const origin = req.headers.get("origin");
+  if (origin && origin !== url.origin) return json(403, { error: "origin" });
+  const body = await req.text();
+  if (body.length > MAX_BODY) return json(413, { error: "too large" });
+  try {
+    const res = await fetch(`${env.FILES_API}/${name}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "https://flairbary.in" },
+      body,
+    });
+    return new Response(res.body, {
+      status: res.status,
+      headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+    });
+  } catch {
+    return json(502, { error: "Flairbary is not reachable right now. Please try again in a minute." });
+  }
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
+    if (url.pathname.startsWith("/api/")) return await api(req, url, env);
     if (!url.pathname.startsWith("/files/")) return env.ASSETS.fetch(req);
     const claim = await verifyFileToken(env.FILES_SIGNING_KEY ?? "", url.pathname.slice(7), new Date());
     if (!claim) {

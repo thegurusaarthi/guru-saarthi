@@ -236,14 +236,14 @@
   });
 
   async function load() {
-    if (!/^[0-9a-f]{48}$/.test(TOKEN) || !hash.get("api")) return fail("This link is not complete. Open it again from WhatsApp.");
+    if (!/^[0-9a-f]{48}$/.test(TOKEN) || !hash.get("api")) return fail("This link is not complete. Open it again from where you got it.");
     try {
       D = await call("review");
       render();
     } catch (e) {
       fail(
         e.message === "expired"
-          ? "This check-and-fix link has expired. Corrections can still be made on WhatsApp with “fix”."
+          ? "This check-and-fix link has expired. Open a new one from your class page, or correct marks on WhatsApp with “fix”."
           : "Could not load. Check the internet and refresh the page.",
       );
     }

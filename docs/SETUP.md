@@ -27,7 +27,7 @@ GitHub → repository → Settings → Secrets and variables → Actions → **N
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`                                   | Step 5                                                                                                                                  | Google Drive    |
 | `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_REFRESH_TOKEN`, `ZOHO_PAYMENTS_ACCOUNT_ID` | Step 6 (later)                                                                                                                          | payment links   |
 | `BREVO_API_KEY` (optional)                                                               | Brevo free plan; verify `help@flairbary.in` as a sender                                                                                 | Monday email    |
-| `ADMIN_WA_IDS` (optional)                                                                | Admin WhatsApp numbers, digits with country code, comma-separated. Default `919820543299`                                               | admin page      |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD`                                                         | Your admin sign-in for flairbary.in/admin.html. Password: 10+ characters. Changing it here and deploying resets it                                        | admin page      |
 
 Random texts: use a password generator, 40+ characters. Letters and digits are safest.
 
@@ -36,7 +36,7 @@ Random texts: use a password generator, 40+ characters. Letters and digits are s
 Merge the pull request into `main` (or run the workflows by hand: Actions → Run workflow).
 
 - **Deploy to Supabase**: creates or updates the tables, copies the function secrets, deploys the functions
-  (`whatsapp-webhook`, `worker`, `zoho-webhook`, `dashboard`, `paper-maker`, `scan`, `admin`, `drive-connect`) and sets
+  (`whatsapp-webhook`, `worker`, `zoho-webhook`, `dashboard`, `paper-maker`, `scan`, `admin`, `class`, `drive-connect`) and sets
   the worker's two vault values. If the vault step warns, run this once in Supabase → SQL Editor:
 
   ```sql
@@ -65,14 +65,21 @@ save → subscribe to `messages`.
 
 ## 4. Admin page
 
-From your own WhatsApp, send `admin` to the Flairbary number. You get a link to flairbary.in/admin.html that works once,
-for 10 minutes, and opens a 12-hour session in that browser tab. Only numbers in `ADMIN_WA_IDS` get a link; anyone else
-gets the normal reply.
+Open flairbary.in/admin.html and sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD` (the first deploy after adding them
+creates your admin account). A session lasts 12 hours in that browser tab. Five wrong passwords lock the account for
+15 minutes. Forgot the password? Put a new `ADMIN_PASSWORD` in GitHub and run "Deploy to Supabase": the next sign-in
+uses it. Other admins can be added on the page (Admins card); give them their password in person or by phone.
 
 On the admin page: find anyone by phone, name, child's name or school; change names and languages; switch Teacher Pro
 and Paper Maker and their end dates; give, extend or end a parent's plan by hand; switch "keep copies for the year"; add
 schools and colleges, their standards (mark the invoice paid, switch Paper Maker on) and divisions; connect Google
 Drive. Every change is recorded in `admin_log`.
+
+**Free trials** (Free trials card): enter the teacher's name, class, phone and optionally the roll list, then
+"Start the trial". You get a private link to flairbary.in/class.html for the teacher; send it on WhatsApp or by email.
+For 7 days the class has Teacher Pro on the website: the teacher adds the question paper photos, checks the marking
+scheme, opens the scanner, and sees marks (and confirms flagged answers) on the class page. Trial copies are checked
+straight away, not in batch mode. No WhatsApp is needed. "+7 days" extends a trial; "End" stops it and the link.
 
 ## 5. Google Drive (copies parents keep)
 

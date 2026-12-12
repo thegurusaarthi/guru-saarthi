@@ -46,7 +46,8 @@ jobs:
           GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
           BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
           TTS_API_KEY: ${{ secrets.TTS_API_KEY }}
-          ADMIN_WA_IDS: ${{ secrets.ADMIN_WA_IDS }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
         run: |
           f="$RUNNER_TEMP/functions.env"
           umask 077
@@ -55,11 +56,15 @@ jobs:
           for k in GEMINI_API_KEY WHATSAPP_TOKEN WHATSAPP_PHONE_NUMBER_ID WHATSAPP_APP_SECRET WHATSAPP_VERIFY_TOKEN \
                    WHATSAPP_DISPLAY_NUMBER WORKER_SECRET ZOHO_WEBHOOK_KEY ZOHO_CLIENT_ID ZOHO_CLIENT_SECRET \
                    ZOHO_REFRESH_TOKEN ZOHO_PAYMENTS_ACCOUNT_ID FILES_SIGNING_KEY GOOGLE_OAUTH_CLIENT_ID \
-                   GOOGLE_OAUTH_CLIENT_SECRET BREVO_API_KEY TTS_API_KEY ADMIN_WA_IDS; do
+                   GOOGLE_OAUTH_CLIENT_SECRET BREVO_API_KEY TTS_API_KEY ADMIN_EMAIL ADMIN_PASSWORD; do
             v="${!k}"
             [ -n "$v" ] || continue
-            v="${v//\\/\\\\}"; v="${v//\"/\\\"}"
-            printf '%s="%s"\n' "$k" "$v" >> "$f"
+            if [[ "$v" != *"'"* ]]; then
+              printf "%s='%s'\n" "$k" "$v" >> "$f"   # single quotes: taken literally ($ and \ kept as they are)
+            else
+              v="${v//\\/\\\\}"; v="${v//\"/\\\"}"; v="${v//\$/\\\$}"
+              printf '%s="%s"\n' "$k" "$v" >> "$f"
+            fi
             set_names="$set_names $k"
           done
           if [ -s "$f" ]; then supabase secrets set --env-file "$f" --yes > /dev/null; fi

@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#08313f">
+<title>Your class – Flairbary</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Mukta:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --sea: #08313f; --sea-2: #0d4a5c; --lagoon: #1cc6d8; --lagoon-ink: #077b90; --shallows: #c9f1f5; --foam: #f1fbfc;
+    --mango: #ffb21e; --redpen: #de3b3b; --muted: #557380; --line: #d7ecef;
+    --display: "Bricolage Grotesque", system-ui, sans-serif; --body: "Mukta", system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--foam); color: var(--sea); font: 17px/1.5 var(--body); }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+  header { background: var(--sea); color: #e7f8fa; }
+  header .wrap { display: flex; align-items: center; gap: 12px; padding: 14px 18px; flex-wrap: wrap; }
+  .brand { font: 800 20px var(--display); color: #fff; display: flex; gap: 8px; align-items: center; text-decoration: none; }
+  .brand svg { width: 20px; height: 24px; }
+  .trial { margin-left: auto; font-weight: 700; background: rgba(255,178,30,.16); color: var(--mango); padding: 2px 12px; border-radius: 999px; font-size: 15px; }
+  .wrap { max-width: 860px; margin: 0 auto; }
+  main { padding: 18px; }
+  h1 { font: 800 clamp(26px, 6vw, 36px)/1.1 var(--display); margin: 6px 0 4px; }
+  h2 { font: 800 21px var(--display); margin: 0; }
+  .lead { color: var(--muted); margin: 0 0 18px; }
+  .step { background: #fff; border-radius: 20px; padding: 18px; margin-bottom: 14px; box-shadow: 0 14px 30px -26px rgba(8,49,63,.6); }
+  .step > header { background: none; color: inherit; display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
+  .num { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font: 800 17px var(--display); background: var(--shallows); color: var(--lagoon-ink); }
+  .step.done .num { background: var(--lagoon); color: var(--sea); }
+  .step.done .num::after { content: "✓"; }
+  .step.done .num span { display: none; }
+  .state { margin-left: auto; font-size: 14px; color: var(--muted); text-align: right; }
+  .muted { color: var(--muted); }
+  .btn { border: 0; border-radius: 999px; padding: 10px 18px; font-weight: 700; background: var(--sea); color: #fff; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+  .btn.go { background: var(--mango); color: var(--sea); }
+  .btn.alt { background: var(--foam); color: var(--sea); box-shadow: inset 0 0 0 1.5px var(--line); }
+  .btn.small { padding: 6px 12px; font-size: 15px; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  input, select, textarea { padding: 9px 12px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; min-width: 0; }
+  textarea { width: 100%; }
+  input:focus, select:focus, textarea:focus, .btn:focus-visible, summary:focus-visible { outline: 3px solid var(--lagoon); outline-offset: 1px; }
+  label { display: grid; gap: 4px; font-weight: 600; }
+  label small { font-weight: 400; color: var(--muted); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin: 10px 0 14px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; max-height: 140px; overflow: auto; }
+  .chip { background: var(--foam); border-radius: 999px; padding: 2px 10px; font-size: 14px; }
+  .papers { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .papers button { border: 0; border-radius: 12px; padding: 7px 12px; background: var(--foam); cursor: pointer; text-align: left; }
+  .papers button.on { background: var(--shallows); box-shadow: inset 0 0 0 2px var(--lagoon); }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td input[type=number] { width: 70px; }
+  .wait { display: flex; gap: 10px; align-items: center; background: var(--foam); border-radius: 14px; padding: 12px; }
+  .spin { width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--shallows); border-top-color: var(--lagoon-ink); animation: s 1s linear infinite; flex: none; }
+  @keyframes s { to { transform: rotate(1turn); } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+  .bar { height: 8px; background: var(--shallows); border-radius: 99px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--lagoon-ink); width: 0; transition: width .2s; }
+  .summary { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .summary div { background: var(--foam); border-radius: 14px; padding: 10px 12px; }
+  .summary b { display: block; font: 800 24px var(--display); }
+  .summary span { font-size: 13px; color: var(--muted); }
+  details.copy { border-bottom: 1px solid var(--line); }
+  details.copy summary { display: grid; grid-template-columns: 70px 1fr auto; gap: 10px; padding: 10px 4px; cursor: pointer; list-style: none; align-items: center; }
+  details.copy summary::-webkit-details-marker { display: none; }
+  details.copy[open] summary { background: var(--foam); border-radius: 12px; }
+  .roll { font: 800 18px var(--display); }
+  .score { font: 800 18px var(--display); text-align: right; }
+  .flag { color: #8a5a00; background: #fff1d3; border-radius: 999px; padding: 0 9px; font-size: 13px; font-weight: 700; }
+  .q { display: grid; grid-template-columns: 40px 48px minmax(0, 1fr); gap: 8px; padding: 8px 4px; border-top: 1px dashed var(--line); font-size: 15px; overflow-wrap: anywhere; }
+  .q.flagged { background: #fffaf0; }
+  .q .m { font-weight: 700; }
+  .fix { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .fix input[type=number] { width: 76px; }
+  .fix input[type=text] { flex: 1 1 140px; min-width: 0; }
+  .edit { display: block; margin-top: 4px; border: 0; background: none; color: var(--lagoon-ink); font-weight: 700; padding: 2px 0; cursor: pointer; text-decoration: underline; }
+  .pages { display: flex; gap: 8px; overflow-x: auto; padding: 8px 0; }
+  .pages img { height: 260px; border-radius: 10px; border: 1px solid var(--line); }
+  .ended { max-width: 520px; margin: 70px auto; text-align: center; padding: 18px; }
+  .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--sea); color: #fff; padding: 10px 18px; border-radius: 999px; font-weight: 600; z-index: 9; max-width: 92vw; text-align: center; }
+  .toast.bad { background: #a32121; }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <a class="brand" href="/"><svg viewBox="0 0 24 28" aria-hidden="true"><path d="M12 1C12 1 2 12 2 18a10 10 0 0 0 20 0C22 12 12 1 12 1Z" fill="#1cc6d8"/><path d="M7.5 18.5l3 3 6-7" fill="none" stroke="#08313f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Flairbary</a>
+  <span class="trial" id="left" hidden></span>
+</div></header>
+
+<section class="ended" id="ended" hidden>
+  <h1 id="endedTitle">This link has ended</h1>
+  <p class="muted" id="endedText">Free trials last 7 days. To keep checking copies with Flairbary, write to help@flairbary.in or call +91 98205 43299.</p>
+  <p><a class="btn" href="/teachers">See plans for teachers</a></p>
+</section>
+
+<main class="wrap" id="app" hidden>
+  <h1 id="title">Your class</h1>
+  <p class="lead" id="sub"></p>
+
+  <section class="step" id="s1">
+    <header><span class="num"><span>1</span></span><h2>Roll list</h2><span class="state" id="s1state"></span></header>
+    <div class="chips" id="roster"></div>
+    <details id="addRoll">
+      <summary class="btn alt small">Add students</summary>
+      <p class="muted">One student per line: roll number, then the first name if you like (<b>12 Riya</b>). Or a range: <b>1-40</b>.</p>
+      <textarea id="rollText" rows="5" placeholder="1 Aarav&#10;2 Riya&#10;3 Sana"></textarea>
+      <p><button class="btn" id="rollSave">Save roll list</button></p>
+    </details>
+  </section>
+
+  <section class="step" id="s2">
+    <header><span class="num"><span>2</span></span><h2>Question paper</h2><span class="state" id="s2state"></span></header>
+    <div class="papers" id="paperTabs"></div>
+    <div id="paperNew">
+      <p class="muted">Photograph the question paper. Add the answer key or model answers too, if you have them: marking follows them closely.</p>
+      <div class="grid2">
+        <label>Subject<select id="subject">
+          <option value="science">Science</option><option value="maths">Maths</option><option value="english">English</option>
+          <option value="hindi">Hindi</option><option value="marathi">Marathi</option><option value="sanskrit">Sanskrit</option>
+          <option value="history">History</option><option value="geography">Geography</option><option value="other">Other…</option></select></label>
+        <label id="otherWrap" hidden>Subject name<input id="otherSubject" maxlength="40" placeholder="Economics"></label>
+        <label>Question paper photos <small>1 to 12 pages</small><input id="qFiles" type="file" accept="image/*" multiple></label>
+        <label>Answer key photos <small>optional</small><input id="kFiles" type="file" accept="image/*" multiple></label>
+      </div>
+      <div id="upBar" class="bar" hidden><i></i></div>
+      <p><button class="btn go" id="paperUp">Upload the paper</button></p>
+    </div>
+    <div id="scheme"></div>
+  </section>
+
+  <section class="step" id="s3">
+    <header><span class="num"><span>3</span></span><h2>Scan the copies</h2><span class="state" id="s3state"></span></header>
+    <p class="muted">Open the scanner on your phone, hold it over the copies and turn the pages. Pages are photographed by themselves and sorted by roll number. You can send the scan link to a helper.</p>
+    <p class="row"><button class="btn go" id="scanStart">Open the scanner</button><a class="btn alt" href="/how-it-works" target="_blank" rel="noopener">How scanning works</a></p>
+    <div id="scans"></div>
+  </section>
+
+  <section class="step" id="s4">
+    <header><span class="num"><span>4</span></span><h2>Marks</h2><span class="state" id="s4state"></span></header>
+    <div id="results"><p class="muted">Marks appear here as copies are checked, usually within a few minutes of scanning.</p></div>
+  </section>
+
+  <p class="muted" style="text-align:center;font-size:14px">Questions? Write to help@flairbary.in or call +91 98205 43299.</p>
+</main>
+<script src="class.js"></script>
+</body>
+</html>

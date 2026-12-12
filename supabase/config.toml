@@ -25,3 +25,6 @@ verify_jwt = false
 
 [functions.admin]
 verify_jwt = false
+
+[functions.class]
+verify_jwt = false

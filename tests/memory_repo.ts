@@ -79,6 +79,8 @@ export class MemoryRepo implements Repo {
       logo_path: null,
       display_name: null,
     };
+    // Like the database: given fields win over the defaults.
+    for (const [k, v] of Object.entries(f)) if (v !== undefined && k !== "id" && k !== "contact_id") (t as unknown as Record<string, unknown>)[k] = v;
     this.teachers.set(t.id, t);
     return structuredClone(t);
   }

@@ -1,0 +1,522 @@
+// Free 7-day trials that work on the website alone (no WhatsApp needed).
+// An admin creates the trial (teacher, class, roll list); the teacher gets a private link to class.html, where they
+// add the question paper, approve the marking scheme, scan the class with Flairbary Scan, and see marks.
+
+import { hashToken, newToken } from "./accounts.ts";
+import { AdminError } from "./admin_auth.ts";
+import type { Copy, Paper, Repo } from "./repo.ts";
+import { SCAN_LINK_DAYS, type ScanStore } from "./scan_api.ts";
+import type { ScanSession } from "./scan.ts";
+import { type Board, BOARDS, type MarkingResult, type Subject, SUBJECTS } from "./types.ts";
+
+export const TRIAL_DAYS = 7;
+export const MAX_STUDENTS = 150;
+export const MAX_PAPER_PAGES = 12;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Ids of papers, copies and scans: UUIDs in the database (looser here so tests can use short ids). */
+const ROW_ID = /^[0-9a-z_-]{1,64}$/i;
+
+export interface Trial {
+  id: string;
+  teacher_id: string;
+  contact_id: string;
+  teacher_name: string;
+  class_name: string;
+  phone: string | null;
+  email: string | null;
+  board: Board | null;
+  standard: number | null;
+  notes: string | null;
+  starts_at: string;
+  ends_at: string;
+  ended_at: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface PaperRow extends Paper {
+  created_at: string;
+}
+
+export interface CopyRow {
+  id: string;
+  student_id: string | null;
+  status: string;
+  total: number | null;
+  max_total: number | null;
+  result: MarkingResult | null;
+  page_paths: string[];
+  created_at: string;
+}
+
+export interface TrialStore {
+  create(t: Omit<Trial, "id" | "created_at" | "ended_at" | "starts_at"> & { starts_at: string }): Promise<Trial>;
+  get(id: string): Promise<Trial | null>;
+  list(limit: number): Promise<Trial[]>;
+  update(id: string, patch: Partial<Trial>): Promise<void>;
+  /** Class-page links (dashboard_tokens, kind 'class'). */
+  saveLink(tokenHash: string, trialId: string, contactId: string, expiresAt: string): Promise<void>;
+  findLink(tokenHash: string): Promise<{ trial_id: string; expires_at: string } | null>;
+  setLinksExpiry(trialId: string, expiresAt: string): Promise<void>;
+  dropLinks(trialId: string): Promise<void>;
+  /** Reading the teacher's data for the class page. */
+  students(teacherId: string): Promise<{ id: string; roll_no: string; display_name: string | null }[]>;
+  papers(teacherId: string, limit: number): Promise<PaperRow[]>;
+  copies(paperId: string): Promise<CopyRow[]>;
+  sessions(teacherId: string, limit: number): Promise<ScanSession[]>;
+  copyCount(teacherId: string): Promise<number>;
+}
+
+export interface TrialDeps {
+  repo: Repo;
+  trials: TrialStore;
+  scans: ScanStore;
+  now: Date;
+  siteUrl: string;
+  /** Supabase functions base, for scan and check-and-fix links. */
+  apiBase: string;
+}
+
+// ---------- helpers ----------
+
+function str(v: unknown, max: number): string | null {
+  const s = String(v ?? "").trim().replace(/\s+/g, " ");
+  return s ? s.slice(0, max) : null;
+}
+
+export function cleanPhone(v: unknown): string | null {
+  const d = String(v ?? "").replace(/\D/g, "");
+  if (!d) return null;
+  if (d.length === 10) return `91${d}`;
+  if (d.length === 12 && d.startsWith("91")) return d;
+  if (d.length >= 8 && d.length <= 15) return d;
+  throw new AdminError(400, "Enter a valid phone number.");
+}
+
+/**
+ * Reads a roll list: one student per line ("12 Riya Patil", "12, Riya", "12<tab>Riya"), or ranges like "1-40".
+ * Returns unique rolls in order.
+ */
+export function parseRollList(text: string): { roll: string; name: string | null }[] {
+  const out = new Map<string, string | null>();
+  for (const raw of String(text ?? "").split(/\r?\n|;/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const range = line.match(/^(\d{1,4})\s*(?:-|–|to)\s*(\d{1,4})$/i);
+    if (range) {
+      const a = Number(range[1]);
+      const b = Number(range[2]);
+      if (b >= a && b - a < MAX_STUDENTS) for (let i = a; i <= b; i++) if (!out.has(String(i))) out.set(String(i), null);
+      continue;
+    }
+    const m = line.match(/^([A-Za-z]{0,3}\d{1,5}[A-Za-z]?)[\s.,:\t)-]*(.*)$/);
+    if (!m) continue;
+    const roll = m[1].toUpperCase();
+    const name = str(m[2].replace(/^[-,:.]+/, ""), 40);
+    out.set(roll, name ?? out.get(roll) ?? null);
+  }
+  return [...out.entries()].slice(0, MAX_STUDENTS).map(([roll, name]) => ({ roll, name }));
+}
+
+const daysLeft = (t: Trial, now: Date) => Math.max(0, Math.ceil((new Date(t.ends_at).getTime() - now.getTime()) / 864e5));
+
+export function trialActive(t: Trial, now: Date): boolean {
+  return !t.ended_at && new Date(t.ends_at) > now;
+}
+
+export function trialView<E extends Record<string, unknown> = Record<never, never>>(
+  t: Trial,
+  now: Date,
+  extra: E = {} as E,
+) {
+  return {
+    id: t.id,
+    teacher_name: t.teacher_name,
+    class_name: t.class_name,
+    phone: t.phone,
+    email: t.email,
+    board: t.board,
+    standard: t.standard,
+    notes: t.notes,
+    starts_at: t.starts_at,
+    ends_at: t.ends_at,
+    ended_at: t.ended_at,
+    active: trialActive(t, now),
+    days_left: trialActive(t, now) ? daysLeft(t, now) : 0,
+    ...extra,
+  };
+}
+
+async function newClassLink(t: Trial, d: TrialDeps): Promise<string> {
+  const token = newToken();
+  await d.trials.saveLink(await hashToken(token), t.id, t.contact_id, t.ends_at);
+  return `${d.siteUrl}/class.html#t=${token}`;
+}
+
+// ---------- admin side ----------
+
+export async function createTrial(b: Record<string, unknown>, adminId: string, d: TrialDeps) {
+  const { repo, trials, now } = d;
+  const teacherName = str(b.teacher_name, 60);
+  const className = str(b.class_name, 60);
+  if (!teacherName) throw new AdminError(400, "Enter the teacher's name.");
+  if (!className) throw new AdminError(400, "Enter the class name.");
+  const phone = cleanPhone(b.phone);
+  const email = str(b.email, 120)?.toLowerCase() ?? null;
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AdminError(400, "Enter a valid email address.");
+  const board = BOARDS.includes(String(b.board) as Board) ? String(b.board) as Board : null;
+  const std = Number(b.standard);
+  const standard = Number.isInteger(std) && std >= 5 && std <= 12 ? std : null;
+  const days = Math.min(60, Math.max(1, Math.round(Number(b.days) || TRIAL_DAYS)));
+  const roster = parseRollList(String(b.roll_list ?? ""));
+  const endsAt = new Date(now.getTime() + days * 864e5).toISOString();
+
+  // Web-only contact: "web:" ids are never messaged on WhatsApp.
+  const waId = phone ? `web:${phone}` : `web:${newToken().slice(0, 16)}`;
+  const contact = await repo.getOrCreateContact(waId, teacherName);
+  await repo.updateContact(contact.id, { name: teacherName, role: "teacher", state: "t_ready", state_data: {} });
+  let teacher = await repo.getTeacherByContact(contact.id);
+  const fields = {
+    display_name: className,
+    boards: board ? [board] : [],
+    standards: standard ? [standard] : [],
+    plan: "pro" as const,
+    plan_until: endsAt,
+    trial_until: endsAt,
+  };
+  if (teacher) await repo.updateTeacher(teacher.id, fields);
+  else teacher = await repo.createTeacher(contact.id, fields);
+  for (const s of roster) {
+    await repo.upsertStudent(teacher.id, s.roll, { display_name: s.name, board, standard });
+  }
+  const trial = await trials.create({
+    teacher_id: teacher.id,
+    contact_id: contact.id,
+    teacher_name: teacherName,
+    class_name: className,
+    phone,
+    email,
+    board,
+    standard,
+    notes: str(b.notes, 300),
+    starts_at: now.toISOString(),
+    ends_at: endsAt,
+    created_by: adminId,
+  });
+  return { trial: trialView(trial, now, { students: roster.length }), link: await newClassLink(trial, d) };
+}
+
+async function trialOr404(id: unknown, d: TrialDeps): Promise<Trial> {
+  const s = String(id ?? "");
+  if (!UUID.test(s)) throw new AdminError(400, "bad trial id");
+  const t = await d.trials.get(s);
+  if (!t) throw new AdminError(404, "No such trial.");
+  return t;
+}
+
+export async function listTrials(d: TrialDeps) {
+  const rows = await d.trials.list(100);
+  return await Promise.all(rows.map(async (t) =>
+    trialView(t, d.now, {
+      students: (await d.trials.students(t.teacher_id)).length,
+      copies: await d.trials.copyCount(t.teacher_id),
+    })
+  ));
+}
+
+export async function trialLink(id: unknown, d: TrialDeps) {
+  const t = await trialOr404(id, d);
+  if (!trialActive(t, d.now)) throw new AdminError(400, "This trial has ended. Extend it first.");
+  return { link: await newClassLink(t, d) };
+}
+
+export async function extendTrial(id: unknown, daysIn: unknown, d: TrialDeps) {
+  const t = await trialOr404(id, d);
+  const days = Math.min(60, Math.max(1, Math.round(Number(daysIn) || TRIAL_DAYS)));
+  const from = Math.max(d.now.getTime(), new Date(t.ends_at).getTime());
+  const endsAt = new Date(from + days * 864e5).toISOString();
+  await d.trials.update(t.id, { ends_at: endsAt, ended_at: null });
+  await d.repo.updateTeacher(t.teacher_id, { plan: "pro", plan_until: endsAt, trial_until: endsAt });
+  await d.trials.setLinksExpiry(t.id, endsAt);
+  return trialView({ ...t, ends_at: endsAt, ended_at: null }, d.now);
+}
+
+export async function endTrial(id: unknown, d: TrialDeps) {
+  const t = await trialOr404(id, d);
+  const at = d.now.toISOString();
+  await d.trials.update(t.id, { ended_at: at });
+  await d.repo.updateTeacher(t.teacher_id, { plan: "free", plan_until: null, trial_until: null });
+  await d.trials.dropLinks(t.id);
+  return trialView({ ...t, ended_at: at }, d.now);
+}
+
+// ---------- teacher side (class.html) ----------
+
+export class ClassError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+async function classTrial(token: string, d: TrialDeps): Promise<Trial> {
+  if (!/^[0-9a-f]{48}$/.test(token)) throw new ClassError(401, "link");
+  const link = await d.trials.findLink(await hashToken(token));
+  if (!link) throw new ClassError(401, "link");
+  const t = await d.trials.get(link.trial_id);
+  if (!t || !trialActive(t, d.now) || new Date(link.expires_at) < d.now) throw new ClassError(401, "ended");
+  return t;
+}
+
+function paperView(p: PaperRow, copies: CopyRow[]) {
+  const by = (s: string) => copies.filter((c) => c.status === s).length;
+  const scheme = p.scheme ?? null;
+  return {
+    id: p.id,
+    created_at: p.created_at,
+    subject: p.subject_name ?? p.subject,
+    standard: p.standard,
+    board: p.board,
+    question_pages: p.question_image_paths.length,
+    key_pages: p.key_image_paths.length,
+    scheme: scheme?.map((s) => ({ q: s.q, max: s.max, type: s.type, points: s.points.slice(0, 4) })) ?? null,
+    scheme_total: scheme ? scheme.reduce((n, s) => n + s.max, 0) : null,
+    scheme_approved: p.scheme_approved,
+    copies: {
+      all: copies.filter((c) => c.status !== "cancelled").length,
+      done: by("done"),
+      to_confirm: copies.filter((c) => c.result?.needs_teacher && c.status !== "cancelled").length,
+      checking: copies.filter((c) => ["received", "reading", "marking", "batch_wait"].includes(c.status)).length,
+      retake: by("photo_rejected"),
+      over_limit: by("over_limit"),
+    },
+  };
+}
+
+async function ownPaper(t: Trial, id: unknown, d: TrialDeps): Promise<Paper> {
+  const s = String(id ?? "");
+  if (!ROW_ID.test(s)) throw new ClassError(400, "bad paper");
+  const p = await d.repo.getPaper(s);
+  if (!p || p.teacher_id !== t.teacher_id) throw new ClassError(404, "No such paper.");
+  return p;
+}
+
+async function ownCopy(t: Trial, id: unknown, d: TrialDeps): Promise<{ copy: Copy; paper: Paper }> {
+  const s = String(id ?? "");
+  if (!ROW_ID.test(s)) throw new ClassError(400, "bad copy");
+  const copy = await d.repo.getCopy(s);
+  const paper = copy?.paper_id ? await d.repo.getPaper(copy.paper_id) : null;
+  if (!copy || !paper || paper.teacher_id !== t.teacher_id) throw new ClassError(404, "No such copy.");
+  return { copy, paper };
+}
+
+const sameQ = (a: string, b: string) => a.toLowerCase().replace(/^q/, "") === b.toLowerCase().replace(/^q/, "");
+
+export async function classAction(token: string, action: string, b: Record<string, unknown>, d: TrialDeps) {
+  const t = await classTrial(token, d);
+  const { repo, trials, scans } = d;
+
+  switch (action) {
+    case "info": {
+      const [students, papers, sessions] = await Promise.all([
+        trials.students(t.teacher_id),
+        trials.papers(t.teacher_id, 20),
+        trials.sessions(t.teacher_id, 20),
+      ]);
+      const views = await Promise.all(papers.map(async (p) => paperView(p, await trials.copies(p.id))));
+      return {
+        trial: trialView(t, d.now),
+        students: students.map((s) => ({ id: s.id, roll: s.roll_no, name: s.display_name }))
+          .sort((a, b) => a.roll.localeCompare(b.roll, undefined, { numeric: true })),
+        papers: views,
+        scans: sessions.map((s) => ({
+          id: s.id,
+          paper_id: s.paper_id,
+          label: s.label,
+          status: s.status,
+          created_at: s.created_at,
+          open: s.status === "open" && new Date(s.expires_at) > d.now,
+        })),
+      };
+    }
+
+    case "students_save": {
+      const list = parseRollList(String(b.text ?? ""));
+      if (!list.length) throw new ClassError(400, "Add at least one roll number.");
+      const existing = await trials.students(t.teacher_id);
+      if (existing.length + list.filter((s) => !existing.some((e) => e.roll_no === s.roll)).length > MAX_STUDENTS) {
+        throw new ClassError(400, `A trial class can have up to ${MAX_STUDENTS} students.`);
+      }
+      for (const s of list) {
+        await repo.upsertStudent(t.teacher_id, s.roll, { display_name: s.name, board: t.board, standard: t.standard });
+      }
+      return { saved: list.length };
+    }
+
+    case "paper_new": {
+      const q = Math.round(Number(b.question_pages));
+      const k = Math.round(Number(b.key_pages) || 0);
+      if (!(q >= 1 && q <= MAX_PAPER_PAGES) || !(k >= 0 && k <= MAX_PAPER_PAGES)) {
+        throw new ClassError(400, `Add 1 to ${MAX_PAPER_PAGES} pages of the question paper.`);
+      }
+      const subject = SUBJECTS.includes(String(b.subject) as Subject) ? String(b.subject) as Subject : null;
+      const paper = await repo.createPaper(t.teacher_id, {
+        board: t.board,
+        standard: t.standard,
+        subject,
+        subject_name: subject ? null : str(b.subject, 40),
+      });
+      const base = `t/${t.teacher_id}/web/${paper.id}`;
+      const qPaths = Array.from({ length: q }, (_, i) => `${base}/q${i + 1}.jpg`);
+      const kPaths = Array.from({ length: k }, (_, i) => `${base}/k${i + 1}.jpg`);
+      await repo.updatePaper(paper.id, { question_image_paths: qPaths, key_image_paths: kPaths });
+      const urls = await scans.uploadUrls([...qPaths, ...kPaths]);
+      return { paper_id: paper.id, question_urls: urls.slice(0, q), key_urls: urls.slice(q) };
+    }
+
+    case "paper_ready": {
+      const p = await ownPaper(t, b.paper_id, d);
+      await repo.updatePaper(p.id, { scheme: null, scheme_approved: false });
+      await repo.enqueue("draft_scheme", { paper_id: p.id, teacher_contact_id: t.contact_id });
+      return { ok: true };
+    }
+
+    case "scheme_save": {
+      const p = await ownPaper(t, b.paper_id, d);
+      if (!p.scheme) throw new ClassError(409, "The marking scheme is not ready yet.");
+      const maxes = (b.max ?? {}) as Record<string, unknown>;
+      const scheme = p.scheme.map((s) => {
+        const v = Number(maxes[s.q]);
+        return Number.isFinite(v) && v > 0 && v <= 100 ? { ...s, max: Math.round(v * 2) / 2 } : s;
+      });
+      await repo.updatePaper(p.id, { scheme, scheme_approved: true });
+      return { ok: true, total: scheme.reduce((n, s) => n + s.max, 0) };
+    }
+
+    case "scan_start": {
+      const p = await ownPaper(t, b.paper_id, d);
+      if (!(await trials.students(t.teacher_id)).length) throw new ClassError(400, "Add your roll list first.");
+      const subject = p.subject_name ?? p.subject ?? "";
+      const label = [t.class_name, subject].filter(Boolean).join(" · ").slice(0, 80) || "Test";
+      const token = newToken();
+      await scans.createSession({
+        teacher_id: t.teacher_id,
+        contact_id: t.contact_id,
+        paper_id: p.id,
+        division_id: null,
+        label,
+        scan_token_hash: await hashToken(token),
+        expires_at: new Date(d.now.getTime() + SCAN_LINK_DAYS * 864e5).toISOString(),
+      });
+      return { link: `${d.siteUrl}/scan.html#t=${token}&api=${encodeURIComponent(d.apiBase)}`, label };
+    }
+
+    case "review_link": {
+      const sid = String(b.session_id ?? "");
+      if (!ROW_ID.test(sid)) throw new ClassError(400, "bad scan");
+      const s = await scans.getSession(sid);
+      if (!s || s.teacher_id !== t.teacher_id) throw new ClassError(404, "No such scan.");
+      if (s.status === "open") throw new ClassError(409, "Finish scanning first; then you can check the sorting.");
+      const token = newToken();
+      await scans.updateSession(s.id, { review_token_hash: await hashToken(token) });
+      return { link: `${d.siteUrl}/review.html#t=${token}&api=${encodeURIComponent(d.apiBase)}` };
+    }
+
+    case "results": {
+      const p = await ownPaper(t, b.paper_id, d);
+      const [copies, students] = await Promise.all([trials.copies(p.id), trials.students(t.teacher_id)]);
+      const who = new Map(students.map((s) => [s.id, s]));
+      const rows = copies.filter((c) => c.status !== "cancelled").map((c) => {
+        const s = c.student_id ? who.get(c.student_id) : undefined;
+        return {
+          id: c.id,
+          roll: s?.roll_no ?? "?",
+          name: s?.display_name ?? null,
+          status: c.status,
+          total: c.total,
+          max_total: c.max_total,
+          pages: c.page_paths.length,
+          to_confirm: Boolean(c.result?.needs_teacher),
+          weakest_topic: c.result?.weakest_topic ?? null,
+          marks: c.result?.marks.map((m) => ({
+            q: m.q,
+            awarded: m.awarded,
+            max: m.max,
+            lost: m.lost,
+            good: m.good,
+            flagged: m.needs_teacher,
+            why: m.reason_for_flag ?? null,
+          })) ?? [],
+        };
+      }).sort((a, b) => a.roll.localeCompare(b.roll, undefined, { numeric: true }));
+      const marked = rows.filter((r) => r.total !== null && r.max_total);
+      const avg = marked.length
+        ? Math.round(marked.reduce((n, r) => n + (r.total! / r.max_total!) * 100, 0) / marked.length)
+        : null;
+      const seen = new Set(rows.map((r) => r.roll));
+      return {
+        paper: paperView({ ...(p as PaperRow) }, copies),
+        rows,
+        average_pct: avg,
+        missing: students.filter((s) => !seen.has(s.roll_no)).map((s) => s.roll_no)
+          .sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+      };
+    }
+
+    case "copy_pages": {
+      const { copy } = await ownCopy(t, b.copy_id, d);
+      return { pages: copy.page_paths.length ? await scans.viewUrls(copy.page_paths, 1800) : [] };
+    }
+
+    case "copy_fix": {
+      const { copy, paper } = await ownCopy(t, b.copy_id, d);
+      if (!copy.result) throw new ClassError(409, "This copy is not marked yet.");
+      const item = copy.result.marks.find((m) => sameQ(m.q, String(b.q ?? "")));
+      if (!item) throw new ClassError(400, "No such question.");
+      const mark = Math.max(0, Math.min(item.max, Math.round(Number(b.mark) * 2) / 2));
+      if (!Number.isFinite(mark)) throw new ClassError(400, "Enter the marks.");
+      const reason = str(b.reason, 200) ?? "";
+      const aiMark = item.awarded;
+      item.awarded = mark;
+      item.needs_teacher = false;
+      copy.result.total = copy.result.marks.reduce((n, m) => n + m.awarded, 0);
+      copy.result.needs_teacher = copy.result.marks.some((m) => m.needs_teacher);
+      await repo.updateCopy(copy.id, {
+        result: copy.result,
+        total: copy.result.total,
+        ...(copy.result.needs_teacher ? {} : { status: "done" }),
+      });
+      if (aiMark !== mark) {
+        const scheme = paper.scheme?.find((s) => sameQ(s.q, item.q));
+        const reading = copy.reading_a?.find((r) => sameQ(r.q, item.q));
+        await repo.saveCorrection({
+          copy_id: copy.id,
+          teacher_id: t.teacher_id,
+          board: paper.board,
+          standard: paper.standard,
+          subject: paper.subject,
+          question_type: scheme?.type ?? "short",
+          question_text: scheme?.question ?? "",
+          student_answer_text: reading?.text ?? "",
+          ai_mark: aiMark,
+          correct_mark: mark,
+          max_mark: item.max,
+          reason,
+        });
+        if (reason) await repo.enqueue("learn_from_fix", { teacher_id: t.teacher_id, reason, ai_mark: aiMark, mark });
+      }
+      if (!copy.result.needs_teacher) await repo.enqueue("send_report", { copy_id: copy.id });
+      return { total: copy.result.total, to_confirm: copy.result.needs_teacher };
+    }
+
+    case "copy_ok": {
+      const { copy } = await ownCopy(t, b.copy_id, d);
+      if (!copy.result) throw new ClassError(409, "This copy is not marked yet.");
+      for (const m of copy.result.marks) m.needs_teacher = false;
+      copy.result.needs_teacher = false;
+      await repo.updateCopy(copy.id, { result: copy.result, status: "done" });
+      await repo.enqueue("send_report", { copy_id: copy.id });
+      return { ok: true };
+    }
+  }
+  throw new ClassError(400, "unknown action");
+}

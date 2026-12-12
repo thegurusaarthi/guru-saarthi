@@ -33,8 +33,6 @@ export interface EngineDeps {
   now?: () => Date;
   /** Flairbary Scan sessions (scan link and check-and-fix link). */
   scans?: ScanStore;
-  /** WhatsApp numbers allowed to open the admin page (digits only). */
-  adminWaIds?: string[];
   /** Download link for a copy kept in Google Drive. */
   fileLink?: (fileId: string, name: string) => Promise<string>;
   /** Copies kept in Drive for a student (newest first). */
@@ -283,19 +281,6 @@ export async function handleMessage(msg: InMsg, deps: EngineDeps): Promise<OutMs
   // A parent join link can arrive at any point and always starts the parent flow.
   const join = body.match(/^join\s+([a-z0-9]{6,12})(?:\s+ref\s+([a-z0-9]{4,10}))?$/i);
   if (join) return await startParentJoin(contact, join[1].toLowerCase(), deps, join[2]?.toUpperCase());
-
-  // The owner's admin page: a one-time login link, only for admin numbers. Anyone else falls through.
-  if (lower === "admin" && deps.adminWaIds?.includes(contact.wa_id)) {
-    const now = (deps.now ?? (() => new Date()))();
-    const token = await deps.accounts.createDashboardToken(
-      "admin_login",
-      contact.id,
-      contact.id,
-      new Date(now.getTime() + 10 * 60e3).toISOString(),
-    );
-    const url = `${deps.siteUrl ?? SITE}/admin.html#t=${token}&api=${encodeURIComponent(deps.apiBase ?? "")}`;
-    return [text(contact.wa_id, `🔐 Admin login (works once, for 10 minutes):\n${url}`)];
-  }
 
   // School and college staff join with the staff code we give the institution.
   const staff = body.match(/^staff\s+([a-z0-9]{6})$/i);
@@ -631,7 +616,9 @@ export async function checkCopyLimit(
     return t(lang, "quota_reached", { n: allowance, roll, more });
   }
   // Students without a plan are checked too, in batch mode (half the AI cost, results within 24 hours).
-  await repo.updateCopy(copyId, { quota_scope: scope, priority: "batch" });
+  // Free web trials are checked straight away, so the teacher sees results the same day.
+  const onTrial = Boolean(teacher.trial_until && new Date(teacher.trial_until) > now);
+  await repo.updateCopy(copyId, { quota_scope: scope, priority: onTrial ? "instant" : "batch" });
   return null;
 }
 

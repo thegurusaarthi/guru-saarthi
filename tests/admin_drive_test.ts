@@ -158,7 +158,7 @@ Deno.test("Drive: one-time sign-in stores the refresh token; uploads go into a F
   assert(calls.some((c) => c.startsWith("DELETE")));
 });
 
-Deno.test("admin: only the owner's number gets a login link; parents and teachers get copy links", async () => {
+Deno.test("WhatsApp never gives admin links; parents and teachers get copy links", async () => {
   const repo = new MemoryRepo();
   const accounts = new MemoryAccounts(repo);
   const engine = {
@@ -167,7 +167,6 @@ Deno.test("admin: only the owner's number gets a login link; parents and teacher
     accounts,
     businessNumber: "919999999999",
     now: () => NOW,
-    adminWaIds: ["919820543299"],
     apiBase: "https://api",
     fileLink: async (id: string, name: string) => `https://flairbary.in/files/${id}?${name}`,
     keptCopies: async (sid: string) =>
@@ -180,7 +179,7 @@ Deno.test("admin: only the owner's number gets a login link; parents and teacher
     (await handleMessage({ from, id: `m${++n}`, type: "text", text } as InMsg, engine)).map((o) => o.body).join("\n");
 
   const owner = await send("919820543299", "admin");
-  assert(owner.includes("/admin.html#t=") && owner.includes("10 minutes"), owner);
+  assert(!owner.includes("admin.html"), owner);
   const stranger = await send("919811111111", "admin");
   assert(!stranger.includes("admin.html"), stranger);
 

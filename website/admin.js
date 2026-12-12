@@ -1,11 +1,13 @@
-// Flairbary admin: owner-only. Login link from WhatsApp ("admin"), 12-hour session kept in this tab only.
+// Flairbary admin: sign in with email and password; the 12-hour session is kept in this tab only.
+// Requests go to /api/admin on this site (the Cloudflare worker passes them to Supabase).
 (() => {
   "use strict";
   const $ = (s, el = document) => el.querySelector(s);
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const day = (iso) => (iso ? String(iso).slice(0, 10) : "");
   const KEY = "fb_admin";
-  let S = null; // { token, api }
+  const API = "/api";
+  let S = null; // { token }
   try {
     S = JSON.parse(sessionStorage.getItem(KEY) || "null");
   } catch { /* none */ }
@@ -27,15 +29,15 @@
     document.body.appendChild(t);
     setTimeout(() => t.remove(), 2600);
   }
-  async function call(action, body = {}, token = S && S.token, api = S && S.api) {
-    const res = await fetch(`${api}/admin`, {
+  async function call(action, body = {}, token = S && S.token) {
+    const res = await fetch(`${API}/admin`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ t: token, action, ...body }),
     });
     const j = await res.json().catch(() => ({}));
-    if (res.status === 401 || res.status === 403) {
-      signOut(j.error === "expired" ? "Your session has ended. Send “admin” on WhatsApp for a new login link." : undefined);
+    if (res.status === 401 && action !== "login") {
+      signOut("Your session has ended. Please sign in again.");
       throw new Error("signed out");
     }
     if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
@@ -52,13 +54,15 @@
     }
   }
   function signOut(text) {
+    if (S && S.token && !text) call("logout").catch(() => {});
     sessionStorage.removeItem(KEY);
     S = null;
     $("#app").hidden = true;
     $("#out").hidden = true;
     $("#me").textContent = "";
     $("#login").hidden = false;
-    if (text) $("#loginText").textContent = text;
+    $("#loginText").textContent = text || "";
+    $("#loginForm [name=email]").focus();
   }
   $("#out").addEventListener("click", () => signOut());
   const formData = (el) => Object.fromEntries([...el.querySelectorAll("[name]")].map((i) => [i.name, i.type === "checkbox" ? i.checked : i.value]));
@@ -67,7 +71,7 @@
   // ---------- overview ----------
   async function overview() {
     const o = await call("overview");
-    $("#me").textContent = `Signed in as ${o.me.name || o.me.wa}`;
+    $("#me").textContent = `Signed in as ${o.me.name || o.me.email}`;
     const labels = {
       contacts: "people",
       teachers: "teachers",
@@ -346,26 +350,133 @@
     overview();
   });
 
-  // ---------- start ----------
-  async function start() {
-    const h = new URLSearchParams(location.hash.slice(1));
-    const drv = h.get("drive");
-    if (h.get("t")) {
-      const api = (h.get("api") || "").replace(/\/$/, "");
-      history.replaceState(null, "", location.pathname); // the login link works once; keep it out of history
+  // ---------- free trials ----------
+  function linkBox(link, t) {
+    const msg = `Hello ${t.teacher_name}, here is your free Flairbary trial for ${t.class_name}. Open this link on your phone: ${link}`;
+    return `<div class="linkbox"><b>Trial link for ${esc(t.teacher_name)}</b>
+      <input readonly value="${esc(link)}" aria-label="Trial link">
+      <button class="btn" data-copy="${esc(link)}">Copy link</button>
+      ${t.phone ? `<a class="btn alt" target="_blank" rel="noopener" href="https://wa.me/${esc(t.phone)}?text=${encodeURIComponent(msg)}">Send on WhatsApp</a>` : ""}
+      ${t.email ? `<a class="btn alt" href="mailto:${esc(t.email)}?subject=${encodeURIComponent("Your Flairbary trial")}&body=${encodeURIComponent(msg)}">Email</a>` : ""}
+      <small class="muted" style="flex-basis:100%">Anyone with this link can open the class page until the trial ends, so send it only to the teacher. A new link does not stop older ones.</small></div>`;
+  }
+  async function trials() {
+    const r = await call("trials");
+    $("#trialList").innerHTML = r.trials.length
+      ? `<table><tr><th>Teacher</th><th>Class</th><th>Ends</th><th>Students</th><th>Copies</th><th></th></tr>${
+        r.trials.map((t) =>
+          `<tr><td><b>${esc(t.teacher_name)}</b><br><small class="muted">${t.phone ? "+" + esc(t.phone) : ""} ${esc(t.email || "")}</small></td>
+          <td>${esc(t.class_name)}${t.notes ? `<br><small class="muted">${esc(t.notes)}</small>` : ""}</td>
+          <td>${t.active ? `${esc(day(t.ends_at))}<br><span class="tag">${t.days_left} day${t.days_left === 1 ? "" : "s"} left</span>` : `<span class="tag off">ended</span>`}</td>
+          <td>${t.students}</td><td>${t.copies}</td>
+          <td><div class="row">${t.active ? `<button class="btn alt" data-trial="trial_link" data-id="${t.id}">New link</button>` : ""}
+            <button class="btn alt" data-trial="trial_extend" data-id="${t.id}">+7 days</button>
+            ${t.active ? `<button class="btn warn" data-trial="trial_end" data-id="${t.id}">End</button>` : ""}</div></td></tr>`
+        ).join("")
+      }</table>`
+      : "No trials yet.";
+    $("#trialList").dataset.rows = JSON.stringify(r.trials);
+  }
+  $("#trials").addEventListener("click", async (e) => {
+    const copy = e.target.closest("[data-copy]");
+    if (copy) {
+      await navigator.clipboard.writeText(copy.dataset.copy).then(() => toast("Link copied"), () => toast("Select the link and copy it", true));
+      return;
+    }
+    if (e.target.closest("[data-do=trial_create]")) {
+      const btn = e.target.closest("button");
+      btn.disabled = true;
       try {
-        const r = await call("login", {}, h.get("t"), api);
-        S = { token: r.session, api };
-        sessionStorage.setItem(KEY, JSON.stringify(S));
-      } catch (e) {
-        if (e.message !== "signed out") signOut("That login link has expired or was already used. Send “admin” on WhatsApp for a new one.");
-        return;
+        const r = await act("trial_create", formData($("#newTrial")), "Trial started");
+        $("#trialNew").innerHTML = linkBox(r.link, r.trial);
+        $("#newTrial").querySelectorAll("input:not([name=days]), textarea").forEach((i) => (i.value = ""));
+        trials();
+      } catch { /* shown */ } finally {
+        btn.disabled = false;
       }
-    } else if (drv) history.replaceState(null, "", location.pathname);
-    if (!S) return signOut();
+      return;
+    }
+    const b = e.target.closest("[data-trial]");
+    if (!b) return;
+    const what = b.dataset.trial;
+    if (what === "trial_end" && !confirmInline(b, "End now? Click again")) return;
+    const rows = JSON.parse($("#trialList").dataset.rows || "[]");
+    const t = rows.find((x) => x.id === b.dataset.id) || {};
+    const r = await act(what, { id: b.dataset.id, days: 7 }, { trial_link: "New link made", trial_extend: "Trial extended by 7 days", trial_end: "Trial ended" }[what]);
+    if (what === "trial_link") $("#trialNew").innerHTML = linkBox(r.link, t);
+    trials();
+  });
+
+  // ---------- admins ----------
+  async function admins() {
+    const r = await call("admins");
+    $("#adminList").innerHTML = `<table>${r.admins.map((a) =>
+      `<tr><td><b>${esc(a.name || a.email)}</b>${a.id === r.me ? ` <span class="tag">you</span>` : ""}${a.disabled ? ` <span class="tag off">off</span>` : ""}
+        <br><small class="muted">${esc(a.email)} · last sign-in ${esc(day(a.last_login_at) || "never")}</small></td>
+        <td>${a.id === r.me ? "" : `<div class="row">
+          <button class="btn alt" data-admin="${a.disabled ? "admin_enable" : "admin_disable"}" data-id="${a.id}">${a.disabled ? "Turn on" : "Turn off"}</button>
+          <button class="btn alt" data-admin="admin_reset_password" data-id="${a.id}">New password</button></div>`}</td></tr>`
+    ).join("")}</table>`;
+  }
+  $("#admins").addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    try {
+      if (b.dataset.do === "admin_add") {
+        await act("admin_add", formData($("#newAdmin")), "Admin added. Tell them their password in person or by phone.");
+        $("#newAdmin").querySelectorAll("input").forEach((i) => (i.value = ""));
+      } else if (b.dataset.do === "password") {
+        await act("password", formData($("#myPass")), "Password changed. Other devices are signed out.");
+        $("#myPass").querySelectorAll("input").forEach((i) => (i.value = ""));
+      } else if (b.dataset.admin === "admin_reset_password") {
+        const password = prompt("New password for this admin (10+ characters). Tell them in person or by phone:");
+        if (!password) return;
+        await act("admin_reset_password", { id: b.dataset.id, password }, "Password set");
+      } else if (b.dataset.admin) {
+        await act(b.dataset.admin, { id: b.dataset.id }, "Saved");
+      } else return;
+      admins();
+    } catch { /* shown */ }
+  });
+
+  // ---------- start ----------
+  $("#loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = formData(e.target);
+    const btn = e.target.querySelector("button");
+    btn.disabled = true;
+    $("#loginText").textContent = "Signing in…";
+    try {
+      const r = await call("login", { email: f.email, password: f.password }, "");
+      S = { token: r.session };
+      sessionStorage.setItem(KEY, JSON.stringify(S));
+      e.target.reset();
+      $("#loginText").textContent = "";
+      open();
+    } catch (err) {
+      $("#loginText").textContent = err.message === "Failed to fetch" ? "Flairbary is not reachable. Check your internet and try again." : err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  async function open() {
     $("#login").hidden = true;
     $("#app").hidden = false;
     $("#out").hidden = false;
+    try {
+      await overview();
+      await Promise.all([trials(), admins()]);
+    } catch (e) {
+      if (e.message !== "signed out") toast(e.message, true);
+    }
+  }
+
+  function start() {
+    const h = new URLSearchParams(location.hash.slice(1));
+    const drv = h.get("drive");
+    if (location.hash) history.replaceState(null, "", location.pathname);
+    if (!S || !S.token) return signOut();
     if (drv) {
       const m = {
         connected: "Google Drive connected",
@@ -375,11 +486,7 @@
       };
       toast(m[drv] || drv, drv !== "connected");
     }
-    try {
-      await overview();
-    } catch (e) {
-      if (e.message !== "signed out") toast(e.message, true);
-    }
+    open();
   }
   start();
 })();

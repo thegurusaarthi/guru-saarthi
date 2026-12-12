@@ -1,4 +1,4 @@
-// Admin API for website/admin.html: POST {t: token, action, ...}. Only admin WhatsApp numbers can sign in.
+// Admin API for website/admin.html: POST {t: session token, action, ...}; admins sign in with email and password.
 
 import { adminAction, AdminError } from "../_shared/admin_api.ts";
 import { env, services } from "../_shared/env.ts";
@@ -30,6 +30,9 @@ Deno.serve(async (req) => {
   try {
     const out = await adminAction(String(body.t ?? ""), String(body.action ?? ""), body, {
       db: s.db,
+      admins: s.admins,
+      trial: { repo: s.repo, trials: s.trials, scans: s.scans, siteUrl: s.siteUrl, apiBase: s.apiBase },
+      bootstrap: { email: Deno.env.get("ADMIN_EMAIL"), password: Deno.env.get("ADMIN_PASSWORD") },
       drive: s.driveSettings,
       driveClientId: Deno.env.get("GOOGLE_OAUTH_CLIENT_ID") ?? "",
       supabaseUrl: env("SUPABASE_URL"),

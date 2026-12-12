@@ -1,25 +1,28 @@
-// Admin API for website/admin.html. Only the owner can sign in: send "admin" to Flairbary on WhatsApp from an
-// admin number (ADMIN_WA_IDS) to get a one-time link (10 minutes), which opens a 12-hour session.
-// Every change is written to admin_log.
+// Admin API for website/admin.html: POST {t: session token, action, ...}, or {action: "login", email, password}.
+// Admins sign in with their email and password (see admin_auth.ts). Every change is written to admin_log.
 
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
-import { hashToken, newToken } from "./accounts.ts";
+import { newToken } from "./accounts.ts";
+import {
+  addAdmin,
+  AdminError,
+  type AdminStore,
+  adminView,
+  changePassword,
+  ensureBootstrapAdmin,
+  login,
+  logout,
+  resetAdminPassword,
+  sessionAdmin,
+  setAdminDisabled,
+} from "./admin_auth.ts";
 import { PLANS } from "./billing.ts";
 import { authUrl, type DriveSettings } from "./drive.ts";
+import { createTrial, endTrial, extendTrial, listTrials, type TrialDeps, trialLink } from "./trials.ts";
 
-export class AdminError extends Error {
-  constructor(public status: number, message: string) {
-    super(message);
-  }
-}
+export { AdminError };
 
-export const ADMIN_LOGIN_MINUTES = 10;
-const SESSION_HOURS = 12;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export function adminNumbers(): string[] {
-  return (Deno.env.get("ADMIN_WA_IDS") ?? "919820543299").split(",").map((x) => x.replace(/\D/g, "")).filter(Boolean);
-}
 
 function must<T>(r: { data: T; error: { message: string } | null }): T {
   if (r.error) throw new AdminError(400, r.error.message);
@@ -44,58 +47,34 @@ function dateOrNull(v: unknown): string | null {
 
 export interface AdminDeps {
   db: SupabaseClient;
+  admins: AdminStore;
+  trial: Omit<TrialDeps, "now">;
   drive: DriveSettings;
   driveClientId: string;
   supabaseUrl: string;
+  bootstrap?: { email?: string; password?: string };
   now: Date;
 }
 
-/** Turns a one-time login token or a session token into the admin's contact id. */
-async function session(db: SupabaseClient, token: string, now: Date) {
-  if (!/^[0-9a-f]{48}$/.test(token)) throw new AdminError(401, "link");
-  const row = must(
-    await db.from("dashboard_tokens").select("kind, contact_id, expires_at").eq("token_hash", await hashToken(token))
-      .maybeSingle(),
-  ) as { kind: string; contact_id: string; expires_at: string } | null;
-  if (!row || !["admin", "admin_login"].includes(row.kind) || new Date(row.expires_at) < now) {
-    throw new AdminError(401, "expired");
-  }
-  const c = must(await db.from("contacts").select("wa_id, name").eq("id", row.contact_id).maybeSingle()) as
-    | { wa_id: string; name: string | null }
-    | null;
-  if (!c || !adminNumbers().includes(c.wa_id)) throw new AdminError(403, "not an admin");
-  return { kind: row.kind, contactId: row.contact_id, name: c.name, wa: c.wa_id };
-}
-
 async function log(db: SupabaseClient, adminId: string, action: string, target: string, details: unknown) {
-  await db.from("admin_log").insert({ admin_contact_id: adminId, action, target, details });
+  await db.from("admin_log").insert({ admin_user_id: adminId, action, target, details });
 }
 
 export async function adminAction(token: string, action: string, b: Record<string, unknown>, d: AdminDeps) {
-  const { db, now } = d;
-  const me = await session(db, token, now);
+  const { db, now, admins } = d;
 
   if (action === "login") {
-    if (me.kind !== "admin_login") throw new AdminError(400, "already signed in");
-    await db.from("dashboard_tokens").delete().eq("token_hash", await hashToken(token)); // one-time
-    const sessionToken = newToken();
-    must(
-      await db.from("dashboard_tokens").insert({
-        token_hash: await hashToken(sessionToken),
-        kind: "admin",
-        subject_id: me.contactId,
-        contact_id: me.contactId,
-        expires_at: new Date(now.getTime() + SESSION_HOURS * 3600e3).toISOString(),
-      }),
-    );
-    await log(db, me.contactId, "login", `contact:${me.contactId}`, null);
-    return { session: sessionToken, name: me.name, hours: SESSION_HOURS };
+    await ensureBootstrapAdmin(admins, d.bootstrap?.email, d.bootstrap?.password);
+    const out = await login(admins, b.email, b.password, now);
+    await log(db, out.admin.id, "login", `admin:${out.admin.id}`, null);
+    return out;
   }
-  if (me.kind !== "admin") throw new AdminError(401, "expired");
+  const me = await sessionAdmin(admins, token, now);
   const done = async (act: string, target: string, details: unknown) => {
-    await log(db, me.contactId, act, target, details);
+    await log(db, me.id, act, target, details);
     return { ok: true };
   };
+  const td: TrialDeps = { ...d.trial, now };
 
   switch (action) {
     case "overview": {
@@ -127,7 +106,7 @@ export async function adminAction(token: string, action: string, b: Record<strin
         await db.from("admin_log").select("at, action, target, details").order("at", { ascending: false }).limit(15),
       );
       return {
-        me: { name: me.name, wa: me.wa },
+        me: adminView(me),
         counts: { contacts, teachers, parents, students, copies_this_month: copies, active_plans: plans, institutions },
         drive: await driveStatus(d),
         recent,
@@ -371,7 +350,7 @@ export async function adminAction(token: string, action: string, b: Record<strin
           p_admin_wa: wa.length === 10 ? `91${wa}` : wa,
         }),
       ) as { institution_id: string; staff_code: string }[];
-      await log(db, me.contactId, "add_institution", `institution:${res[0].institution_id}`, { name, kind });
+      await log(db, me.id, "add_institution", `institution:${res[0].institution_id}`, { name, kind });
       return res[0];
     }
     case "save_institution": {
@@ -419,8 +398,65 @@ export async function adminAction(token: string, action: string, b: Record<strin
         division_id: string;
         join_code: string;
       }[];
-      await log(db, me.contactId, "add_division", `institution:${iid}`, { label, name });
+      await log(db, me.id, "add_division", `institution:${iid}`, { label, name });
       return res[0];
+    }
+
+    // ---------- admins ----------
+    case "logout": {
+      await logout(admins, token);
+      return { ok: true };
+    }
+    case "admins": {
+      return { admins: (await admins.list()).map(adminView), me: me.id };
+    }
+    case "admin_add": {
+      const a = await addAdmin(admins, me, b);
+      await log(db, me.id, "admin_add", `admin:${a.id}`, { email: a.email });
+      return a;
+    }
+    case "admin_disable":
+    case "admin_enable": {
+      const a = await setAdminDisabled(admins, me, id(b.id), action === "admin_disable");
+      await log(db, me.id, action, `admin:${a.id}`, { email: a.email });
+      return a;
+    }
+    case "admin_reset_password": {
+      const target = id(b.id);
+      await resetAdminPassword(admins, me, target, b.password);
+      return await done("admin_reset_password", `admin:${target}`, null);
+    }
+    case "password": {
+      await changePassword(admins, me, b, token, now);
+      return await done("password", `admin:${me.id}`, null);
+    }
+
+    // ---------- free web trials ----------
+    case "trials":
+      return { trials: await listTrials(td) };
+    case "trial_create": {
+      const out = await createTrial(b, me.id, td);
+      await log(db, me.id, "trial_create", `trial:${out.trial.id}`, {
+        teacher: out.trial.teacher_name,
+        class: out.trial.class_name,
+        days_left: out.trial.days_left,
+      });
+      return out;
+    }
+    case "trial_link": {
+      const out = await trialLink(b.id, td);
+      await log(db, me.id, "trial_link", `trial:${String(b.id)}`, null);
+      return out;
+    }
+    case "trial_extend": {
+      const out = await extendTrial(b.id, b.days, td);
+      await log(db, me.id, "trial_extend", `trial:${out.id}`, { ends_at: out.ends_at });
+      return out;
+    }
+    case "trial_end": {
+      const out = await endTrial(b.id, td);
+      await log(db, me.id, "trial_end", `trial:${out.id}`, null);
+      return out;
     }
 
     // ---------- Google Drive ----------
@@ -430,7 +466,7 @@ export async function adminAction(token: string, action: string, b: Record<strin
       }
       const nonce = newToken();
       await d.drive.set("drive_oauth_state", `${nonce}|${now.getTime() + 10 * 60e3}`);
-      await log(db, me.contactId, "drive_connect", "drive", null);
+      await log(db, me.id, "drive_connect", "drive", null);
       return { url: authUrl(d.driveClientId, `${d.supabaseUrl}/functions/v1/drive-connect`, nonce) };
     }
     case "drive_disconnect": {

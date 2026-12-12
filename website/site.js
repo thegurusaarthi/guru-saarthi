@@ -411,6 +411,7 @@
       const f = form.elements;
       return [
         `Hello Flairbary, ${{
+          trial: "I would like a free 7-day trial for my class.",
           commission: "I would like to know about commission for my class, school or college.",
           both: "I would like to know the pricing and the commission.",
         }[f.topic?.value] || "I would like to know the pricing."}`,
@@ -428,7 +429,7 @@
       const via = e.submitter?.value || "wa";
       const text = compose();
       location.href = via === "mail"
-        ? `mailto:${form.dataset.email}?subject=${encodeURIComponent((form.elements.topic?.value === "commission" ? "Commission enquiry – " : "Pricing enquiry – ") + form.elements.name.value)}&body=${encodeURIComponent(text)}`
+        ? `mailto:${form.dataset.email}?subject=${encodeURIComponent(({ commission: "Commission enquiry – ", trial: "Free trial request – " }[form.elements.topic?.value] || "Pricing enquiry – ") + form.elements.name.value)}&body=${encodeURIComponent(text)}`
         : `https://wa.me/${form.dataset.wa}?text=${encodeURIComponent(text)}`;
     });
   }

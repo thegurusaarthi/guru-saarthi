@@ -1,6 +1,7 @@
 // Wiring from environment variables (Supabase function secrets) to real services.
 
 import { SupabaseScans } from "./supabase_scan.ts";
+import { SupabaseAdmins, SupabaseTrials } from "./supabase_admin.ts";
 import { GoogleDrive, SupabaseDriveSettings } from "./drive.ts";
 import { signFileLink } from "./files.ts";
 import { GeminiProvider } from "./ai.ts";
@@ -20,7 +21,18 @@ export function env(name: string, fallback?: string): string {
 
 export function services() {
   const db = serviceClient();
-  const wa = new WhatsAppClient({ token: env("WHATSAPP_TOKEN"), phoneNumberId: env("WHATSAPP_PHONE_NUMBER_ID") });
+  // WhatsApp is optional: without a token (or for web-only contacts, "web:..."), messages are skipped and logged,
+  // so marking, scans and the website keep working.
+  const waToken = Deno.env.get("WHATSAPP_TOKEN") ?? "";
+  const wa = new WhatsAppClient({ token: waToken, phoneNumberId: Deno.env.get("WHATSAPP_PHONE_NUMBER_ID") ?? "" });
+  const skip = (to: string) => {
+    if (to.startsWith("web:")) return true;
+    if (!waToken) {
+      console.warn("WhatsApp not set up: message skipped");
+      return true;
+    }
+    return false;
+  };
   const repo = new SupabaseRepo(db);
   const accounts = new SupabaseAccounts(db);
   const media = new SupabaseMedia(db, wa);
@@ -36,12 +48,16 @@ export function services() {
     onUsage: (u) => accounts.logAiUsage(u),
   });
   const sender: Sender = {
-    send: (m) => wa.send(m),
+    send: async (m) => {
+      if (!skip(m.to)) await wa.send(m);
+    },
     sendVoice: async (to, ogg) => {
+      if (skip(to)) return;
       const id = await wa.uploadMedia(ogg, "audio/ogg", "report.ogg");
       await wa.sendMedia(to, "audio", id);
     },
     sendImage: async (to, image, caption) => {
+      if (skip(to)) return;
       const id = await wa.uploadMedia(image.bytes, image.mime, "logo.jpg");
       await wa.sendMedia(to, "image", id, { caption });
     },
@@ -212,7 +228,11 @@ export function services() {
     ? (fileId: string, name: string) => signFileLink(filesKey, siteUrl, fileId, name, new Date())
     : undefined;
   const businessNumber = Deno.env.get("WHATSAPP_DISPLAY_NUMBER") ?? undefined;
+  const admins = new SupabaseAdmins(db);
+  const trials = new SupabaseTrials(db);
   return {
+    admins,
+    trials,
     db,
     wa,
     repo,

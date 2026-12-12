@@ -548,7 +548,8 @@ def teachers(B: dict) -> str:
     <div><h1>Check 40 copies before your chai gets cold</h1>
       <p class="lead">Scan your class by turning pages under your phone. Flairbary marks every answer with step marks, flags what it is unsure
       about, and sends parents their reports for you.</p>
-      <div class="actions"><a class="btn" href="{wa(B, "Hi, I am a teacher")}">{WA_ICON}Start free on WhatsApp</a><a class="btn secondary" href="contact.html?role=tuition">Contact for pricing</a></div></div>
+      <div class="actions"><a class="btn" href="{wa(B, "Hi, I am a teacher")}">{WA_ICON}Start free on WhatsApp</a><a class="btn secondary" href="contact.html?role=tuition">Contact for pricing</a></div>
+      <p class="note">Want to see it with your own class first? <a href="contact.html?role=tuition&amp;topic=trial">Ask for a free 7-day trial</a>: you add your question paper, scan the copies and see the marks.</p></div>
     <div><div class="stack" id="stack" role="img" aria-label="A pile of answer copies that fans out and shows each student's marks">{stack_copies()}</div>
       <p class="stack-hint">Move across the pile to fan it out · tap a copy to lift it</p></div>
   </div>
@@ -795,7 +796,8 @@ def contact(B: dict) -> str:
     <form class="contact card" data-wa="{B["wa"]}" data-email="{B["email"]}">
       <h2 style="font-size:28px;margin:0">Contact for pricing</h2>
       <label>I would like to know about
-        <select name="topic"><option value="pricing">Pricing</option><option value="commission">Commission for my class, school or college</option>
+        <select name="topic"><option value="pricing">Pricing</option><option value="trial">A free 7-day trial for my class</option>
+        <option value="commission">Commission for my class, school or college</option>
         <option value="both">Pricing and commission</option></select></label>
       <label>Your name<input name="name" required autocomplete="name"></label>
       <label>I am
