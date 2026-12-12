@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<!-- 12-second "how to scan a class" video for the website. render(t) draws the frame at t seconds;
+     scripts/video/render.py steps t at 30 fps and pipes JPEG frames into ffmpeg. -->
+<html>
+  <head>
+    <meta charset="utf-8">
+    <style>
+    @font-face {
+      font-family: "Bricolage";
+      font-weight: 800;
+      src: url(fonts/bricolage-grotesque-latin-800-normal.woff2);
+    }
+    @font-face {
+      font-family: "Bricolage";
+      font-weight: 700;
+      src: url(fonts/bricolage-grotesque-latin-700-normal.woff2);
+    }
+    @font-face {
+      font-family: "Mukta";
+      font-weight: 400;
+      src: url(fonts/mukta-latin-400-normal.woff2);
+    }
+    @font-face {
+      font-family: "Mukta";
+      font-weight: 700;
+      src: url(fonts/mukta-latin-700-normal.woff2);
+    }
+    @font-face {
+      font-family: "Caveat";
+      font-weight: 700;
+      src: url(fonts/caveat-latin-700-normal.woff2);
+    }
+    html,
+    body {
+      margin: 0;
+      background: #000;
+    }
+    </style>
+  </head>
+  <body>
+    <canvas id="c" width="1280" height="720"></canvas>
+    <script>
+    const W = 1280, H = 720, T = 12;
+    const C = {
+      sea: "#08313f",
+      sea2: "#0d4a5c",
+      lagoon: "#1cc6d8",
+      ink: "#077b90",
+      shallow: "#c9f1f5",
+      foam: "#f1fbfc",
+      mango: "#ffb21e",
+      red: "#de3b3b",
+      muted: "#3d6470",
+      paper: "#fffdf6",
+      pen: "#2f4f86",
+      desk: "#7a5434",
+    };
+    const cv = document.getElementById("c"), X = cv.getContext("2d");
+    const off = document.createElement("canvas");
+    off.width = W;
+    off.height = H;
+
+    const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+    const lin = (t, a, b) => clamp((t - a) / (b - a));
+    const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+    const back = (p) => {
+      const c1 = 1.7, c3 = c1 + 1;
+      return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2);
+    };
+
+    function rr(x, y, w, h, r) {
+      X.beginPath();
+      X.roundRect(x, y, w, h, r);
+    }
+    function font(w, s, f = "Mukta") {
+      X.font = `${w} ${s}px ${f}`;
+    }
+    function wrap(text, maxW) {
+      const words = text.split(" "), lines = [];
+      let cur = "";
+      for (const w of words) {
+        const t = cur ? cur + " " + w : w;
+        if (X.measureText(t).width > maxW && cur) {
+          lines.push(cur);
+          cur = w;
+        } else cur = t;
+      }
+      if (cur) lines.push(cur);
+      return lines;
+    }
+
+    // ---------- the story ----------
+    const STEPS = [
+      {
+        n: "1",
+        title: "Send “scan” on WhatsApp",
+        sub: "You get a link for your class. Open it on your phone.",
+        from: 0,
+        to: 3.2,
+      },
+      {
+        n: "2",
+        title: "Turn the pages under the phone",
+        sub: "Each page is captured by itself. Roll numbers are read from the copy, so nothing is typed.",
+        from: 3.2,
+        to: 9.0,
+      },
+      {
+        n: "3",
+        title: "Tap Done. Copies sort themselves.",
+        sub: "Confident copies go for marking. Anything unsure waits for you: one tap fixes it.",
+        from: 9.0,
+        to: 12.1,
+      },
+    ];
+    // Pages under the camera: cover pages carry the student's name and roll number.
+    const PAGES = [{ cover: ["Riya Patil", "Roll 12"] }, {}, {}, { cover: ["Amit Shah", "Roll 13"] }, {}];
+    const CAPTURES = [3.95, 5.05, 6.05, 7.35, 8.4]; // when each page is taken
+    const TURNS = [[4.35, 4.85], [5.4, 5.9], [6.45, 7.05], [7.75, 8.25]]; // page i -> i+1
+    const WHO = [{ at: 4.25, until: 6.4, main: "Roll 12 · Riya Patil" }, {
+      at: 7.65,
+      until: 9.2,
+      main: "Roll 13 · Amit Shah",
+    }];
+
+    function background() {
+      const g = X.createLinearGradient(0, 0, W, H);
+      g.addColorStop(0, C.foam);
+      g.addColorStop(1, "#d6f4f7");
+      X.fillStyle = g;
+      X.fillRect(0, 0, W, H);
+      X.fillStyle = "rgba(28,198,216,0.10)";
+      X.beginPath();
+      X.arc(1060, 120, 260, 0, 7);
+      X.fill();
+    }
+
+    function pills(t) {
+      const names = ["Send scan", "Turn the pages", "Done"];
+      let x = 64;
+      font(700, 20);
+      STEPS.forEach((s, i) => {
+        const on = t >= s.from && t < s.to;
+        const label = `${s.n}  ${names[i]}`;
+        const w = X.measureText(label).width + 36;
+        rr(x, 40, w, 44, 22);
+        X.fillStyle = on ? C.sea : "rgba(255,255,255,0.8)";
+        X.fill();
+        if (!on) {
+          X.strokeStyle = "#cfe6ea";
+          X.lineWidth = 2;
+          X.stroke();
+        }
+        X.fillStyle = on ? "#fff" : C.muted;
+        X.fillText(label, x + 18, 69);
+        x += w + 12;
+      });
+    }
+
+    function stepText(t) {
+      for (const s of STEPS) {
+        const a = Math.min(lin(t, s.from, s.from + 0.45), 1 - lin(t, s.to - 0.35, s.to));
+        if (a <= 0) continue;
+        const dy = (1 - ease(lin(t, s.from, s.from + 0.45))) * 24;
+        X.save();
+        X.globalAlpha = a;
+        X.translate(0, dy);
+        X.fillStyle = C.mango;
+        X.beginPath();
+        X.arc(100, 186, 36, 0, 7);
+        X.fill();
+        font(800, 40, "Bricolage");
+        X.fillStyle = C.sea;
+        X.textAlign = "center";
+        X.fillText(s.n, 100, 200);
+        X.textAlign = "left";
+        font(800, 54, "Bricolage");
+        X.fillStyle = C.sea;
+        wrap(s.title, 560).forEach((l, i) => X.fillText(l, 64, 290 + i * 60));
+        const titleLines = wrap(s.title, 560).length;
+        font(400, 28);
+        X.fillStyle = C.muted;
+        wrap(s.sub, 580).forEach((l, i) => X.fillText(l, 64, 300 + titleLines * 60 + 16 + i * 38));
+        X.restore();
+      }
+    }
+
+    // Side view: phone on a stand over the copy (step 2).
+    function standDiagram(t) {
+      const a = Math.min(lin(t, 3.6, 4.1), 1 - lin(t, 8.7, 9.0));
+      if (a <= 0) return;
+      X.save();
+      X.globalAlpha = a;
+      X.translate(64, 560);
+      rr(0, 0, 520, 120, 20);
+      X.fillStyle = "rgba(255,255,255,0.85)";
+      X.fill();
+      X.strokeStyle = C.desk;
+      X.lineWidth = 5;
+      X.beginPath();
+      X.moveTo(24, 100);
+      X.lineTo(330, 100);
+      X.stroke(); // desk
+      X.fillStyle = C.paper;
+      rr(120, 90, 150, 9, 3);
+      X.fill();
+      X.strokeStyle = "#cfd8dc";
+      X.lineWidth = 1.5;
+      X.stroke(); // copy
+      X.strokeStyle = C.sea2;
+      X.lineWidth = 6;
+      X.lineCap = "round";
+      X.beginPath();
+      X.moveTo(60, 100);
+      X.lineTo(60, 26);
+      X.lineTo(150, 26);
+      X.stroke(); // stand
+      X.fillStyle = C.sea;
+      rr(150, 18, 110, 16, 6);
+      X.fill(); // phone
+      const cone = X.createLinearGradient(0, 34, 0, 92);
+      cone.addColorStop(0, "rgba(28,198,216,0.55)");
+      cone.addColorStop(1, "rgba(28,198,216,0.08)");
+      X.fillStyle = cone;
+      X.beginPath();
+      X.moveTo(200, 34);
+      X.lineTo(210, 34);
+      X.lineTo(280, 90);
+      X.lineTo(110, 90);
+      X.closePath();
+      X.fill();
+      font(700, 22);
+      X.fillStyle = C.sea;
+      X.fillText("Phone on a stand,", 350, 52);
+      font(400, 22);
+      X.fillStyle = C.muted;
+      X.fillText("or on a steel glass", 350, 82);
+      X.restore();
+    }
+
+    // ---------- the phone ----------
+    const PX = 800, PY = 70, PW = 330, PH = 620, SX = PX + 14, SY = PY + 14, SW = PW - 28, SH = PH - 28;
+
+    function phone(t) {
+      X.save();
+      X.shadowColor = "rgba(8,49,63,0.35)";
+      X.shadowBlur = 50;
+      X.shadowOffsetY = 24;
+      rr(PX, PY, PW, PH, 48);
+      X.fillStyle = C.sea;
+      X.fill();
+      X.restore();
+      X.save();
+      rr(SX, SY, SW, SH, 36);
+      X.clip();
+      const toScan = lin(t, 3.0, 3.5), toChat = lin(t, 8.85, 9.3);
+      if (toScan < 1) {
+        X.globalAlpha = 1;
+        chatOne(t);
+      }
+      if (toScan > 0 && toChat < 1) {
+        X.globalAlpha = toScan * (1 - toChat);
+        scanner(t);
+      }
+      if (toChat > 0) {
+        X.globalAlpha = toChat;
+        chatTwo(t);
+      }
+      X.restore();
+      X.fillStyle = "#0b2530";
+      rr(PX + PW / 2 - 50, PY + 22, 100, 24, 12);
+      X.fill(); // camera notch
+    }
+
+    function chatFrame(title) {
+      X.fillStyle = "#e6f2f3";
+      X.fillRect(SX, SY, SW, SH);
+      X.fillStyle = "rgba(7,123,144,0.07)";
+      for (let y = SY + 90; y < SY + SH; y += 26) {
+        for (let x = SX + 14 + ((y / 26) % 2) * 13; x < SX + SW; x += 26) {
+          X.beginPath();
+          X.arc(x, y, 2, 0, 7);
+          X.fill();
+        }
+      }
+      X.fillStyle = C.ink;
+      X.fillRect(SX, SY, SW, 86);
+      X.fillStyle = C.lagoon;
+      X.beginPath();
+      X.arc(SX + 34, SY + 58, 16, 0, 7);
+      X.fill();
+      font(700, 21);
+      X.fillStyle = "#fff";
+      X.fillText(title, SX + 60, SY + 65);
+    }
+
+    function bubble(x, y, w, lines, mine, a, scaleP) {
+      if (a <= 0) return 0;
+      const h = 18 + lines.length * 27;
+      X.save();
+      X.globalAlpha *= a;
+      const s = 0.85 + 0.15 * back(clamp(scaleP));
+      X.translate(mine ? x + w : x, y);
+      X.scale(s, s);
+      X.translate(mine ? -(x + w) : -x, -y);
+      X.shadowColor = "rgba(8,49,63,0.12)";
+      X.shadowBlur = 6;
+      X.shadowOffsetY = 2;
+      rr(x, y, w, h, 14);
+      X.fillStyle = mine ? "#d9fdd3" : "#fff";
+      X.fill();
+      X.shadowColor = "transparent";
+      lines.forEach((l, i) => {
+        const o = typeof l === "string" ? { text: l } : l;
+        font(o.bold ? 700 : 400, 20);
+        X.fillStyle = o.link ? C.ink : o.color || C.sea;
+        X.fillText(o.text, x + 14, y + 33 + i * 27);
+        if (o.link) {
+          const lw = X.measureText(o.text).width;
+          X.fillRect(x + 14, y + 37 + i * 27, lw, 1.5);
+        }
+      });
+      X.restore();
+      return h;
+    }
+
+    function typing(x, y, t) {
+      rr(x, y, 72, 40, 14);
+      X.fillStyle = "#fff";
+      X.fill();
+      for (let i = 0; i < 3; i++) {
+        X.fillStyle = `rgba(85,115,128,${0.35 + 0.65 * Math.abs(Math.sin(t * 6 + i))})`;
+        X.beginPath();
+        X.arc(x + 20 + i * 16, y + 20, 5, 0, 7);
+        X.fill();
+      }
+    }
+
+    function tap(x, y, t, at) {
+      const p = lin(t, at, at + 0.5);
+      if (p <= 0 || p >= 1) return;
+      X.save();
+      X.strokeStyle = `rgba(7,123,144,${1 - p})`;
+      X.lineWidth = 4;
+      X.beginPath();
+      X.arc(x, y, 10 + p * 40, 0, 7);
+      X.stroke();
+      X.fillStyle = `rgba(7,123,144,${0.35 * (1 - p)})`;
+      X.beginPath();
+      X.arc(x, y, 18, 0, 7);
+      X.fill();
+      X.restore();
+    }
+
+    function chatOne(t) {
+      chatFrame("Flairbary");
+      const a1 = lin(t, 0.35, 0.6);
+      bubble(SX + SW - 104, SY + 112, 88, ["scan"], true, a1, lin(t, 0.35, 0.75));
+      if (t > 0.75 && t < 1.25) typing(SX + 14, SY + 176, t);
+      bubble(
+        SX + 14,
+        SY + 176,
+        SW - 46,
+        [
+          { text: "Scan the copies of", bold: true },
+          { text: "8A Science:", bold: true },
+          { text: "flairbary.in/scan…", link: true },
+          "Put the phone on a stand",
+          "and turn the pages.",
+          { text: "No captions needed.", color: C.muted },
+        ],
+        false,
+        lin(t, 1.25, 1.5),
+        lin(t, 1.25, 1.65),
+      );
+      tap(SX + 96, SY + 266, t, 2.2);
+    }
+
+    function chatTwo(t) {
+      chatFrame("Flairbary");
+      if (t > 9.25 && t < 9.65) typing(SX + 14, SY + 112, t);
+      bubble(
+        SX + 14,
+        SY + 112,
+        SW - 46,
+        [
+          { text: "8A Science: 236 pages", bold: true },
+          { text: "sorted into 38 copies.", bold: true },
+          "37 sent for marking.",
+          { text: "To check: 1", color: "#8a5a00", bold: true },
+          { text: "flairbary.in/review…", link: true },
+        ],
+        false,
+        lin(t, 9.65, 9.9),
+        lin(t, 9.65, 10.05),
+      );
+      // The check-and-fix page slides up.
+      const p = ease(lin(t, 10.25, 10.75));
+      if (p <= 0) return;
+      const y = SY + SH - p * 250;
+      X.save();
+      X.shadowColor = "rgba(8,49,63,0.3)";
+      X.shadowBlur = 24;
+      rr(SX, y, SW, 270, 26);
+      X.fillStyle = "#fff";
+      X.fill();
+      X.restore();
+      X.fillStyle = C.mango;
+      X.fillRect(SX + 18, y + 26, 5, 96);
+      font(700, 21);
+      X.fillStyle = C.sea;
+      X.fillText("Needs a look", SX + 34, y + 44);
+      font(400, 17);
+      X.fillStyle = C.muted;
+      X.fillText("Roll number not clear: “15”?", SX + 34, y + 70);
+      X.fillStyle = C.paper;
+      rr(SX + 34, y + 84, 54, 70, 6);
+      X.fill();
+      X.strokeStyle = C.lagoon;
+      X.lineWidth = 3;
+      X.stroke();
+      X.strokeStyle = C.pen;
+      X.lineWidth = 2;
+      for (let i = 0; i < 5; i++) {
+        X.beginPath();
+        X.moveTo(SX + 42, y + 98 + i * 11);
+        X.lineTo(SX + 80 - (i % 2) * 10, y + 98 + i * 11);
+        X.stroke();
+      }
+      const done = t > 11.0;
+      rr(SX + 102, y + 100, SW - 124, 46, 23);
+      X.fillStyle = done ? C.sea : C.lagoon;
+      X.fill();
+      font(700, 19);
+      X.fillStyle = done ? "#fff" : C.sea;
+      X.textAlign = "center";
+      X.fillText(done ? "✓ Placed with roll 15" : "It's roll 15 · Om Joshi", SX + 102 + (SW - 124) / 2, y + 129);
+      X.textAlign = "left";
+      tap(SX + 102 + (SW - 124) / 2, y + 123, t, 10.75);
+    }
+
+    // The scanner: camera view of the copy, pages turned by hand, each page taken when still.
+    function pageAt(i) {
+      return PAGES[Math.min(i, PAGES.length - 1)];
+    }
+    function drawPage(x, y, w, h, page, seed) {
+      X.fillStyle = C.paper;
+      X.fillRect(x, y, w, h);
+      X.strokeStyle = "#d4e6ee";
+      X.lineWidth = 1;
+      for (let ly = y + 30; ly < y + h - 8; ly += 17) {
+        X.beginPath();
+        X.moveTo(x + 8, ly);
+        X.lineTo(x + w - 8, ly);
+        X.stroke();
+      }
+      X.strokeStyle = C.pen;
+      X.lineWidth = 2.2;
+      X.lineCap = "round";
+      let r = seed * 9301 + 49297;
+      const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+      const start = page.cover ? 3 : 0;
+      for (let k = start; k < 13; k++) {
+        let lx = x + 14 + rnd() * 10;
+        const ly = y + 27 + k * 17;
+        while (lx < x + w - 30 && rnd() > 0.08) {
+          const ww = 12 + rnd() * 30;
+          X.beginPath();
+          X.moveTo(lx, ly);
+          for (let q = 0; q < ww; q += 4) X.lineTo(lx + q, ly - 3 - 3 * Math.abs(Math.sin((lx + q + seed * 7) / 4)));
+          X.stroke();
+          lx += ww + 6 + rnd() * 6;
+        }
+      }
+      if (page.cover) {
+        X.font = "700 26px Caveat";
+        X.fillStyle = C.pen;
+        X.fillText(page.cover[0], x + 14, y + 30);
+        X.fillText(page.cover[1], x + w - 82, y + 30);
+      }
+    }
+
+    function scanner(t) {
+      X.fillStyle = "#0b1d24";
+      X.fillRect(SX, SY, SW, SH);
+      const cx = SX + 18, cy = SY + 120, cw = SW - 36, ch = 360;
+      X.fillStyle = C.desk;
+      X.fillRect(cx, cy, cw, ch);
+      X.save();
+      X.beginPath();
+      X.rect(cx, cy, cw, ch);
+      X.clip();
+      const pw = 200, ph = 280, px = cx + (cw - pw) / 2, py = cy + (ch - ph) / 2;
+      // Which page is showing, and the turn in progress.
+      let idx = 0, turnP = -1;
+      TURNS.forEach(([a, b], i) => {
+        if (t >= b) idx = i + 1;
+        else if (t >= a) {
+          idx = i;
+          turnP = lin(t, a, b);
+        }
+      });
+      const swapCopy = idx === 2 && turnP >= 0; // closing Riya's copy, Amit's copy goes under the camera
+      if (swapCopy) {
+        // Slide the old copy out and the new one in.
+        const e = ease(turnP);
+        drawPage(px - e * (cw + 40), py, pw, ph, pageAt(2), 3);
+        drawPage(px + (1 - e) * (cw + 40), py, pw, ph, pageAt(3), 4);
+      } else if (turnP >= 0) {
+        drawPage(px, py, pw, ph, pageAt(idx + 1), idx + 2);
+        const e = ease(turnP), sx = Math.cos(e * Math.PI);
+        X.save();
+        X.translate(px, py);
+        X.scale(sx >= 0 ? sx : -sx, 1);
+        if (sx >= 0) drawPage(0, 0, pw, ph, pageAt(idx), idx + 1);
+        else {
+          X.fillStyle = "#e9e4d8";
+          X.fillRect(0, 0, pw, ph);
+        }
+        X.restore();
+        X.fillStyle = "rgba(0,0,0,0.12)";
+        X.fillRect(px + Math.abs(sx) * pw, py, 6, ph);
+      } else drawPage(px, py, pw, ph, pageAt(idx), idx + 1);
+      // A hand turning the page.
+      if (turnP >= 0 && turnP <= 1) {
+        const hx = swapCopy ? px + pw + 40 - ease(turnP) * 80 : px + pw * (1 - ease(turnP)) + 10;
+        X.fillStyle = "#c98f6a";
+        X.beginPath();
+        X.ellipse(hx, py + ph * 0.62, 46, 64, -0.4, 0, 7);
+        X.fill();
+      }
+      X.restore();
+      // Frame guide.
+      X.setLineDash([8, 7]);
+      X.strokeStyle = "rgba(201,241,245,0.55)";
+      X.lineWidth = 2;
+      rr(cx + 14, cy + 14, cw - 28, ch - 28, 16);
+      X.stroke();
+      X.setLineDash([]);
+      // Top bar: class, page counter.
+      const n = CAPTURES.filter((c) => t >= c).length;
+      font(700, 20);
+      X.fillStyle = "#fff";
+      X.fillText("8A Science", SX + 22, SY + 66);
+      font(800, 22, "Bricolage");
+      X.textAlign = "right";
+      X.fillText(`${n}`, SX + SW - 82, SY + 66);
+      font(400, 16);
+      X.fillStyle = "#a9d6de";
+      X.fillText(n === 1 ? "page" : "pages", SX + SW - 22, SY + 66);
+      X.textAlign = "left";
+      // Status.
+      const justTook = CAPTURES.some((c) => t >= c && t < c + 0.45);
+      const turning = turnP >= 0;
+      const label = justTook ? "✓ Captured" : turning ? "Hold still…" : "Turn the page";
+      font(700, 17);
+      const lw = X.measureText(label).width + 30;
+      rr(SX + SW / 2 - lw / 2, SY + 84, lw, 32, 16);
+      X.fillStyle = justTook ? "rgba(7,123,144,0.95)" : "rgba(8,49,63,0.85)";
+      X.fill();
+      X.fillStyle = "#fff";
+      X.textAlign = "center";
+      X.fillText(label, SX + SW / 2, SY + 106);
+      X.textAlign = "left";
+      // Flash on capture.
+      for (const c of CAPTURES) {
+        const f = lin(t, c, c + 0.28);
+        if (f > 0 && f < 1) {
+          X.fillStyle = `rgba(255,255,255,${0.6 * (1 - f)})`;
+          X.fillRect(cx, cy, cw, ch);
+        }
+      }
+      // Who is this copy?
+      for (const w of WHO) {
+        const a = Math.min(lin(t, w.at, w.at + 0.3), 1 - lin(t, w.until - 0.3, w.until));
+        if (a <= 0) continue;
+        const y = SY + SH - 150 + (1 - ease(lin(t, w.at, w.at + 0.3))) * 20;
+        X.save();
+        X.globalAlpha *= a;
+        rr(SX + 14, y, SW - 28, 64, 16);
+        X.fillStyle = C.foam;
+        X.fill();
+        X.fillStyle = C.ink;
+        X.beginPath();
+        X.arc(SX + 44, y + 32, 16, 0, 7);
+        X.fill();
+        font(700, 18);
+        X.fillStyle = "#fff";
+        X.textAlign = "center";
+        X.fillText("✓", SX + 44, y + 38);
+        X.textAlign = "left";
+        font(800, 19, "Bricolage");
+        X.fillStyle = C.sea;
+        X.fillText(w.main, SX + 70, y + 30);
+        font(400, 15);
+        X.fillStyle = C.muted;
+        X.fillText("New copy", SX + 70, y + 51);
+        X.restore();
+      }
+      // Shutter and buttons.
+      X.strokeStyle = "#fff";
+      X.lineWidth = 4;
+      X.beginPath();
+      X.arc(SX + SW / 2, SY + SH - 46, 26, 0, 7);
+      X.stroke();
+      X.fillStyle = "#fff";
+      X.beginPath();
+      X.arc(SX + SW / 2, SY + SH - 46, 19, 0, 7);
+      X.fill();
+      rr(SX + SW - 92, SY + SH - 64, 74, 36, 18);
+      X.fillStyle = C.mango;
+      X.fill();
+      font(700, 17);
+      X.fillStyle = C.sea;
+      X.fillText("Done", SX + SW - 74, SY + SH - 40);
+      tap(SX + SW - 55, SY + SH - 46, t, 8.62);
+    }
+
+    function frame(t) {
+      background();
+      pills(t);
+      stepText(t);
+      standDiagram(t);
+      phone(t);
+    }
+
+    window.render = (t) => {
+      frame(t);
+      // Last half second: fade into the first frame so the loop is seamless.
+      const f = lin(t, T - 0.5, T);
+      if (f > 0) {
+        const keep = X;
+        const snap = X.getImageData(0, 0, W, H);
+        frame(0);
+        const start = X.getImageData(0, 0, W, H);
+        X.putImageData(snap, 0, 0);
+        const o = off.getContext("2d");
+        o.putImageData(start, 0, 0);
+        keep.save();
+        keep.globalAlpha = ease(f);
+        keep.drawImage(off, 0, 0);
+        keep.restore();
+      }
+      return cv.toDataURL("image/jpeg", 0.92);
+    };
+    window.ready = document.fonts.ready.then(() =>
+      Promise.all([
+        document.fonts.load("800 54px Bricolage"),
+        document.fonts.load("700 20px Mukta"),
+        document.fonts.load("400 20px Mukta"),
+        document.fonts.load("700 26px Caveat"),
+      ])
+    );
+    </script>
+  </body>
+</html>

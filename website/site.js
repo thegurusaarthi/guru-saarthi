@@ -896,4 +896,28 @@
       }, { threshold: 0.4 }).observe(sd);
     }
   }
+
+  // Scanning video: plays muted on a loop while on screen; paused for reduced motion; a button to pause or play.
+  $$(".demo-video").forEach((fig) => {
+    const v = $("video", fig), b = $(".vplay", fig);
+    let wanted = !reduce;
+    const show = () => {
+      b.classList.toggle("paused", v.paused);
+      b.setAttribute("aria-label", v.paused ? "Play the video" : "Pause the video");
+    };
+    v.addEventListener("play", show);
+    v.addEventListener("pause", show);
+    b.addEventListener("click", () => {
+      wanted = v.paused;
+      if (v.paused) v.play().catch(() => {});
+      else v.pause();
+    });
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver((es) => {
+        if (es[0].isIntersecting && wanted) v.play().catch(() => {});
+        else if (!es[0].isIntersecting) v.pause();
+      }, { threshold: 0.35 }).observe(fig);
+    }
+    show();
+  });
 })();

@@ -2,7 +2,7 @@
 
 import json
 
-from widgets import earn_block, life_slider, marked_copy, plan_finder, scan_block, sim_phone, time_calc
+from widgets import earn_block, life_slider, marked_copy, plan_finder, scan_block, scan_video, sim_phone, time_calc
 from graphics import (F_BOX, F_CHAT, F_CHECK, F_CLOCK, F_GIFT, F_GRAPH, F_PRACTICE, F_REPORT, F_TARGET, F_TWO,
                       F_UPLOAD, F_VOICE, ICON_PARENT, ICON_SCHOOL, ICON_TEACHER, LOGO, MARKED, PHOTO, READ_TWICE,
                       REPORT_ART, SCORE, WA_ICON, WAVE, tick)
@@ -246,6 +246,7 @@ def how(B: dict) -> str:
     </div>
   </div>
 </section>
+{scan_video("For teachers: scanning a class in 12 seconds")}
 <section style="padding-top:20px">
   <div class="wrap grid2" style="align-items:start">
     <div>
@@ -545,13 +546,14 @@ def teachers(B: dict) -> str:
   <div class="bubbles" data-bubbles="10"></div>
   <div class="wrap grid2">
     <div><h1>Check 40 copies before your chai gets cold</h1>
-      <p class="lead">Send photos on WhatsApp. Flairbary marks every answer with step marks, flags what it is unsure about, and sends parents their
-      reports for you.</p>
+      <p class="lead">Scan your class by turning pages under your phone. Flairbary marks every answer with step marks, flags what it is unsure
+      about, and sends parents their reports for you.</p>
       <div class="actions"><a class="btn" href="{wa(B, "Hi, I am a teacher")}">{WA_ICON}Start free on WhatsApp</a><a class="btn secondary" href="contact.html?role=tuition">Contact for pricing</a></div></div>
     <div><div class="stack" id="stack" role="img" aria-label="A pile of answer copies that fans out and shows each student's marks">{stack_copies()}</div>
       <p class="stack-hint">Move across the pile to fan it out · tap a copy to lift it</p></div>
   </div>
 </section>
+{scan_video()}
 <section style="padding-top:30px">
   <div class="wrap">
     {time_calc()}
@@ -620,6 +622,7 @@ def schools(B: dict) -> str:
       <p><strong>Suggestion:</strong> <span id="bd-do">{first[4]}</span></p></div></div>
   </div>
 </section>
+{scan_video("How your teachers send copies")}
 <section style="padding-top:30px">
   <div class="wrap">
     <div class="fblock reveal"><div><h2>For every standard</h2>

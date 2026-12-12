@@ -81,6 +81,26 @@ def scan_block() -> str:
       </div></div>"""
 
 
+# ---------------------------------------------------------------- scanning video (teachers, schools, how it works)
+
+def scan_video(title: str = "Scanning a class, in 12 seconds") -> str:
+    return f"""<section class="demo-band" id="scan-video">
+  <div class="wrap">
+    <div class="demo-grid">
+      <div class="reveal"><h2>{title}</h2>
+        <p class="lead">Send “scan” on WhatsApp, turn the pages under your phone, tap Done. The copies sort themselves by the roll
+        number written on each one.</p>
+        <ol class="demo-steps"><li>Send “scan”</li><li>Turn the pages</li><li>Tap Done</li></ol></div>
+      <figure class="demo-video reveal">
+        <video src="video/scan-demo.mp4" poster="video/scan-demo.jpg" muted loop playsinline preload="metadata"
+          aria-label="Twelve-second demo: a teacher sends scan on WhatsApp, turns the pages of answer copies under a phone on a stand, each page is captured and the roll number is shown, then the sorted list arrives on WhatsApp and one unsure page is fixed with a tap."></video>
+        <button type="button" class="vplay" aria-label="Pause the video"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/><path class="i-play" d="M8 5l11 7-11 7z"/></svg></button>
+      </figure>
+    </div>
+  </div>
+</section>"""
+
+
 # ---------------------------------------------------------------- parents: plan finder
 
 def plan_finder() -> str:
