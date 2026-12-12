@@ -65,7 +65,7 @@ export async function writeReport(ai: AIProvider, input: ReportInput, voiceLang:
       `Practice questions (translate them): ${JSON.stringify(r.practice_questions)}`,
       '"preview": 2 lines: total marks, and the single most important thing to fix.',
       `"full": total; then each question with marks and one line on where marks were lost; then the 3 practice questions numbered; then one handwriting/presentation tip; end with one encouraging line. Under ${maxChars} characters.`,
-      '"voice_script": what a kind teacher would say in about 60 seconds: total, two things done well, two things to fix, and one tip. No symbols or lists.',
+      '"voice_script": what a kind teacher would say in about 60 seconds: total, two things done well, two things to fix, and one tip. Only the words to be spoken to the parent: no title, no stage directions, no instructions about tone or voice, no symbols or lists.',
       'Return JSON {"preview": "...", "full": "...", "voice_script": "..."}.',
     ].join("\n\n"),
     temperature: 0.3,

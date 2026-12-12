@@ -59,7 +59,7 @@ export async function answerQuestion(ai: AIProvider, input: AssistantInput): Pro
         : "The question is in the attached voice note.",
       `Reply in ${LANG_NAMES[input.lang]}, in its native script.`,
       input.wantVoice
-        ? '"voice_script": the same answer as a teacher would say it in about 40 seconds, no symbols or lists.'
+        ? '"voice_script": the same answer as a teacher would say it in about 40 seconds: only the words to be spoken, no stage directions or tone instructions, no symbols or lists.'
         : '"voice_script": "".',
       'Return JSON {"text": "...", "voice_script": "...", "off_topic": false}. "text" under 900 characters, WhatsApp formatting (*bold*) sparingly.',
     ].join("\n\n"),

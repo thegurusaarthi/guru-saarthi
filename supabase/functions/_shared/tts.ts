@@ -33,7 +33,8 @@ export async function synthesize(cfg: TTSConfig, text: string, lang: Lang): Prom
   let res: Response;
   if (cfg.model) {
     res = await call(cfg, {
-      input: { text, prompt: "Speak warmly and clearly, like a kind teacher talking to a parent." },
+      // Only the words to be spoken: a style prompt can end up read out loud in the voice note.
+      input: { text },
       voice: { languageCode: locale, name: cfg.voice ?? "Kore", modelName: cfg.model },
       audioConfig,
     });
