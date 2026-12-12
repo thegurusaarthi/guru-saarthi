@@ -101,9 +101,9 @@ INDEX = f"""
   <h3>Parents and students · tuition classes, schools and junior colleges (Std 5 to 12)</h3>
   <div class="grid">
     <div class="card"><span class="tag">Free</span><div class="price">₹0</div>
-      <ul class="ticks"><li>Total marks after every test</li><li>Short summary of where marks were lost</li></ul></div>
+      <ul class="ticks"><li>Every copy checked, marks within 24 hours</li><li>Marks and the topic that needs practice</li><li>First full report free</li></ul></div>
     <div class="card"><span class="tag">Monthly</span><div class="price">₹149 <small>/ month</small></div>
-      <ul class="ticks"><li>Any 4 subjects</li><li>Detailed report after every test</li><li>3 voice notes daily and practice questions</li><li>Study helper for syllabus questions</li><li>Progress and weak-topic tracking</li><li>Copies kept for the school year (optional)</li></ul></div>
+      <ul class="ticks"><li>Any 4 subjects</li><li>Detailed report after every test</li><li>3 voice notes daily and practice questions</li><li>Marks within minutes</li><li>Study helper for syllabus questions</li><li>Live progress page and weak-topic tracking</li><li>Copies kept for the school year (optional)</li></ul></div>
     <div class="card featured"><span class="tag">Most chosen</span><div class="price">₹199 <small>/ month</small></div>
       <ul class="ticks"><li>All 8 subjects</li><li>Everything in the ₹149 plan</li><li>Upload school test copies too</li></ul></div>
     <div class="card"><span class="tag">Yearly</span><div class="price">₹1,499 <small>/ year</small></div>
@@ -113,33 +113,35 @@ INDEX = f"""
   <h3 style="margin-top:28px">Parents and students · degree colleges</h3>
   <div class="grid">
     <div class="card"><span class="tag">Free</span><div class="price">₹0</div>
-      <ul class="ticks"><li>Total marks after every test</li><li>Short summary of where marks were lost</li></ul></div>
+      <ul class="ticks"><li>Every copy checked, marks within 24 hours</li><li>Marks and the topic that needs practice</li><li>First full report free</li></ul></div>
     <div class="card"><span class="tag">Monthly</span><div class="price">₹349 <small>/ month</small></div>
-      <ul class="ticks"><li>Any 4 subjects</li><li>Detailed report after every test</li><li>3 voice notes daily and practice questions</li><li>Study helper, progress tracking and year-long storage (optional)</li></ul></div>
+      <ul class="ticks"><li>Any 4 subjects</li><li>Detailed report after every test</li><li>3 voice notes daily and practice questions</li><li>Marks within minutes, study helper, live progress page and year-long storage (optional)</li></ul></div>
     <div class="card featured"><span class="tag">Monthly</span><div class="price">₹499 <small>/ month</small></div>
       <ul class="ticks"><li>All subjects of your course</li><li>Everything in the ₹349 plan</li></ul></div>
     <div class="card"><span class="tag">Yearly</span><div class="price">₹2,499 <small>/ year</small></div>
       <ul class="ticks"><li>All subjects of your course for 12 months</li><li>Everything in the ₹499 plan</li></ul></div>
   </div>
-  <p class="note">Refer parents and earn: when 10 parents you refer start a paid plan and their 7-day refund period is over, you get ₹300 credit
+  <p class="note">Same child in a tuition class and a school or college? The plan for the second class is half price (₹75, ₹99 or ₹749 a
+  year; degree ₹175, ₹249 or ₹1,249 a year). The first payment covers only the days left on your current plan, then both renew together.<br>
+  Refer parents and earn: when 10 parents you refer start a paid plan and their 7-day refund period is over, you get ₹300 credit
   in your Flairbary account, usable for 5 months.</p>
 
   <h3 style="margin-top:28px">Tuition teachers</h3>
   <div class="grid">
     <div class="card"><span class="tag">Free</span><div class="price">₹0</div>
-      <ul class="ticks"><li>Unlimited copies for children whose parents subscribe</li><li>150 other copies a month</li><li>Class result sheet</li></ul></div>
+      <ul class="ticks"><li>Unlimited copies for children whose parents subscribe</li><li>150 other copies a month</li><li>Class result sheet</li><li>Private dashboard with charts</li></ul></div>
     <div class="card featured"><span class="tag">Teacher Pro</span><div class="price">₹499 <small>/ month</small></div>
-      <ul class="ticks"><li>Unlimited copies for children whose parents subscribe</li><li>Up to 1,000 other copies a month</li><li>Your own logo on reports</li><li>Subject-wise result sheet with detailed analysis and suggestions</li></ul></div>
+      <ul class="ticks"><li>Unlimited copies for children whose parents subscribe</li><li>Up to 1,000 other copies a month</li><li>Your own logo on reports</li><li>Subject-wise result sheet with detailed analysis and suggestions</li><li>Dashboard with suggestions, by WhatsApp or weekly email</li></ul></div>
   </div>
 
   <h3 style="margin-top:28px">Schools, junior colleges and degree colleges</h3>
   <div class="grid">
     <div class="card"><span class="tag">Schools &amp; junior colleges</span><div class="price">₹1,499 <small>/ standard / year</small></div>
-      <ul class="ticks"><li>Syllabus onboarding for the standard, any number of divisions</li><li>Unlimited copies for children whose parents subscribe</li><li>Up to 3,500 copies a month per division*</li><li>School's own logo on reports</li><li>Division and standard result sheets with subject-wise analysis and suggestions for teachers</li><li>Whole-school analysis and suggestions for the Principal</li></ul></div>
+      <ul class="ticks"><li>Syllabus onboarding for the standard, any number of divisions</li><li>Unlimited copies for children whose parents subscribe</li><li>Up to 3,500 copies a month per division*</li><li>School's own logo on reports</li><li>Division and standard result sheets with subject-wise analysis and suggestions for teachers</li><li>Whole-school analysis and suggestions for the Principal</li><li>Dashboards for teachers and the Principal, weekly email</li></ul></div>
     <div class="card"><span class="tag">Degree colleges</span><div class="price">₹2,499 <small>/ standard / year</small></div>
-      <ul class="ticks"><li>Syllabus onboarding for the year of the course, any number of divisions</li><li>Unlimited copies for students who subscribe</li><li>Up to 4,000 copies a month per division*</li><li>College's own logo on reports</li><li>Division and standard result sheets with subject-wise analysis and suggestions for teachers</li><li>Department-wide analysis and suggestions for the Head of Department</li></ul></div>
+      <ul class="ticks"><li>Syllabus onboarding for the year of the course, any number of divisions</li><li>Unlimited copies for students who subscribe</li><li>Up to 4,000 copies a month per division*</li><li>College's own logo on reports</li><li>Division and standard result sheets with subject-wise analysis and suggestions for teachers</li><li>Department-wide analysis and suggestions for the Head of Department</li><li>Dashboards for teachers and the HoD, weekly email</li></ul></div>
   </div>
-  <p class="note">* Each division starts with 500 copies a month for students without a paid plan, plus 100 more for every paying parent or
+  <p class="note">* Each division starts with 800 copies a month for students without a paid plan, plus 100 more for every paying parent or
   student in that division, up to the limit shown. Copies of subscribed students are always unlimited.<br>
   Tuition classes, schools and colleges earn 30% of the subscriptions of parents who join through them. Schools and colleges earn it for a
   division in any month in which at least half of that division has a paid plan.</p>
@@ -195,6 +197,15 @@ standard (or year of a degree course) for one academic year.</p>
 <p><strong>Copy limits.</strong> Copies of students on a paid plan are unlimited. Copies of other students count towards the monthly
 limit of the teacher's or institution's plan. For schools and colleges, each division starts with 500 such copies a month plus 100 for
 every paying parent or student in that division, up to the limit of the plan.</p>
+<p><strong>Second class for the same child.</strong> If a child on a paid plan is also linked through a second tuition class,
+school or college, full reports for that second class need the second-class plan at half the price of the child's plan. The first
+payment covers only the days left on the current plan; after that both plans renew on the same date. Without it, copies from the second
+class are still checked and the marks are shared.</p>
+<p><strong>Checking times.</strong> Copies of students on a paid plan are usually checked within minutes. Copies of other students are
+checked within 24 hours, usually sooner.</p>
+<p><strong>Dashboards and email.</strong> Teachers, Principals, Heads of Department and parents on a paid plan can open a private
+dashboard through a link sent on WhatsApp, valid for 7 days. Teachers and Principals may ask for the link by email every week. Do not
+forward these links: they show students' marks.</p>
 <p><strong>Fair use.</strong> Paid plans include up to 3 voice notes a day from the study helper, in addition to report voice notes.
 Written answers from the study helper are included within reasonable personal use. The study helper is for learning: it explains and
 gives hints, and it may decline to write out graded homework or test answers.</p>
@@ -255,6 +266,8 @@ India's Digital Personal Data Protection Act, 2023.</p>
 <li>Parent's chosen subjects and languages, and the date of consent.</li>
 <li>Payment status and plan. Card, UPI and bank details are handled by Zoho Payments, not by us.</li>
 <li>Questions asked to the study helper, and its answers, to provide the service and keep it safe.</li>
+<li>Email addresses that teachers, Principals and Heads of Department give us for the weekly dashboard email, sent through our email
+provider (Brevo).</li>
 <li>For schools and colleges: the institution's name, standards, divisions and the contact details of the staff who use the service.</li>
 </ul>
 
@@ -302,7 +315,7 @@ REFUND = f"""
 
 <h2>7-day full refund</h2>
 <p>If you are not happy, ask for a refund within 7 days of your first payment for any plan: parent and student plans (₹149, ₹199,
-₹349 or ₹499 monthly, ₹1,499 or ₹2,499 yearly), Teacher Pro (₹499 monthly), or the onboarding fee for schools and colleges (₹1,499 or
+₹349 or ₹499 monthly, ₹1,499 or ₹2,499 yearly, and second-class plans), Teacher Pro (₹499 monthly), or the onboarding fee for schools and colleges (₹1,499 or
 ₹2,499 per standard per year). We will refund the full amount, no questions asked.</p>
 <p>Referral credit is not refundable or exchangeable for cash. If a payment made partly with credit is refunded, the credit is returned
 to your Flairbary account with its original expiry date.</p>
@@ -377,6 +390,8 @@ See our <a href="privacy.html">Privacy Policy</a>.</p>
 </main>
 """
 
+DASHBOARD = (Path(__file__).parent / "dashboard_body.html").read_text(encoding="utf-8")
+
 PAGES = {
     "index.html": ("Flairbary – AI answer-copy checking on WhatsApp", INDEX,
                    "AI checks handwritten answer copies for Std 5–12 on WhatsApp, with reports for parents in their language."),
@@ -386,6 +401,7 @@ PAGES = {
     "refund.html": ("Refund & Cancellation Policy – Flairbary", REFUND, "Flairbary refund and cancellation policy."),
     "delivery.html": ("Service Delivery Policy – Flairbary", DELIVERY, "How Flairbary delivers its digital service."),
     "join.html": ("Join a class – Flairbary", JOIN, "Join your child's tuition class, school or college on Flairbary."),
+    "dashboard.html": ("Dashboard – Flairbary", DASHBOARD, "Your private Flairbary dashboard."),
 }
 
 for name, (title, body, desc) in PAGES.items():

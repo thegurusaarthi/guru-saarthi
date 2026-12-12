@@ -83,11 +83,39 @@ export function parentPlans(
   return { monthly: all ? PLANS.s_all : PLANS.s_four, yearly: PLANS.s_yearly };
 }
 
+// ---------- second enrolment of the same child ----------
+
+/** Half-price add-on when the same child is also enrolled through a second tuition class, school or college. */
+export const ADDON_PAISE: Record<Exclude<PlanCode, "teacher_pro">, number> = {
+  s_four: 7500,
+  s_all: 9900,
+  s_yearly: 74900,
+  d_four: 17500,
+  d_all: 24900,
+  d_yearly: 124900,
+};
+
+/** First add-on payment, pro-rated to the days left on the main plan (whole rupees, at least ₹1). */
+export function addonCharge(
+  mainPlan: PlanCode,
+  periodStart: Date,
+  periodEnd: Date,
+  now: Date,
+): { full_paise: number; charge_paise: number } {
+  if (mainPlan === "teacher_pro") throw new Error("no add-on for Teacher Pro");
+  const full = ADDON_PAISE[mainPlan];
+  const total = periodEnd.getTime() - periodStart.getTime();
+  const left = Math.max(0, periodEnd.getTime() - now.getTime());
+  const share = total > 0 ? Math.min(1, left / total) : 0;
+  const charge = Math.max(100, Math.round((full * share) / 100) * 100);
+  return { full_paise: full, charge_paise: charge };
+}
+
 // ---------- copy limits ----------
 
 export const TEACHER_FREE_COPIES = 150;
 export const TEACHER_PRO_COPIES = 1000;
-export const DIVISION_BASE_COPIES = 500;
+export const DIVISION_BASE_COPIES = 800;
 export const DIVISION_COPIES_PER_PAYING = 100;
 export const DIVISION_CAP: Record<InstitutionKind, number> = { school: 3500, jr_college: 3500, degree: 4000 };
 

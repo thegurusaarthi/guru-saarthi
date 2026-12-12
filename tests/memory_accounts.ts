@@ -1,11 +1,15 @@
 // In-memory Accounts for tests, sharing state with MemoryRepo.
 
-import type {
-  Accounts,
-  CopyStat,
-  Division,
-  Institution,
-  ResultSummary,
+import {
+  type Accounts,
+  type BatchItem,
+  type BatchItemInput,
+  type CopyStat,
+  type Division,
+  hashToken,
+  type Institution,
+  newToken,
+  type ResultSummary,
 } from "../supabase/functions/_shared/accounts.ts";
 import type { Credit } from "../supabase/functions/_shared/billing.ts";
 import type { Student } from "../supabase/functions/_shared/types.ts";
@@ -21,6 +25,11 @@ export class MemoryAccounts implements Accounts {
   usage = new Map<string, { text: number; voice: number }>();
   qualified = new Map<string, number>(); // referrer -> qualified referrals
   aiUsage: unknown[] = [];
+  tokens = new Map<string, { kind: string; subject_id: string; contact_id: string; expires_at: string }>();
+  emails = new Map<string, string>();
+  batchItems: BatchItem[] = [];
+  paperSuggestions = new Map<string, string>();
+  analyses = new Map<string, string>();
 
   constructor(private repo: MemoryRepo) {}
 
@@ -91,8 +100,11 @@ export class MemoryAccounts implements Accounts {
 
   async studentHasPlan(studentId: string) {
     return this.repo.links.some((l) =>
-      l.student_id === studentId && this.repo.activeSubs.has(`${l.parent_id}:${l.child_ref ?? studentId}`)
+      l.student_id === studentId && this.repo.activeSubs.has(`${l.parent_id}:${studentId}`)
     );
+  }
+  async parentHasPlan(parentId: string) {
+    return [...this.repo.activeSubs].some((k) => k.startsWith(`${parentId}:`));
   }
   async countQuotaCopies(scope: string, sinceIso: string) {
     return [...this.repo.copies.values()].filter((c) => c.quota_scope === scope && c.created_at >= sinceIso).length;
@@ -158,7 +170,20 @@ export class MemoryAccounts implements Accounts {
       }));
   }
 
-  async copyStats(f: { paperId?: string; institutionId?: string; sinceIso: string }): Promise<CopyStat[]> {
+  async teacherPapers(teacherId: string, limit: number) {
+    return [...this.repo.papers.values()].filter((p) => p.teacher_id === teacherId).reverse().slice(0, limit).map((
+      p,
+    ) => ({
+      id: p.id,
+      created_at: "2026-12-01T00:00:00Z",
+      subject: p.subject_name ?? p.subject,
+      standard: p.standard ? String(p.standard) : null,
+      suggestions: this.paperSuggestions.get(p.id) ?? null,
+    }));
+  }
+  async copyStats(
+    f: { paperId?: string; institutionId?: string; teacherId?: string; sinceIso: string },
+  ): Promise<CopyStat[]> {
     const out: CopyStat[] = [];
     for (const c of this.repo.copies.values()) {
       if (!c.result || c.total === null || c.created_at < f.sinceIso) continue;
@@ -167,6 +192,7 @@ export class MemoryAccounts implements Accounts {
       if (!s) continue;
       const d = s.division_id ? this.divisions.get(s.division_id) : undefined;
       if (f.institutionId && d?.institution_id !== f.institutionId) continue;
+      if (f.teacherId && (c.paper_id ? this.repo.papers.get(c.paper_id)?.teacher_id : null) !== f.teacherId) continue;
       const paper = c.paper_id ? this.repo.papers.get(c.paper_id) : undefined;
       out.push({
         division_id: s.division_id ?? null,
@@ -178,6 +204,8 @@ export class MemoryAccounts implements Accounts {
         max_total: c.max_total ?? 0,
         weakest_topic: c.result.weakest_topic,
         marks: c.result.marks.map((m) => ({ q: m.q, awarded: m.awarded, max: m.max })),
+        created_at: c.created_at,
+        paper_id: c.paper_id,
       });
     }
     return out;
@@ -192,6 +220,88 @@ export class MemoryAccounts implements Accounts {
   }
   async listTeacherIds() {
     return [...this.repo.teachers.keys()];
+  }
+  async createDashboardToken(
+    kind: "teacher" | "institution" | "parent",
+    subjectId: string,
+    contactId: string,
+    expiresAt: string,
+  ) {
+    const token = newToken();
+    this.tokens.set(await hashToken(token), {
+      kind,
+      subject_id: subjectId,
+      contact_id: contactId,
+      expires_at: expiresAt,
+    });
+    return token;
+  }
+  async setEmail(contactId: string, email: string | null) {
+    if (email) this.emails.set(contactId, email);
+    else this.emails.delete(contactId);
+  }
+  async addBatchItems(copyId: string, items: BatchItemInput[]) {
+    for (const i of items) {
+      this.batchItems.push({
+        ...i,
+        id: `bi_${++n}`,
+        copy_id: copyId,
+        status: "pending",
+        batch_name: null,
+        response: null,
+        error: null,
+      });
+    }
+  }
+  async pendingBatchItems(limit: number) {
+    return this.batchItems.filter((i) => i.status === "pending").slice(0, limit);
+  }
+  async markBatchSubmitted(ids: string[], name: string) {
+    for (const i of this.batchItems) {
+      if (ids.includes(i.id)) Object.assign(i, { status: "submitted", batch_name: name });
+    }
+  }
+  async submittedBatchNames() {
+    return [...new Set(this.batchItems.filter((i) => i.status === "submitted").map((i) => i.batch_name!))];
+  }
+  async saveBatchResult(id: string, r: { json?: unknown; error?: string }) {
+    const i = this.batchItems.find((x) => x.id === id);
+    if (i) Object.assign(i, r.error ? { status: "failed", error: r.error } : { status: "done", response: r.json });
+  }
+  async failBatch(name: string, error: string) {
+    const out = new Set<string>();
+    for (const i of this.batchItems) {
+      if (i.batch_name === name && i.status === "submitted") {
+        Object.assign(i, { status: "failed", error });
+        out.add(i.copy_id);
+      }
+    }
+    return [...out];
+  }
+  async batchItemsForCopy(copyId: string) {
+    return this.batchItems.filter((i) => i.copy_id === copyId);
+  }
+  async copyIdsOfBatch(name: string) {
+    return [...new Set(this.batchItems.filter((i) => i.batch_name === name).map((i) => i.copy_id))];
+  }
+  async emailRecipients() {
+    const out = [];
+    for (const [contact_id, email] of this.emails) {
+      const t = [...this.repo.teachers.values()].find((x) => x.contact_id === contact_id);
+      const inst = await this.getInstitutionByAdmin(contact_id);
+      if (t || inst) out.push({ contact_id, email, teacher_id: t?.id ?? null, institution_id: inst?.id ?? null });
+    }
+    return out;
+  }
+  async saveInstitutionAnalysis(id: string, analysis: string) {
+    this.analyses.set(id, analysis);
+    Object.assign(this.institutions.get(id)!, { analysis });
+  }
+  async listInstitutionIds() {
+    return [...this.institutions.keys()];
+  }
+  async savePaperSuggestions(paperId: string, text: string) {
+    this.paperSuggestions.set(paperId, text);
   }
   async logAiUsage(u: unknown) {
     this.aiUsage.push(u);

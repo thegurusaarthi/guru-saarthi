@@ -1,7 +1,17 @@
 // Supabase implementation of Accounts (institutions, limits, referral credit, study helper, analysis).
 
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
-import type { Accounts, CopyStat, Division, Institution, ResultSummary } from "./accounts.ts";
+import {
+  type Accounts,
+  type BatchItem,
+  type BatchItemInput,
+  type CopyStat,
+  type Division,
+  hashToken,
+  type Institution,
+  newToken,
+  type ResultSummary,
+} from "./accounts.ts";
 import type { Credit } from "./billing.ts";
 import type { MarkingResult, Parent, Student } from "./types.ts";
 
@@ -67,6 +77,9 @@ export class SupabaseAccounts implements Accounts {
     ) as Student;
   }
 
+  async parentHasPlan(parentId: string) {
+    return Boolean(must(await this.db.rpc("parent_has_plan", { p_parent: parentId })));
+  }
   async studentHasPlan(studentId: string) {
     return Boolean(must(await this.db.rpc("student_has_plan", { p_student: studentId })));
   }
@@ -156,12 +169,33 @@ export class SupabaseAccounts implements Accounts {
     }));
   }
 
-  async copyStats(f: { paperId?: string; institutionId?: string; sinceIso: string }) {
+  async teacherPapers(teacherId: string, limit: number) {
+    const rows = must(
+      await this.db.from("papers").select("id, created_at, subject, subject_name, standard, suggestions")
+        .eq("teacher_id", teacherId).order("created_at", { ascending: false }).limit(limit),
+    ) as {
+      id: string;
+      created_at: string;
+      subject: string | null;
+      subject_name: string | null;
+      standard: number | null;
+      suggestions: string | null;
+    }[];
+    return rows.map((r) => ({
+      id: r.id,
+      created_at: r.created_at,
+      subject: r.subject_name ?? r.subject,
+      standard: r.standard ? String(r.standard) : null,
+      suggestions: r.suggestions,
+    }));
+  }
+  async copyStats(f: { paperId?: string; institutionId?: string; teacherId?: string; sinceIso: string }) {
     const rows = must(
       await this.db.rpc("copy_stats", {
         p_paper: f.paperId ?? null,
         p_institution: f.institutionId ?? null,
         p_since: f.sinceIso,
+        p_teacher: f.teacherId ?? null,
       }),
     ) as {
       division_id: string | null;
@@ -172,8 +206,12 @@ export class SupabaseAccounts implements Accounts {
       total: number;
       max_total: number;
       result: MarkingResult | null;
+      created_at: string;
+      paper_id: string | null;
     }[];
     return rows.map((r): CopyStat => ({
+      created_at: r.created_at,
+      paper_id: r.paper_id,
       division_id: r.division_id,
       standard_label: r.standard_label,
       division_name: r.division_name,
@@ -205,6 +243,104 @@ export class SupabaseAccounts implements Accounts {
   }
   async listTeacherIds() {
     return (must(await this.db.from("teachers").select("id")) as { id: string }[]).map((r) => r.id);
+  }
+
+  async createDashboardToken(
+    kind: "teacher" | "institution" | "parent",
+    subjectId: string,
+    contactId: string,
+    expiresAt: string,
+  ) {
+    const token = newToken();
+    must(
+      await this.db.from("dashboard_tokens").insert({
+        token_hash: await hashToken(token),
+        kind,
+        subject_id: subjectId,
+        contact_id: contactId,
+        expires_at: expiresAt,
+      }),
+    );
+    return token;
+  }
+  async setEmail(contactId: string, email: string | null) {
+    must(await this.db.from("contacts").update({ email }).eq("id", contactId));
+  }
+
+  async addBatchItems(copyId: string, items: BatchItemInput[]) {
+    must(await this.db.from("ai_batch_items").insert(items.map((i) => ({ ...i, copy_id: copyId }))));
+  }
+  async pendingBatchItems(limit: number) {
+    return must(
+      await this.db.from("ai_batch_items").select("*").eq("status", "pending").order("created_at").limit(limit),
+    ) as BatchItem[];
+  }
+  async markBatchSubmitted(ids: string[], batchName: string) {
+    must(
+      await this.db.from("ai_batch_items").update({
+        status: "submitted",
+        batch_name: batchName,
+        submitted_at: new Date().toISOString(),
+      }).in("id", ids),
+    );
+  }
+  async submittedBatchNames() {
+    const rows = must(
+      await this.db.from("ai_batch_items").select("batch_name").eq("status", "submitted").not("batch_name", "is", null)
+        .limit(1000),
+    ) as { batch_name: string }[];
+    return [...new Set(rows.map((r) => r.batch_name))];
+  }
+  async saveBatchResult(id: string, r: { json?: unknown; error?: string }) {
+    must(
+      await this.db.from("ai_batch_items").update(
+        r.error ? { status: "failed", error: r.error } : { status: "done", response: r.json },
+      ).eq("id", id),
+    );
+  }
+  async failBatch(batchName: string, error: string) {
+    const rows = must(
+      await this.db.from("ai_batch_items").update({ status: "failed", error }).eq("batch_name", batchName)
+        .eq("status", "submitted").select("copy_id"),
+    ) as { copy_id: string }[];
+    return [...new Set(rows.map((r) => r.copy_id))];
+  }
+  async batchItemsForCopy(copyId: string) {
+    return must(
+      await this.db.from("ai_batch_items").select("*").eq("copy_id", copyId).order("created_at", { ascending: false }),
+    ) as BatchItem[];
+  }
+  async copyIdsOfBatch(batchName: string) {
+    const rows = must(
+      await this.db.from("ai_batch_items").select("copy_id").eq("batch_name", batchName),
+    ) as { copy_id: string }[];
+    return [...new Set(rows.map((r) => r.copy_id))];
+  }
+
+  async emailRecipients() {
+    const contacts = must(
+      await this.db.from("contacts").select("id, email").not("email", "is", null),
+    ) as { id: string; email: string }[];
+    const out = [];
+    for (const c of contacts) {
+      const inst = await this.getInstitutionByAdmin(c.id);
+      const t = must(
+        await this.db.from("teachers").select("id").eq("contact_id", c.id).maybeSingle(),
+      ) as { id: string } | null;
+      if (inst || t) {
+        out.push({ contact_id: c.id, email: c.email, teacher_id: t?.id ?? null, institution_id: inst?.id ?? null });
+      }
+    }
+    return out;
+  }
+  async saveInstitutionAnalysis(id: string, analysis: string, at: string) {
+    must(await this.db.from("institutions").update({ analysis, analysis_at: at }).eq("id", id));
+  }
+  async listInstitutionIds() {
+    return (must(await this.db.from("institutions").select("id")) as { id: string }[]).map((r) => r.id);
+  }
+  async savePaperSuggestions(paperId: string, text: string) {
+    must(await this.db.from("papers").update({ suggestions: text }).eq("id", paperId));
   }
 
   async logAiUsage(u: { role: string; model: string; input_tokens: number; output_tokens: number; purpose?: string }) {

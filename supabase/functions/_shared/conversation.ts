@@ -27,6 +27,8 @@ export interface EngineDeps {
   accounts: Accounts;
   /** Public website, for referral links. */
   siteUrl?: string;
+  /** Supabase functions base URL, e.g. https://<ref>.supabase.co/functions/v1 (for dashboard links). */
+  apiBase?: string;
   now?: () => Date;
 }
 
@@ -138,6 +140,38 @@ export function findDivision(divisions: Division[], input: string): Division | n
   return divisions.find((d) => divisionKey(d.standard_label, d.name) === want) ?? null;
 }
 
+const DASHBOARD_DAYS = 7;
+
+async function dashboardLink(
+  kind: "teacher" | "institution" | "parent",
+  subjectId: string,
+  contact: Contact,
+  deps: EngineDeps,
+): Promise<OutMsg> {
+  const now = (deps.now ?? (() => new Date()))();
+  const token = await deps.accounts.createDashboardToken(
+    kind,
+    subjectId,
+    contact.id,
+    new Date(now.getTime() + DASHBOARD_DAYS * 864e5).toISOString(),
+  );
+  const url = `${deps.siteUrl ?? SITE}/dashboard.html#t=${token}&api=${encodeURIComponent(deps.apiBase ?? "")}`;
+  return text(contact.wa_id, t(contact.ui_lang, "dashboard_link", { url }));
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
+
+async function emailCommand(contact: Contact, arg: string, deps: EngineDeps): Promise<OutMsg[]> {
+  const lang = contact.ui_lang;
+  if (arg.toLowerCase() === "off") {
+    await deps.accounts.setEmail(contact.id, null);
+    return [text(contact.wa_id, t(lang, "email_off"))];
+  }
+  if (!EMAIL_RE.test(arg) || arg.length > 120) return [text(contact.wa_id, t(lang, "email_invalid"))];
+  await deps.accounts.setEmail(contact.id, arg.toLowerCase());
+  return [text(contact.wa_id, t(lang, "email_saved", { email: arg.toLowerCase() }))];
+}
+
 function divisionList(divisions: Division[]): string {
   return divisions.map((d) => `${d.standard_label}${d.name}`).join(", ");
 }
@@ -169,14 +203,17 @@ export async function handleMessage(msg: InMsg, deps: EngineDeps): Promise<OutMs
   const staff = body.match(/^staff\s+([a-z0-9]{6})$/i);
   if (staff) return await staffJoin(contact, staff[1].toUpperCase(), deps);
 
-  // Principal or Head of Department: whole-institution analysis.
-  if (/^(school |college |department )?report$/i.test(body)) {
+  // Principal or Head of Department: whole-institution analysis and dashboard.
+  if (/^(school |college |department )?(report|dashboard)$/i.test(body)) {
     const inst = await deps.accounts.getInstitutionByAdmin(contact.id);
     if (inst) {
+      if (/dashboard$/i.test(body)) return [await dashboardLink("institution", inst.id, contact, deps)];
       await repo.enqueue("institution_report", { institution_id: inst.id, contact_id: contact.id });
       return [];
     }
   }
+  const email = body.match(/^email\s+(\S+)$/i);
+  if (email && contact.role !== "parent") return await emailCommand(contact, email[1], deps);
 
   // Language pick from the very first menu.
   if (msg.replyId?.startsWith("ui_lang:")) {
@@ -386,6 +423,7 @@ async function teacherFlow(
     }
     return [text(to, readyText(contact, teacher.referral_code, teacher.consent_link_code, deps))];
   }
+  if (lower === "dashboard") return [await dashboardLink("teacher", teacher.id, contact, deps)];
   if (lower === "pro" && !teacher.institution_id) {
     await repo.enqueue("send_teacher_pro", { teacher_id: teacher.id, contact_id: contact.id });
     return [];
@@ -404,7 +442,10 @@ async function teacherFlow(
       if (blocked) return [text(to, blocked)];
       await repo.updateCopy(open.id, { status: "queued" });
       await repo.enqueue("mark_copy", { copy_id: open.id });
-      return [text(to, t(lang, "copy_done", { roll: open.roll ?? "", pages: open.pages }))];
+      const batch = (await repo.getCopy(open.id))?.priority === "batch";
+      return [
+        text(to, t(lang, batch ? "copy_queued_free" : "copy_done", { roll: open.roll ?? "", pages: open.pages })),
+      ];
     }
     await repo.enqueue("draft_scheme", { paper_id: open.id, teacher_contact_id: contact.id });
     return [text(to, t(lang, "paper_done"))];
@@ -443,7 +484,10 @@ async function checkCopyLimit(
   const { repo, accounts } = deps;
   const copy = await repo.getCopy(copyId);
   if (!copy?.student_id) return null;
-  if (await accounts.studentHasPlan(copy.student_id)) return null;
+  if (await accounts.studentHasPlan(copy.student_id)) {
+    await repo.updateCopy(copyId, { priority: "instant" });
+    return null;
+  }
   const now = (deps.now ?? (() => new Date()))();
   const lang = (await repo.getContact(teacher.contact_id))?.ui_lang ?? "en";
   let scope: string;
@@ -466,7 +510,8 @@ async function checkCopyLimit(
     await repo.updateCopy(copyId, { status: "over_limit" });
     return t(lang, "quota_reached", { n: allowance, roll, more });
   }
-  await repo.updateCopy(copyId, { quota_scope: scope });
+  // Students without a plan are checked too, in batch mode (half the AI cost, results within 24 hours).
+  await repo.updateCopy(copyId, { quota_scope: scope, priority: "batch" });
   return null;
 }
 
@@ -793,6 +838,15 @@ async function parentFlow(
       const parent = await repo.getOrCreateParent(contact.id);
       await repo.updateParent(parent.id, { voice_lang: l });
       await repo.updateContact(contact.id, { state: "p_ready", state_data: {} });
+      const added = (await repo.getParentLinks(parent.id)).find((x) => x.student.id === sd.student_id);
+      if (added?.child_ref && (await accounts.parentHasPlan(parent.id))) {
+        // Same child, second class, while a plan is running: offer the half-price add-on.
+        await repo.enqueue("send_plans", {
+          contact_id: contact.id,
+          parent_id: parent.id,
+          student_id: added.student.id,
+        });
+      }
       return [text(to, t(lang, "parent_ready"))];
     }
   }
@@ -802,11 +856,13 @@ async function parentFlow(
   const open = sd.open as { id: string; pages: number } | undefined;
   const links = await repo.getParentLinks(parent.id);
   const link = links[0];
-  const subscribed = link ? await repo.hasActiveSubscription(parent.id, link.student.id) : false;
+  // Study helper, voice notes, referrals, storage and the dashboard need any active plan;
+  // full reports and uploads are per class (a second class needs the half-price add-on).
+  const subscribed = link ? await accounts.parentHasPlan(parent.id) : false;
 
   if (msg.type === "image" || msg.type === "document") {
     if (!msg.mediaId || !link) return [text(to, t(lang, "invalid"))];
-    if (!subscribed) return [text(to, t(lang, "need_plan"))];
+    if (!(await repo.hasActiveSubscription(parent.id, link.student.id))) return [text(to, t(lang, "need_plan"))];
     const path = await deps.media.saveWhatsAppMedia(msg.mediaId, `p/${parent.id}`);
     const caption = (msg.text ?? "").trim();
     const degree = link.student.track === "degree";
@@ -870,6 +926,19 @@ async function parentFlow(
   if (lower === "plans" || msg.replyId === "plans") {
     await repo.enqueue("send_plans", { contact_id: contact.id, parent_id: parent.id });
     return [];
+  }
+  if (msg.replyId?.startsWith("addon:")) {
+    await repo.enqueue("send_plans", {
+      contact_id: contact.id,
+      parent_id: parent.id,
+      plan: "addon",
+      student_id: msg.replyId.slice(6),
+    });
+    return [];
+  }
+  if (lower === "dashboard" || lower === "progress") {
+    if (!subscribed) return [text(to, t(lang, "need_plan"))];
+    return [await dashboardLink("parent", parent.id, contact, deps)];
   }
   if (msg.replyId?.startsWith("plan:")) {
     await repo.enqueue("send_plans", { contact_id: contact.id, parent_id: parent.id, plan: msg.replyId.slice(5) });

@@ -43,13 +43,16 @@ The last three let the **Deploy to Supabase** workflow push the database and fun
 
 Optional:
 
-| Secret                                                         | Purpose                                                                                                 |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `GEMINI_MODEL_READ`, `GEMINI_MODEL_MARK`, `GEMINI_MODEL_WRITE` | Override model ids (default `gemini-3.5-flash-lite`). Check the exact ids in AI Studio.                 |
-| `TTS_ENABLED`                                                  | Voice notes are on by default (Google Cloud WaveNet voices); set `false` to turn them off.              |
-| `TTS_MODEL`, `TTS_VOICE`                                       | Optional: a Gemini-TTS model id and voice instead of WaveNet (costs several times more per note).       |
-| `TTS_API_KEY`                                                  | Optional: a separate Google Cloud key with the Text-to-Speech API enabled (defaults to the Gemini key). |
-| `SITE_URL`                                                     | Website for referral links, default `https://flairbary.in`.                                             |
+| Secret                                                         | Purpose                                                                                                                             |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `GEMINI_MODEL_READ`, `GEMINI_MODEL_MARK`, `GEMINI_MODEL_WRITE` | Override model ids (default `gemini-3.5-flash-lite`). Check the exact ids in AI Studio.                                             |
+| `TTS_ENABLED`                                                  | Voice notes are on by default (Google Cloud WaveNet voices); set `false` to turn them off.                                          |
+| `TTS_MODEL`, `TTS_VOICE`                                       | Optional: a Gemini-TTS model id and voice instead of WaveNet (costs several times more per note).                                   |
+| `TTS_API_KEY`                                                  | Optional: a separate Google Cloud key with the Text-to-Speech API enabled (defaults to the Gemini key).                             |
+| `SITE_URL`                                                     | Website for referral links, default `https://flairbary.in`.                                                                         |
+| `GEMINI_BATCH`                                                 | Copies of students without a plan use Gemini batch mode (half price, within 24 hours). `false` checks them at once.                 |
+| `BREVO_API_KEY`, `EMAIL_FROM`                                  | Weekly dashboard email (Brevo free plan, 300 emails a day). Verify the sender address (default `help@flairbary.in`) in Brevo first. |
+| `DASHBOARD_ORIGINS`                                            | Websites allowed to load dashboards, default `https://flairbary.in,https://www.flairbary.in`.                                       |
 
 ## 4. WhatsApp (Meta)
 
@@ -103,6 +106,12 @@ Fallback: fixed payment links made by hand in Zoho, as secrets `ZOHO_STATIC_LINK
 `ZOHO_STATIC_LINK_PRO` (plans are then activated by hand).
 
 Refunds: after refunding in Zoho, set `refunded_at` on the subscription row so the refund is not counted as a referral.
+
+## 6a. Dashboards
+
+The `dashboard` function serves the data and `website/dashboard.html` (on flairbary.in) shows it. Teachers send
+`dashboard`, Principals / HoDs send `dashboard`, parents on a plan send `dashboard` or `progress`; each gets a private
+link valid for 7 days. Teachers and Principals can send `email name@example.com` for the link every Monday.
 
 ## 6b. Onboarding a school or college (Supabase → SQL Editor)
 

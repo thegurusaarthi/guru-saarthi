@@ -20,7 +20,7 @@ const en: Dict = {
   teacher_ready:
     "You're all set, {name}! ✅\n\nYour referral code: *{ref}*\n\nShare this link in your parents' WhatsApp group so parents can join and give consent:\n{parentLink}\n\nTo check copies:\n1. Send photos of the question paper with the caption *paper*. Add the answer key with the caption *key* if you have it.\n2. Send each student's answer pages with the caption = roll number (for example *12*). Send more pages without a caption.\n3. Type *done* when a student's pages are complete.\n\nType *help* any time.",
   help_teacher:
-    "Commands:\n• photo with caption *paper* – start a new question paper\n• photo with caption *key* – add answer key pages\n• photo with caption = roll number – start a student's copy\n• *done* – finish the current copy or paper\n• *ok 12* – accept flagged answers for roll 12\n• *fix 12 q3 2 reason* – change roll 12, question 3 to 2 marks\n• *sheet* – result sheet for the latest paper\n• *code* – show your parent link again\n• *pro* – Teacher Pro, ₹499/month\n• photo with caption *logo* – your logo on reports (Pro)",
+    "Commands:\n• photo with caption *paper* – start a new question paper\n• photo with caption *key* – add answer key pages\n• photo with caption = roll number – start a student's copy\n• *done* – finish the current copy or paper\n• *ok 12* – accept flagged answers for roll 12\n• *fix 12 q3 2 reason* – change roll 12, question 3 to 2 marks\n• *sheet* – result sheet for the latest paper\n• *code* – show your parent link again\n• *dashboard* – private dashboard with charts and suggestions\n• *email you@example.com* – dashboard link by email every Monday\n• *pro* – Teacher Pro, ₹499/month\n• photo with caption *logo* – your logo on reports (Pro)",
   paper_started: "Question paper received (page {n}). Send more pages, or type *done*.",
   key_added: "Answer key page {n} received. Type *done* when finished.",
   paper_done: "Paper saved ✅ I'm preparing the marking scheme and will send it to you for one-tap approval.",
@@ -53,7 +53,7 @@ const en: Dict = {
     "Done ✅ After every test you will get your child's marks here for free, and the first full report is free too.\nPaid plans give a full report after every test, 3 voice notes a day, practice questions and a study helper for any syllabus question.\nType *plans* to see plans. Type *help* for all options.",
   invalid: "Sorry, I didn't understand that. Type *help* for options.",
   help_parent:
-    "Options:\n• *plans* – see paid plans\n• ask any question about the syllabus, or how to help your child (paid plans; send a voice note or write *voice* for a spoken answer)\n• *refer* – invite other parents and earn credit\n• *storage* – keep copies for the whole school year\n• *language* – change report or voice language\n• *subjects* – change subjects\n• send a photo of a school test copy with the subject as caption (paid plans)\n• *cancel* – stop your plan renewing\n• *optout* – don't use corrected answers for learning\n• *delete* – remove your data",
+    "Options:\n• *plans* – see paid plans\n• ask any question about the syllabus, or how to help your child (paid plans; send a voice note or write *voice* for a spoken answer)\n• *refer* – invite other parents and earn credit\n• *storage* – keep copies for the whole school year\n• *language* – change report or voice language\n• *subjects* – change subjects\n• send a photo of a school test copy with the subject as caption (paid plans)\n• *cancel* – stop your plan renewing\n• *optout* – don't use corrected answers for learning\n• *delete* – remove your data\n• *dashboard* – your child's progress page (paid plans)",
   photo_retake:
     "This photo is hard to read ({issues}). Please retake it: flat page, good light, whole page in the frame, no shadow.",
   cancel_done:
@@ -61,7 +61,7 @@ const en: Dict = {
   optout_done: "Done. Your child's answers will not be used to improve the checker.",
   delete_requested: "Your request to delete your data is recorded. It will be completed within 7 days.",
   help_staff:
-    "Commands:\n• *class 8A* – choose the class you are checking\n• photo with caption *paper*, then *key* – question paper and answer key\n• photo with caption = roll number – a student's copy; *done* when finished\n• *ok 12* / *fix 12 q3 2 reason* – confirm or change marks\n• *sheet* – result sheet for the latest paper\n• *code* – parent link for the current class",
+    "Commands:\n• *class 8A* – choose the class you are checking\n• photo with caption *paper*, then *key* – question paper and answer key\n• photo with caption = roll number – a student's copy; *done* when finished\n• *ok 12* / *fix 12 q3 2 reason* – confirm or change marks\n• *sheet* – result sheet for the latest paper\n• *code* – parent link for the current class\n• *dashboard* – private dashboard with charts and suggestions\n• *email you@example.com* – dashboard link by email every Monday",
   staff_joined:
     "Welcome to {school} on Flairbary ✅\nFirst choose the class you are checking, for example *class 8A*.\nClasses: {list}",
   division_set:
@@ -109,6 +109,20 @@ const en: Dict = {
   teacher_month: "Flairbary in {month}: {copies} copies checked, about {hours} hours of checking saved ✅",
   teacher_month_earn: "You earned ₹{amount} from parent plans this month.",
   sheet_none: "No checked copies for the latest paper yet.",
+  addon_offer:
+    "{child} is now linked to this class too. Reports, voice notes and help for this class's tests need the second-class plan at half price: ₹{full} per period. For the days left on your current plan (until {date}) it is ₹{amount}; after that both renew together.\nWithout it, copies from this class are still checked and you get the marks.",
+  btn_addon: "Add for ₹{amount}",
+  addon_label: "Second class for {child} until {date}",
+  addon_active: "✅ Paid with your referral credit. Full reports for {child}'s second class are on until {date}.",
+  copy_queued_free:
+    "Roll {roll}: {pages} page(s) received ✅ This student has no Flairbary plan, so marks come within 24 hours (usually sooner). Students on a plan get marks in minutes.",
+  free_summary:
+    "{child}: {total}/{max} in {subject}.{weak}\nFor the full report, a voice note and the study helper, choose a plan.",
+  free_summary_weak: " Needs practice: {topic}.",
+  dashboard_link: "Your private Flairbary dashboard (valid for 7 days, please don't forward):\n{url}",
+  email_saved: "✅ Email saved. You'll get the dashboard link every Monday at {email}. Send *email off* to stop.",
+  email_off: "✅ Weekly email stopped.",
+  email_invalid: "Please send it like this: *email name@example.com*",
 };
 
 const mr: Dict = {
@@ -125,7 +139,7 @@ const mr: Dict = {
   teacher_ready:
     "सर्व तयार आहे, {name}! ✅\n\nआपला रेफरल कोड: *{ref}*\n\nपालकांच्या WhatsApp ग्रुपमध्ये ही लिंक पाठवा, म्हणजे पालक जोडले जातील आणि संमती देतील:\n{parentLink}\n\nउत्तरपत्रिका तपासण्यासाठी:\n1. प्रश्नपत्रिकेचे फोटो *paper* या कॅप्शनसह पाठवा. उत्तरसूची असल्यास *key* कॅप्शनसह पाठवा.\n2. प्रत्येक विद्यार्थ्याची पाने रोल नंबरच्या कॅप्शनसह पाठवा (उदा. *12*). पुढील पाने कॅप्शनशिवाय पाठवा.\n3. सर्व पाने पाठवून झाल्यावर *done* लिहा.\n\nमदतीसाठी कधीही *help* लिहा.",
   help_teacher:
-    "आदेश:\n• *paper* कॅप्शनसह फोटो – नवीन प्रश्नपत्रिका\n• *key* कॅप्शनसह फोटो – उत्तरसूचीची पाने\n• रोल नंबर कॅप्शनसह फोटो – विद्यार्थ्याची उत्तरपत्रिका\n• *done* – सध्याची उत्तरपत्रिका किंवा प्रश्नपत्रिका पूर्ण\n• *ok 12* – रोल 12 ची तपासणी मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 ला 2 गुण\n• *sheet* – शेवटच्या प्रश्नपत्रिकेचा निकाल-पत्रक\n• *code* – पालकांची लिंक पुन्हा पहा\n• *pro* – Teacher Pro, ₹499/महिना\n• *logo* कॅप्शनसह फोटो – अहवालावर आपला लोगो (Pro)",
+    "आदेश:\n• *paper* कॅप्शनसह फोटो – नवीन प्रश्नपत्रिका\n• *key* कॅप्शनसह फोटो – उत्तरसूचीची पाने\n• रोल नंबर कॅप्शनसह फोटो – विद्यार्थ्याची उत्तरपत्रिका\n• *done* – सध्याची उत्तरपत्रिका किंवा प्रश्नपत्रिका पूर्ण\n• *ok 12* – रोल 12 ची तपासणी मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 ला 2 गुण\n• *sheet* – शेवटच्या प्रश्नपत्रिकेचा निकाल-पत्रक\n• *code* – पालकांची लिंक पुन्हा पहा\n• *pro* – Teacher Pro, ₹499/महिना\n• *logo* कॅप्शनसह फोटो – अहवालावर आपला लोगो (Pro)\n• *dashboard* – आलेख आणि सूचनांसह खाजगी डॅशबोर्ड\n• *email you@example.com* – दर सोमवारी ईमेलवर डॅशबोर्ड लिंक",
   paper_started: "प्रश्नपत्रिका मिळाली (पान {n}). आणखी पाने पाठवा किंवा *done* लिहा.",
   key_added: "उत्तरसूचीचे पान {n} मिळाले. पूर्ण झाल्यावर *done* लिहा.",
   paper_done: "प्रश्नपत्रिका जतन झाली ✅ गुणदान योजना तयार करून मंजुरीसाठी आपल्याला पाठवत आहोत.",
@@ -157,7 +171,7 @@ const mr: Dict = {
     "झाले ✅ प्रत्येक चाचणीनंतर मुलाचे गुण इथे मोफत मिळतील, आणि पहिला संपूर्ण अहवालही मोफत आहे.\nपेड प्लॅनमध्ये प्रत्येक चाचणीनंतर संपूर्ण अहवाल, दिवसाला 3 व्हॉइस नोट्स, सरावाचे प्रश्न आणि अभ्यासक्रमातील कोणत्याही प्रश्नासाठी अभ्यास-मदतनीस मिळतो.\nप्लॅन पाहण्यासाठी *plans* लिहा. सर्व पर्यायांसाठी *help* लिहा.",
   invalid: "क्षमस्व, समजले नाही. पर्यायांसाठी *help* लिहा.",
   help_parent:
-    "पर्याय:\n• *plans* – पेड प्लॅन पहा\n• अभ्यासक्रमाबद्दल किंवा मुलाला कशी मदत करावी याबद्दल कोणताही प्रश्न विचारा (पेड प्लॅन; बोलून उत्तरासाठी व्हॉइस नोट पाठवा किंवा *voice* लिहा)\n• *refer* – इतर पालकांना आमंत्रित करा आणि क्रेडिट मिळवा\n• *storage* – संपूर्ण शैक्षणिक वर्षासाठी उत्तरपत्रिका जपून ठेवा\n• *language* – अहवाल किंवा व्हॉइसची भाषा बदला\n• *subjects* – विषय बदला\n• शाळेच्या चाचणीच्या उत्तरपत्रिकेचा फोटो विषयाच्या नावासह पाठवा (पेड प्लॅन)\n• *cancel* – प्लॅनचे नूतनीकरण थांबवा\n• *optout* – दुरुस्त केलेली उत्तरे सुधारणेसाठी वापरू नका\n• *delete* – आपली माहिती हटवा",
+    "पर्याय:\n• *plans* – पेड प्लॅन पहा\n• अभ्यासक्रमाबद्दल किंवा मुलाला कशी मदत करावी याबद्दल कोणताही प्रश्न विचारा (पेड प्लॅन; बोलून उत्तरासाठी व्हॉइस नोट पाठवा किंवा *voice* लिहा)\n• *refer* – इतर पालकांना आमंत्रित करा आणि क्रेडिट मिळवा\n• *storage* – संपूर्ण शैक्षणिक वर्षासाठी उत्तरपत्रिका जपून ठेवा\n• *language* – अहवाल किंवा व्हॉइसची भाषा बदला\n• *subjects* – विषय बदला\n• शाळेच्या चाचणीच्या उत्तरपत्रिकेचा फोटो विषयाच्या नावासह पाठवा (पेड प्लॅन)\n• *cancel* – प्लॅनचे नूतनीकरण थांबवा\n• *optout* – दुरुस्त केलेली उत्तरे सुधारणेसाठी वापरू नका\n• *delete* – आपली माहिती हटवा\n• *dashboard* – मुलाच्या प्रगतीचे पान (पेड प्लॅन)",
   photo_retake:
     "हा फोटो वाचायला अवघड आहे ({issues}). कृपया पुन्हा काढा: पान सपाट, चांगला प्रकाश, संपूर्ण पान फ्रेममध्ये, सावली नको.",
   cancel_done:
@@ -165,7 +179,7 @@ const mr: Dict = {
   optout_done: "ठीक आहे. आपल्या पाल्याची उत्तरे तपासणी सुधारण्यासाठी वापरली जाणार नाहीत.",
   delete_requested: "डेटा हटवण्याची आपली विनंती नोंदवली आहे. 7 दिवसांत पूर्ण होईल.",
   help_staff:
-    "आदेश:\n• *class 8A* – आपण तपासत असलेला वर्ग निवडा\n• *paper*, नंतर *key* कॅप्शनसह फोटो – प्रश्नपत्रिका आणि उत्तरसूची\n• रोल नंबर कॅप्शनसह फोटो – विद्यार्थ्याची उत्तरपत्रिका; पूर्ण झाल्यावर *done*\n• *ok 12* / *fix 12 q3 2 कारण* – गुण मान्य करा किंवा बदला\n• *sheet* – शेवटच्या प्रश्नपत्रिकेचे निकाल-पत्रक\n• *code* – सध्याच्या वर्गाची पालक-लिंक",
+    "आदेश:\n• *class 8A* – आपण तपासत असलेला वर्ग निवडा\n• *paper*, नंतर *key* कॅप्शनसह फोटो – प्रश्नपत्रिका आणि उत्तरसूची\n• रोल नंबर कॅप्शनसह फोटो – विद्यार्थ्याची उत्तरपत्रिका; पूर्ण झाल्यावर *done*\n• *ok 12* / *fix 12 q3 2 कारण* – गुण मान्य करा किंवा बदला\n• *sheet* – शेवटच्या प्रश्नपत्रिकेचे निकाल-पत्रक\n• *code* – सध्याच्या वर्गाची पालक-लिंक\n• *dashboard* – आलेख आणि सूचनांसह खाजगी डॅशबोर्ड\n• *email you@example.com* – दर सोमवारी ईमेलवर डॅशबोर्ड लिंक",
   staff_joined: "Flairbary वर {school} मध्ये आपले स्वागत ✅\nआधी आपण तपासत असलेला वर्ग निवडा, उदा. *class 8A*.\nवर्ग: {list}",
   division_set: "आता वर्ग {division} तपासत आहोत ✅\nया वर्गाच्या पालकांसाठी लिंक:\n{link}\nप्रश्नपत्रिका *paper* कॅप्शनसह पाठवा.",
   division_unknown: "हा वर्ग सापडला नाही. *class* आणि यापैकी एक लिहा: {list}",
@@ -209,6 +223,19 @@ const mr: Dict = {
   teacher_month: "{month} मध्ये Flairbary: {copies} उत्तरपत्रिका तपासल्या, सुमारे {hours} तास वाचले ✅",
   teacher_month_earn: "या महिन्यात पालकांच्या प्लॅनमधून आपण ₹{amount} कमावले.",
   sheet_none: "शेवटच्या प्रश्नपत्रिकेच्या अजून कोणत्याही उत्तरपत्रिका तपासलेल्या नाहीत.",
+  addon_offer:
+    "{child} आता या वर्गाशीही जोडले गेले आहेत. या वर्गाच्या चाचण्यांचे अहवाल, व्हॉइस नोट्स आणि मदतीसाठी दुसऱ्या वर्गाचा प्लॅन अर्ध्या किमतीत आहे: ₹{full} प्रति कालावधी. सध्याच्या प्लॅनचे उरलेले दिवस ({date} पर्यंत) फक्त ₹{amount}; त्यानंतर दोन्ही एकत्र नूतनीकरण होतील.\nहा प्लॅन न घेतल्यासही या वर्गाच्या उत्तरपत्रिका तपासल्या जातील आणि गुण मिळतील.",
+  btn_addon: "₹{amount} मध्ये जोडा",
+  addon_label: "{child} चा दुसरा वर्ग, {date} पर्यंत",
+  addon_active: "✅ आपल्या रेफरल क्रेडिटने पेमेंट झाले. {child} च्या दुसऱ्या वर्गाचे संपूर्ण अहवाल {date} पर्यंत सुरू आहेत.",
+  copy_queued_free:
+    "रोल {roll}: {pages} पान(ने) मिळाली ✅ या विद्यार्थ्याचा Flairbary प्लॅन नाही, त्यामुळे गुण 24 तासांत (बहुतेक लवकर) मिळतील. प्लॅन असलेल्या विद्यार्थ्यांना काही मिनिटांत गुण मिळतात.",
+  free_summary: "{child}: {subject} मध्ये {total}/{max}.{weak}\nसंपूर्ण अहवाल, व्हॉइस नोट आणि अभ्यास-मदतनीससाठी प्लॅन निवडा.",
+  free_summary_weak: " सराव हवा: {topic}.",
+  dashboard_link: "आपला खाजगी Flairbary डॅशबोर्ड (7 दिवस वैध, कृपया पुढे पाठवू नका):\n{url}",
+  email_saved: "✅ ईमेल जतन केला. दर सोमवारी {email} वर डॅशबोर्डची लिंक येईल. थांबवण्यासाठी *email off* पाठवा.",
+  email_off: "✅ साप्ताहिक ईमेल थांबवला.",
+  email_invalid: "कृपया असे पाठवा: *email name@example.com*",
 };
 
 const hi: Dict = {
@@ -225,7 +252,7 @@ const hi: Dict = {
   teacher_ready:
     "सब तैयार है, {name}! ✅\n\nआपका रेफ़रल कोड: *{ref}*\n\nअभिभावकों के WhatsApp ग्रुप में यह लिंक भेजें, ताकि अभिभावक जुड़ें और सहमति दें:\n{parentLink}\n\nकॉपी जाँचने के लिए:\n1. प्रश्नपत्र की फ़ोटो *paper* कैप्शन के साथ भेजें। उत्तर कुंजी हो तो *key* कैप्शन के साथ भेजें।\n2. हर छात्र के पन्ने रोल नंबर वाले कैप्शन के साथ भेजें (जैसे *12*)। अगले पन्ने बिना कैप्शन भेजें।\n3. सारे पन्ने भेजने के बाद *done* लिखें।\n\nमदद के लिए कभी भी *help* लिखें।",
   help_teacher:
-    "कमांड:\n• *paper* कैप्शन के साथ फ़ोटो – नया प्रश्नपत्र\n• *key* कैप्शन के साथ फ़ोटो – उत्तर कुंजी के पन्ने\n• रोल नंबर कैप्शन के साथ फ़ोटो – छात्र की कॉपी\n• *done* – मौजूदा कॉपी या प्रश्नपत्र पूरा\n• *ok 12* – रोल 12 की जाँच मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 को 2 अंक\n• *sheet* – पिछले प्रश्नपत्र की रिज़ल्ट शीट\n• *code* – अभिभावक लिंक फिर देखें\n• *pro* – Teacher Pro, ₹499/महीना\n• *logo* कैप्शन के साथ फ़ोटो – रिपोर्ट पर आपका लोगो (Pro)",
+    "कमांड:\n• *paper* कैप्शन के साथ फ़ोटो – नया प्रश्नपत्र\n• *key* कैप्शन के साथ फ़ोटो – उत्तर कुंजी के पन्ने\n• रोल नंबर कैप्शन के साथ फ़ोटो – छात्र की कॉपी\n• *done* – मौजूदा कॉपी या प्रश्नपत्र पूरा\n• *ok 12* – रोल 12 की जाँच मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 को 2 अंक\n• *sheet* – पिछले प्रश्नपत्र की रिज़ल्ट शीट\n• *code* – अभिभावक लिंक फिर देखें\n• *pro* – Teacher Pro, ₹499/महीना\n• *logo* कैप्शन के साथ फ़ोटो – रिपोर्ट पर आपका लोगो (Pro)\n• *dashboard* – चार्ट और सुझावों वाला निजी डैशबोर्ड\n• *email you@example.com* – हर सोमवार ईमेल पर डैशबोर्ड लिंक",
   paper_started: "प्रश्नपत्र मिला (पन्ना {n})। और पन्ने भेजें या *done* लिखें।",
   key_added: "उत्तर कुंजी का पन्ना {n} मिला। पूरा होने पर *done* लिखें।",
   paper_done: "प्रश्नपत्र सहेज लिया ✅ अंक-योजना तैयार करके मंज़ूरी के लिए आपको भेज रहे हैं।",
@@ -256,14 +283,14 @@ const hi: Dict = {
     "हो गया ✅ हर टेस्ट के बाद बच्चे के अंक यहाँ मुफ़्त मिलेंगे, और पहली पूरी रिपोर्ट भी मुफ़्त है।\nपेड प्लान में हर टेस्ट के बाद पूरी रिपोर्ट, रोज़ 3 वॉइस नोट, अभ्यास प्रश्न और सिलेबस के किसी भी सवाल के लिए स्टडी हेल्पर मिलता है।\nप्लान देखने के लिए *plans* लिखें। सभी विकल्पों के लिए *help* लिखें।",
   invalid: "माफ़ कीजिए, समझ नहीं आया। विकल्पों के लिए *help* लिखें।",
   help_parent:
-    "विकल्प:\n• *plans* – पेड प्लान देखें\n• सिलेबस या बच्चे की मदद कैसे करें, इस बारे में कोई भी सवाल पूछें (पेड प्लान; बोलकर जवाब के लिए वॉइस नोट भेजें या *voice* लिखें)\n• *refer* – दूसरे अभिभावकों को बुलाएँ और क्रेडिट पाएँ\n• *storage* – पूरे शैक्षणिक वर्ष के लिए कॉपियाँ रखें\n• *language* – रिपोर्ट या वॉइस की भाषा बदलें\n• *subjects* – विषय बदलें\n• स्कूल टेस्ट की कॉपी का फ़ोटो विषय के नाम के साथ भेजें (पेड प्लान)\n• *cancel* – प्लान का नवीनीकरण रोकें\n• *optout* – सुधारे गए उत्तरों का उपयोग सुधार के लिए न करें\n• *delete* – अपना डेटा हटाएँ",
+    "विकल्प:\n• *plans* – पेड प्लान देखें\n• सिलेबस या बच्चे की मदद कैसे करें, इस बारे में कोई भी सवाल पूछें (पेड प्लान; बोलकर जवाब के लिए वॉइस नोट भेजें या *voice* लिखें)\n• *refer* – दूसरे अभिभावकों को बुलाएँ और क्रेडिट पाएँ\n• *storage* – पूरे शैक्षणिक वर्ष के लिए कॉपियाँ रखें\n• *language* – रिपोर्ट या वॉइस की भाषा बदलें\n• *subjects* – विषय बदलें\n• स्कूल टेस्ट की कॉपी का फ़ोटो विषय के नाम के साथ भेजें (पेड प्लान)\n• *cancel* – प्लान का नवीनीकरण रोकें\n• *optout* – सुधारे गए उत्तरों का उपयोग सुधार के लिए न करें\n• *delete* – अपना डेटा हटाएँ\n• *dashboard* – बच्चे की प्रगति का पेज (पेड प्लान)",
   photo_retake: "यह फ़ोटो पढ़ना मुश्किल है ({issues})। कृपया दोबारा लें: पन्ना सीधा, अच्छी रोशनी, पूरा पन्ना फ़्रेम में, छाया नहीं।",
   cancel_done:
     "आपका प्लान आगे रिन्यू नहीं होगा। भुगतान की गई अवधि के अंत तक रिपोर्ट मिलती रहेंगी। पहले भुगतान के 7 दिनों के भीतर हों तो पूरे रिफ़ंड के लिए help@flairbary.in पर ईमेल करें।",
   optout_done: "ठीक है। आपके बच्चे के उत्तर जाँच सुधारने में इस्तेमाल नहीं होंगे।",
   delete_requested: "डेटा हटाने का आपका अनुरोध दर्ज हो गया है। 7 दिनों में पूरा होगा।",
   help_staff:
-    "कमांड:\n• *class 8A* – जिस कक्षा की कॉपियाँ जाँच रहे हैं वह चुनें\n• *paper*, फिर *key* कैप्शन के साथ फ़ोटो – प्रश्नपत्र और उत्तर कुंजी\n• रोल नंबर कैप्शन के साथ फ़ोटो – छात्र की कॉपी; पूरा होने पर *done*\n• *ok 12* / *fix 12 q3 2 कारण* – अंक मान्य करें या बदलें\n• *sheet* – पिछले प्रश्नपत्र की रिज़ल्ट शीट\n• *code* – मौजूदा कक्षा की अभिभावक लिंक",
+    "कमांड:\n• *class 8A* – जिस कक्षा की कॉपियाँ जाँच रहे हैं वह चुनें\n• *paper*, फिर *key* कैप्शन के साथ फ़ोटो – प्रश्नपत्र और उत्तर कुंजी\n• रोल नंबर कैप्शन के साथ फ़ोटो – छात्र की कॉपी; पूरा होने पर *done*\n• *ok 12* / *fix 12 q3 2 कारण* – अंक मान्य करें या बदलें\n• *sheet* – पिछले प्रश्नपत्र की रिज़ल्ट शीट\n• *code* – मौजूदा कक्षा की अभिभावक लिंक\n• *dashboard* – चार्ट और सुझावों वाला निजी डैशबोर्ड\n• *email you@example.com* – हर सोमवार ईमेल पर डैशबोर्ड लिंक",
   staff_joined:
     "Flairbary पर {school} में आपका स्वागत है ✅\nपहले जिस कक्षा की कॉपियाँ जाँच रहे हैं उसे चुनें, जैसे *class 8A*.\nकक्षाएँ: {list}",
   division_set: "अब कक्षा {division} की जाँच ✅\nइस कक्षा के अभिभावकों के लिए लिंक:\n{link}\nप्रश्नपत्र *paper* कैप्शन के साथ भेजें।",
@@ -305,6 +332,19 @@ const hi: Dict = {
   teacher_month: "{month} में Flairbary: {copies} कॉपियाँ जाँची गईं, लगभग {hours} घंटे बचे ✅",
   teacher_month_earn: "इस महीने अभिभावकों के प्लान से आपने ₹{amount} कमाए।",
   sheet_none: "पिछले प्रश्नपत्र की अभी कोई कॉपी जाँची नहीं गई है।",
+  addon_offer:
+    "{child} अब इस कक्षा से भी जुड़ गए हैं। इस कक्षा के टेस्ट की रिपोर्ट, वॉइस नोट और मदद के लिए दूसरी कक्षा का प्लान आधी कीमत पर है: ₹{full} प्रति अवधि। मौजूदा प्लान के बचे दिनों ({date} तक) के लिए सिर्फ़ ₹{amount}; उसके बाद दोनों एक साथ नवीनीकृत होंगे।\nयह प्लान न लेने पर भी इस कक्षा की कॉपियाँ जाँची जाएँगी और अंक मिलेंगे।",
+  btn_addon: "₹{amount} में जोड़ें",
+  addon_label: "{child} की दूसरी कक्षा, {date} तक",
+  addon_active: "✅ आपके रेफ़रल क्रेडिट से भुगतान हुआ। {child} की दूसरी कक्षा की पूरी रिपोर्ट {date} तक चालू है।",
+  copy_queued_free:
+    "रोल {roll}: {pages} पन्ने मिले ✅ इस छात्र का Flairbary प्लान नहीं है, इसलिए अंक 24 घंटे में (अक्सर जल्दी) मिलेंगे। प्लान वाले छात्रों को अंक कुछ मिनटों में मिलते हैं।",
+  free_summary: "{child}: {subject} में {total}/{max}।{weak}\nपूरी रिपोर्ट, वॉइस नोट और स्टडी हेल्पर के लिए प्लान चुनें।",
+  free_summary_weak: " अभ्यास चाहिए: {topic}।",
+  dashboard_link: "आपका निजी Flairbary डैशबोर्ड (7 दिन मान्य, कृपया आगे न भेजें):\n{url}",
+  email_saved: "✅ ईमेल सेव हो गया। हर सोमवार {email} पर डैशबोर्ड लिंक आएगी। रोकने के लिए *email off* भेजें।",
+  email_off: "✅ साप्ताहिक ईमेल बंद।",
+  email_invalid: "कृपया ऐसे भेजें: *email name@example.com*",
 };
 
 const DICTS: Partial<Record<Lang, Dict>> = { en, mr, hi };

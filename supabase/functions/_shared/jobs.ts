@@ -2,11 +2,13 @@
 // the Edge Function time limit; long work is split across jobs.
 
 import type { Accounts } from "./accounts.ts";
-import type { AIProvider, ImagePart } from "./ai.ts";
+import { type AIProvider, type AIRequest, type ImagePart, RecordingAI } from "./ai.ts";
+import type { BatchClient } from "./batch.ts";
 import { institutionNumbers, institutionSuggestions, sheetNumbers, sheetText, teacherSuggestions } from "./analysis.ts";
 import { answerQuestion } from "./assistant.ts";
 import {
   addMonths,
+  addonCharge,
   applyCredits,
   commissionFor,
   type CommissionSource,
@@ -24,11 +26,12 @@ import {
   VOICE_REPLIES_PER_DAY,
 } from "./billing.ts";
 import { subjectName, t } from "./i18n.ts";
-import { draftScheme, runPipeline } from "./marking.ts";
+import { draftScheme, readCopy, runPipeline } from "./marking.ts";
 import type { PaymentGateway } from "./payments.ts";
 import type { MediaStore, Repo } from "./repo.ts";
 import { teacherSummary, writeReport } from "./report.ts";
 import { type Lang, type OutMsg, type SchemeItem, SUBJECTS } from "./types.ts";
+import type { PlanCode } from "./billing.ts";
 
 export interface Sender {
   send(msg: OutMsg): Promise<void>;
@@ -50,6 +53,9 @@ export interface SubscriptionRow {
   credit_used_paise: number;
   activated_at: string | null;
   refunded_at: string | null;
+  current_period_end: string | null;
+  period_start: string | null;
+  main_subscription_id: string | null;
 }
 
 export interface JobDeps {
@@ -60,6 +66,13 @@ export interface JobDeps {
   sender: Sender;
   tts?: (text: string, lang: Lang) => Promise<Uint8Array>;
   payments?: PaymentGateway;
+  /** Gemini batch mode for copies of students without a plan; when absent they are checked straight away. */
+  batch?: BatchClient;
+  /** Weekly email with the dashboard link (Brevo); optional. */
+  email?: (to: string, subject: string, html: string) => Promise<void>;
+  /** Links in emails: website and Supabase functions base. */
+  siteUrl?: string;
+  apiBase?: string;
   /** Extra DB operations the Repo interface does not cover. */
   ops: {
     createSubscription(s: {
@@ -71,7 +84,12 @@ export interface JobDeps {
       track: string;
       referrer_parent_id?: string | null;
       credit_used_paise?: number;
+      main_subscription_id?: string | null;
     }): Promise<string>;
+    /** The parent's active plan for exactly this student record. */
+    findActiveSub(parentId: string, studentId: string): Promise<SubscriptionRow | null>;
+    /** Did this student record ever have a half-price add-on (so renewals offer it again)? */
+    hadAddon(parentId: string, studentId: string): Promise<boolean>;
     attachPaymentLink(subscriptionId: string, linkId: string): Promise<void>;
     getSubscription(id: string): Promise<SubscriptionRow | null>;
     activateSubscription(id: string, periodEnd: Date, activatedAt: Date): Promise<void>;
@@ -116,7 +134,14 @@ export async function runJob(kind: string, payload: Record<string, unknown>, dep
     case "draft_scheme":
       return await jobDraftScheme(payload.paper_id as string, deps);
     case "mark_copy":
-      return await jobMarkCopy(payload.copy_id as string, Number(payload.waits ?? 0), deps);
+      return await jobMarkCopy(payload.copy_id as string, Number(payload.waits ?? 0), deps, {
+        fromBatch: Boolean(payload.from_batch),
+        instant: Boolean(payload.instant),
+      });
+    case "batch_tick":
+      return await jobBatchTick(deps);
+    case "weekly_digest":
+      return await jobWeeklyDigest(deps);
     case "send_report":
       return await jobSendReport(payload.copy_id as string, deps);
     case "send_plans":
@@ -125,6 +150,7 @@ export async function runJob(kind: string, payload: Record<string, unknown>, dep
         payload.parent_id as string,
         (payload.plan as string | undefined) ?? null,
         deps,
+        (payload.student_id as string | undefined) ?? null,
       );
     case "send_teacher_pro":
       return await jobSendTeacherPro(payload.teacher_id as string, payload.contact_id as string, deps);
@@ -192,12 +218,43 @@ async function jobDraftScheme(paperId: string, deps: JobDeps) {
 
 // ---------- marking ----------
 
-async function jobMarkCopy(copyId: string, waits: number, deps: JobDeps) {
-  const { repo, media, ai, sender } = deps;
+/** Replays the two readings that came back from batch mode; everything else goes to the live model. */
+class ReplayAI implements AIProvider {
+  constructor(private live: AIProvider, private readings: { A: unknown; B: unknown }) {}
+  json<T>(req: AIRequest): Promise<T> {
+    if (req.purpose === "photo_check") return Promise.resolve({ pages: [{ readable: true, issues: [] }] } as T);
+    if (req.purpose === "read") {
+      return Promise.resolve(structuredClone(req.temperature ? this.readings.B : this.readings.A) as T);
+    }
+    return this.live.json<T>(req);
+  }
+}
+
+async function jobMarkCopy(
+  copyId: string,
+  waits: number,
+  deps: JobDeps,
+  opts: { fromBatch?: boolean; instant?: boolean } = {},
+) {
+  const { repo, media, sender, accounts } = deps;
+  let ai = deps.ai;
   const copy = await repo.getCopy(copyId);
   if (!copy) return;
   const uploader = await waOf(repo, copy.uploaded_by);
-  const pages = await loadPages(media, copy.page_paths);
+  const useBatch = copy.priority === "batch" && Boolean(deps.batch) && !opts.fromBatch && !opts.instant;
+  let pages: ImagePart[] = [];
+  if (opts.fromBatch) {
+    const items = await accounts.batchItemsForCopy(copyId);
+    const a = items.find((i) => i.variant === "A" && i.status === "done");
+    const b = items.find((i) => i.variant === "B" && i.status === "done");
+    if (!a || !b) {
+      // Batch did not deliver both readings: check it the normal way instead.
+      return await jobMarkCopy(copyId, waits, deps, { instant: true });
+    }
+    ai = new ReplayAI(deps.ai, { A: a.response, B: b.response });
+  } else {
+    pages = await loadPages(media, copy.page_paths);
+  }
   const paper = copy.paper_id ? await repo.getPaper(copy.paper_id) : null;
   const student = copy.student_id ? await repo.getStudentById(copy.student_id) : null;
   const teacherId = paper?.teacher_id ?? student?.teacher_id ?? null;
@@ -221,6 +278,30 @@ async function jobMarkCopy(copyId: string, waits: number, deps: JobDeps) {
     board = board ?? drafted.board;
     standard = standard ?? drafted.standard;
     subject = subject ?? drafted.subject;
+  }
+
+  if (useBatch) {
+    try {
+      // Record the two reading requests, upload the pages once, and queue them for the next batch.
+      const rec = new RecordingAI({ answers: [] });
+      const ctx = {
+        subject,
+        questionLabels: scheme.map((x) => x.q),
+        handwritingNotes: student?.handwriting_notes ?? [],
+      };
+      await readCopy(rec, pages, ctx, "A");
+      await readCopy(rec, pages, ctx, "B");
+      const bodies = await deps.batch!.prepare(rec.requests);
+      const model = deps.batch!.model("read");
+      await accounts.addBatchItems(copyId, [
+        { variant: "A", model, body: bodies[0] },
+        { variant: "B", model, body: bodies[1] },
+      ]);
+      await repo.updateCopy(copyId, { status: "batch_wait" });
+      return;
+    } catch (e) {
+      console.error("batch prepare failed, checking now instead", e);
+    }
   }
 
   await repo.updateCopy(copyId, { status: "marking" });
@@ -308,6 +389,24 @@ async function jobSendReport(copyId: string, deps: JobDeps) {
       if (courseSubject && p.course_subjects?.length && !p.course_subjects.includes(courseSubject)) continue;
     } else if (subject && p.subjects.length && !p.subjects.includes(subject)) continue;
     const full = p.subscribed || !p.free_report_used;
+    if (!full) {
+      // Free summary from a template: no AI cost.
+      const r = copy.result;
+      const lang = p.parent.report_lang;
+      await sender.send({
+        kind: "buttons",
+        to: p.wa_id,
+        body: t(lang, "free_summary", {
+          child: student.display_name ?? `Roll ${student.roll_no}`,
+          total: r.total,
+          max: r.max_total,
+          subject: courseSubject ?? (subject ? subjectName(lang, subject) : "the test"),
+          weak: r.weakest_topic ? t(lang, "free_summary_weak", { topic: r.weakest_topic }) : "",
+        }),
+        buttons: [{ id: "plans", title: "Full report 🔓" }],
+      });
+      continue;
+    }
     const report = await writeReport(ai, {
       lang: p.parent.report_lang,
       childName: student.display_name,
@@ -321,7 +420,7 @@ async function jobSendReport(copyId: string, deps: JobDeps) {
       brand,
       maxChars: logoImage ? 950 : 1200,
     }, p.parent.voice_lang);
-    if (full) {
+    {
       const body = p.subscribed ? report.full : `${report.full}\n\n${t(p.parent.report_lang, "free_report_note")}`;
       if (logoImage && sender.sendImage && body.length <= 1024) await sender.sendImage(p.wa_id, logoImage, body);
       else await sender.send({ kind: "text", to: p.wa_id, body: brand ? `*${brand}*\n${body}` : body });
@@ -333,28 +432,43 @@ async function jobSendReport(copyId: string, deps: JobDeps) {
         }
       }
       if (!p.subscribed) await repo.updateParentLink(p.parent.id, student.id, { free_report_used: true });
-    } else {
-      await sender.send({
-        kind: "buttons",
-        to: p.wa_id,
-        body: report.preview,
-        buttons: [{ id: "plans", title: "Full report 🔓" }],
-      });
     }
   }
 }
 
 // ---------- payments ----------
 
-async function jobSendPlans(contactId: string, parentId: string, planCode: string | null, deps: JobDeps) {
+async function jobSendPlans(
+  contactId: string,
+  parentId: string,
+  planCode: string | null,
+  deps: JobDeps,
+  studentId: string | null = null,
+) {
   const { repo, sender, payments, ops, accounts } = deps;
   const { wa, lang } = await waOf(repo, contactId);
   const links = await repo.getParentLinks(parentId);
-  const link = links[0];
-  if (!link || !payments) {
+  if (!links.length || !payments) {
     await sender.send({ kind: "text", to: wa, body: t(lang, "invalid") });
     return;
   }
+
+  // Same child enrolled a second time (tuition + school/college): offer the half-price add-on.
+  if (planCode === "addon" || !planCode) {
+    const candidates = studentId ? links.filter((l) => l.student.id === studentId) : links;
+    for (const l of candidates) {
+      if (!l.child_ref) continue;
+      if (await ops.findActiveSub(parentId, l.student.id)) continue;
+      const main = await ops.findActiveSub(parentId, l.child_ref);
+      if (!main || !isPlanCode(main.plan) || main.plan === "teacher_pro" || !main.current_period_end) continue;
+      return await sendAddon(contactId, parentId, l, main, planCode === "addon", deps);
+    }
+    if (planCode === "addon") {
+      await sender.send({ kind: "text", to: wa, body: t(lang, "invalid") });
+      return;
+    }
+  }
+  const link = links.find((l) => !l.child_ref) ?? links[0];
   const track = link.student.track ?? "school";
   let chosen: number;
   let total: number;
@@ -404,7 +518,7 @@ async function jobSendPlans(contactId: string, parentId: string, planCode: strin
   const referrer = (await ops.parentHasPaid(parentId)) ? null : (link.referred_by_parent ?? null);
   const subId = await ops.createSubscription({
     parent_id: parentId,
-    student_id: link.child_ref ?? link.student.id,
+    student_id: link.student.id,
     plan: plan.code,
     amount_paise: plan.amount_paise,
     track,
@@ -437,6 +551,66 @@ async function jobSendPlans(contactId: string, parentId: string, planCode: strin
     to: wa,
     body: t(lang, "plan_link", { label: plan.label, amount: rupees(charge_paise), url: created.url }) +
       (credit > 0 ? `\n${t(lang, "credit_used", { credit: rupees(credit) })}` : ""),
+  });
+}
+
+async function sendAddon(
+  contactId: string,
+  parentId: string,
+  link: Awaited<ReturnType<Repo["getParentLinks"]>>[number],
+  main: SubscriptionRow,
+  buy: boolean,
+  deps: JobDeps,
+) {
+  const { repo, sender, payments, ops, accounts } = deps;
+  const { wa, lang } = await waOf(repo, contactId);
+  const now = nowOf(deps);
+  const end = new Date(main.current_period_end!);
+  const start = new Date(main.period_start ?? main.activated_at ?? now.toISOString());
+  const { full_paise, charge_paise } = addonCharge(main.plan as Exclude<PlanCode, "teacher_pro">, start, end, now);
+  const child = link.student.display_name ?? `roll ${link.student.roll_no}`;
+  const vars = {
+    child,
+    amount: rupees(charge_paise),
+    full: rupees(full_paise),
+    date: end.toISOString().slice(0, 10),
+  };
+  if (!buy) {
+    await sender.send({
+      kind: "buttons",
+      to: wa,
+      body: t(lang, "addon_offer", vars),
+      buttons: [{ id: `addon:${link.student.id}`, title: t(lang, "btn_addon", vars).slice(0, 20) }],
+    });
+    return;
+  }
+  const { charge_paise: toPay, uses } = applyCredits(charge_paise, await accounts.credits(parentId), now);
+  const subId = await ops.createSubscription({
+    parent_id: parentId,
+    student_id: link.student.id,
+    plan: "addon",
+    amount_paise: charge_paise,
+    track: link.student.track ?? "school",
+    credit_used_paise: charge_paise - toPay,
+    main_subscription_id: main.id,
+  });
+  if (toPay === 0) {
+    await accounts.useCredits(uses);
+    await ops.activateSubscription(subId, end, now);
+    await sender.send({ kind: "text", to: wa, body: t(lang, "addon_active", vars) });
+    return;
+  }
+  const created = await payments!.createLink({
+    plan: { code: "addon", amount_paise: toPay },
+    reference: subId,
+    description: `Flairbary second class – ${child}`,
+    phone: wa,
+  });
+  await ops.attachPaymentLink(subId, created.id);
+  await sender.send({
+    kind: "text",
+    to: wa,
+    body: t(lang, "plan_link", { label: t(lang, "addon_label", vars), amount: rupees(toPay), url: created.url }),
   });
 }
 
@@ -485,7 +659,12 @@ async function jobPaymentPaid(subscriptionId: string, deps: JobDeps) {
   if (!(await payments.isPaid(sub.provider_ref))) return;
   const now = nowOf(deps);
   const plan = isPlanCode(sub.plan) ? PLANS[sub.plan] : null;
-  const end = addMonths(now, plan?.months ?? 1);
+  let end = addMonths(now, plan?.months ?? 1);
+  if (sub.plan === "addon" && sub.main_subscription_id) {
+    // The add-on ends with the main plan, so both renew together.
+    const main = await ops.getSubscription(sub.main_subscription_id);
+    if (main?.current_period_end) end = new Date(main.current_period_end);
+  }
   await ops.activateSubscription(sub.id, end, now);
   const date = end.toISOString().slice(0, 10);
 
@@ -517,6 +696,19 @@ async function jobPaymentPaid(subscriptionId: string, deps: JobDeps) {
       month: dayIST(now).slice(0, 7) + "-01",
       note: c.note,
     });
+  }
+  if (sub.plan !== "addon") {
+    // Renewal of a main plan: offer the add-on again for the child's other classes that had one.
+    for (const l of await repo.getParentLinks(sub.parent_id)) {
+      if (l.child_ref === sub.student_id && (await ops.hadAddon(sub.parent_id, l.student.id))) {
+        await repo.enqueue("send_plans", {
+          contact_id: (await repo.getParentsOfStudent(l.student.id)).find((p) => p.parent.id === sub.parent_id)?.parent
+            .contact_id,
+          parent_id: sub.parent_id,
+          student_id: l.student.id,
+        });
+      }
+    }
   }
   if (sub.referrer_parent_id) {
     // Referral counts once the 7-day refund window is over.
@@ -571,7 +763,7 @@ async function jobAssistant(payload: Record<string, unknown>, deps: JobDeps) {
   const p = (await repo.getParentsOfStudent(link.student.id)).find((x) => x.parent.id === parentId);
   if (!p) return;
   const lang = p.parent.report_lang;
-  if (!p.subscribed) {
+  if (!(await accounts.parentHasPlan(parentId))) {
     await sender.send({ kind: "text", to: wa, body: t(lang, "need_plan") });
     return;
   }
@@ -634,7 +826,11 @@ async function jobClassSheet(paperId: string, teacherId: string, contactId: stri
   let body = sheetText(title, n, true);
   const detailed = Boolean(teacher.institution_id) ||
     teacherAllowance(teacher.plan, teacher.plan_until ?? null, nowOf(deps)) > 150;
-  if (detailed) body += `\n\n${await teacherSuggestions(ai, n, subject, lang)}`;
+  if (detailed) {
+    const tips = await teacherSuggestions(ai, n, subject, lang);
+    await accounts.savePaperSuggestions(paperId, tips); // shown again on the dashboard at no extra cost
+    body += `\n\n${tips}`;
+  }
   await sender.send({ kind: "text", to: wa, body: body.slice(0, 4000) });
 }
 
@@ -652,6 +848,7 @@ async function jobInstitutionReport(institutionId: string, contactId: string, de
   const nums = institutionNumbers(stats);
   const table = nums.rows.map((r) => `${r.group}: ${r.average_pct}% (${r.copies})`).join("\n");
   const analysis = await institutionSuggestions(ai, inst.name, nums, lang);
+  await accounts.saveInstitutionAnalysis(inst.id, analysis, nowOf(deps).toISOString());
   await sender.send({
     kind: "text",
     to: wa,
@@ -700,4 +897,112 @@ async function jobLearnFromFix(payload: Record<string, unknown>, deps: JobDeps) 
   });
   if (!res.rule) return;
   await deps.repo.updateTeacher(teacher.id, { rules: [...teacher.rules, res.rule].slice(-20) });
+}
+
+// ---------- batch mode ----------
+
+/** Every 10 minutes: send waiting readings to Gemini as one batch, and collect finished batches. */
+async function jobBatchTick(deps: JobDeps) {
+  const { accounts, repo } = deps;
+  if (!deps.batch) {
+    // Batch mode switched off: check anything still waiting the normal way.
+    for (const item of await accounts.pendingBatchItems(200)) {
+      if (item.variant === "A") await repo.enqueue("mark_copy", { copy_id: item.copy_id, instant: true });
+      await accounts.saveBatchResult(item.id, { error: "batch mode off" });
+    }
+    return;
+  }
+  const pending = await accounts.pendingBatchItems(400);
+  const byModel = new Map<string, typeof pending>();
+  for (const i of pending) byModel.set(i.model, [...(byModel.get(i.model) ?? []), i]);
+  for (const [model, items] of byModel) {
+    try {
+      const name = await deps.batch.create(model, items.map((i) => ({ key: i.id, body: i.body })));
+      await accounts.markBatchSubmitted(items.map((i) => i.id), name);
+    } catch (e) {
+      console.error("batch create failed; checking these copies now", e);
+      for (const i of items) {
+        await accounts.saveBatchResult(i.id, { error: String(e).slice(0, 300) });
+        if (i.variant === "A") await repo.enqueue("mark_copy", { copy_id: i.copy_id, instant: true });
+      }
+    }
+  }
+  for (const name of await accounts.submittedBatchNames()) {
+    let status;
+    try {
+      status = await deps.batch.get(name);
+    } catch (e) {
+      console.error("batch poll failed", name, e);
+      continue;
+    }
+    if (status.state === "pending" || status.state === "running") continue;
+    if (status.state === "failed") {
+      for (const copyId of await accounts.failBatch(name, "batch failed or expired")) {
+        await repo.enqueue("mark_copy", { copy_id: copyId, instant: true });
+      }
+      continue;
+    }
+    for (const r of status.results) {
+      await accounts.saveBatchResult(r.key, r.error ? { error: r.error } : { json: r.json });
+      if (r.input_tokens !== undefined) {
+        await accounts.logAiUsage({
+          role: "read",
+          model: deps.batch.model("read"),
+          input_tokens: r.input_tokens,
+          output_tokens: r.output_tokens ?? 0,
+          purpose: "read_batch",
+        });
+      }
+    }
+    // Items missing from the results are failed too; mark_copy falls back to instant checking.
+    for (const copyId of await accounts.copyIdsOfBatch(name)) {
+      await repo.enqueue("mark_copy", { copy_id: copyId, from_batch: true });
+    }
+    await accounts.failBatch(name, "no result returned");
+  }
+}
+
+// ---------- weekly ----------
+
+/** Mondays: fresh analysis for each school or college (saved for the dashboard), and the dashboard link by email. */
+async function jobWeeklyDigest(deps: JobDeps) {
+  const { accounts, ai } = deps;
+  const now = nowOf(deps);
+  const since = new Date(now.getTime() - 30 * 864e5).toISOString();
+  for (const id of await accounts.listInstitutionIds()) {
+    const inst = await accounts.getInstitution(id);
+    if (!inst) continue;
+    const stats = await accounts.copyStats({ institutionId: id, sinceIso: since });
+    if (!stats.length) continue;
+    const admin = inst.admin_contact_id ? await deps.repo.getContact(inst.admin_contact_id) : null;
+    const analysis = await institutionSuggestions(ai, inst.name, institutionNumbers(stats), admin?.ui_lang ?? "en");
+    await accounts.saveInstitutionAnalysis(id, analysis, now.toISOString());
+  }
+  if (!deps.email) return;
+  for (const r of await accounts.emailRecipients()) {
+    const kind = r.institution_id ? "institution" : "teacher";
+    const subjectId = r.institution_id ?? r.teacher_id;
+    if (!subjectId) continue;
+    const token = await accounts.createDashboardToken(
+      kind,
+      subjectId,
+      r.contact_id,
+      new Date(now.getTime() + 7 * 864e5).toISOString(),
+    );
+    const url = `${deps.siteUrl ?? "https://flairbary.in"}/dashboard.html#t=${token}&api=${
+      encodeURIComponent(deps.apiBase ?? "")
+    }`;
+    try {
+      await deps.email(
+        r.email,
+        "Your Flairbary dashboard for this week",
+        `<p>Namaste,</p><p>Your Flairbary dashboard with this week's results and suggestions is ready:</p>
+<p><a href="${url}">Open my dashboard</a></p>
+<p>The link works for 7 days. Please don't forward it: it shows your students' marks.</p>
+<p>— Flairbary · <a href="https://flairbary.in">flairbary.in</a> · to stop these emails, send <b>email off</b> to Flairbary on WhatsApp</p>`,
+      );
+    } catch (e) {
+      console.error("weekly email failed", r.email, e);
+    }
+  }
 }

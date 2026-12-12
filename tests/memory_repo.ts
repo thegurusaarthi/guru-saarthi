@@ -199,7 +199,7 @@ export class MemoryRepo implements Repo {
         parent: structuredClone(parent),
         wa_id: this.contacts.get(parent.contact_id)!.wa_id,
         subjects: [...l.subjects],
-        subscribed: this.activeSubs.has(`${l.parent_id}:${this.childKey(l.parent_id, studentId)}`),
+        subscribed: this.activeSubs.has(`${l.parent_id}:${studentId}`),
         learning_opt_out: l.learning_opt_out,
         course_subjects: [...l.course_subjects],
         keep_year: l.keep_year,
@@ -254,6 +254,7 @@ export class MemoryRepo implements Repo {
       max_total: null,
       subject_name: f.subject_name ?? null,
       quota_scope: null,
+      priority: "instant",
       created: ++counter,
       created_at: f.created_at ?? new Date(Date.UTC(2026, 11, 1) + counter * 60_000).toISOString(),
     } as Copy & { created: number; created_at: string };
@@ -281,7 +282,7 @@ export class MemoryRepo implements Repo {
     return this.corrections.filter((c) => c.subject === q.subject && c.question_type === q.question_type).slice(-limit);
   }
   async hasActiveSubscription(parentId: string, studentId: string) {
-    return this.activeSubs.has(`${parentId}:${this.childKey(parentId, studentId)}`);
+    return this.activeSubs.has(`${parentId}:${studentId}`);
   }
   async enqueue(kind: string, payload: Record<string, unknown>, delaySeconds = 0) {
     this.jobs.push({ kind, payload, ...(delaySeconds ? { delay: delaySeconds } : {}) });

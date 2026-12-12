@@ -103,9 +103,18 @@ async function world() {
           credit_used_paise: x.credit_used_paise ?? 0,
           activated_at: null,
           refunded_at: null,
+          current_period_end: null,
+          period_start: null,
+          main_subscription_id: x.main_subscription_id ?? null,
         });
         return id;
       },
+      findActiveSub: async (pid, sid) =>
+        [...subs.values()].find((x) => x.parent_id === pid && x.student_id === sid && x.status === "active") ?? null,
+      hadAddon: async (pid, sid) =>
+        [...subs.values()].some((x) =>
+          x.parent_id === pid && x.student_id === sid && x.plan === "addon" && x.activated_at
+        ),
       attachPaymentLink: async (id, link) => void (subs.get(id)!.provider_ref = link),
       getSubscription: async (id) => subs.get(id) ?? null,
       activateSubscription: async (id, end, at) => {
@@ -113,6 +122,8 @@ async function world() {
         x.status = "active";
         x.end = end;
         x.activated_at = at.toISOString();
+        x.period_start = at.toISOString();
+        x.current_period_end = end.toISOString();
         if (x.parent_id) repo.activeSubs.add(`${x.parent_id}:${x.student_id}`);
       },
       parentHasPaid: async (pid) => [...subs.values()].some((x) => x.parent_id === pid && x.activated_at),
@@ -214,10 +225,12 @@ Deno.test("send_report: first full report free, then preview, full report and vo
   assert(writeCall.prompt.includes("Marathi"));
 
   w.sent.length = 0;
+  const aiCalls = w.ai.calls.length;
   await runJob("send_report", { copy_id: w.copy.id }, w.deps);
   assertEquals(w.sent.length, 1);
   assertEquals(w.sent[0].kind, "buttons");
-  assertEquals(w.sent[0].body, "PREVIEW 2/3");
+  assert(w.sent[0].body.includes("2/3")); // free summary from a template
+  assertEquals(w.ai.calls.length, aiCalls); // no AI call for free summaries
 
   w.repo.activeSubs.add(`${w.parent.id}:${w.student.id}`);
   w.sent.length = 0;
@@ -392,4 +405,135 @@ Deno.test("learn_from_fix adds a teacher marking rule", async () => {
   const w = await world();
   await runJob("learn_from_fix", { teacher_id: w.teacher.id, reason: "units missing", ai_mark: 2, mark: 1.5 }, w.deps);
   assertEquals(w.repo.teachers.get(w.teacher.id)!.rules, ["Deduct half a mark for missing units"]);
+});
+
+Deno.test("add-on: second class at half price, pro-rated, ends with the main plan, commission to the school", async () => {
+  const w = await world();
+  // Main plan bought through the tuition class on 10 Jan.
+  await runJob("send_plans", { contact_id: w.pc.id, parent_id: w.parent.id, plan: "s_all" }, w.deps);
+  await runJob("payment_paid", { subscription_id: "sub1" }, w.deps);
+  const mainEnd = w.subs.get("sub1")!.current_period_end!;
+  assertEquals(mainEnd.slice(0, 10), "2027-02-10");
+
+  // Same child joins a school division (half the class already pays, so the school earns commission).
+  const inst = w.accounts.addInstitution("school", "Sunrise School");
+  const div = w.accounts.addDivision(inst.id, "8", "A");
+  const schoolRec = await w.accounts.upsertDivisionStudent(div.id, "33", { standard: 8 });
+  await w.repo.linkParentStudent(w.parent.id, schoolRec.id, { subjects: [...SUBJECTS], child_ref: w.student.id });
+  const other = await w.accounts.upsertDivisionStudent(div.id, "34", { standard: 8 });
+  const oc = await w.repo.getOrCreateContact("9601");
+  const op = await w.repo.getOrCreateParent(oc.id);
+  await w.repo.linkParentStudent(op.id, other.id, { subjects: [...SUBJECTS] });
+  w.repo.activeSubs.add(`${op.id}:${other.id}`);
+
+  // 25 Jan: 16 of 31 days left -> ₹99 × 16/31 = ₹51.
+  w.deps.now = () => new Date("2027-01-25T10:00:00Z");
+  await runJob("send_plans", { contact_id: w.pc.id, parent_id: w.parent.id }, w.deps);
+  const offer = w.sent.at(-1)!;
+  assert(offer.kind === "buttons" && offer.buttons[0].id === `addon:${schoolRec.id}`);
+  assert(offer.body.includes("₹51") && offer.body.includes("₹99"));
+  await runJob(
+    "send_plans",
+    { contact_id: w.pc.id, parent_id: w.parent.id, plan: "addon", student_id: schoolRec.id },
+    w.deps,
+  );
+  assert(w.sent.at(-1)!.body.includes("amt=5100"));
+  await runJob("payment_paid", { subscription_id: "sub2" }, w.deps);
+  const addon = w.subs.get("sub2")!;
+  assertEquals(addon.current_period_end, mainEnd);
+  assert(await w.repo.hasActiveSubscription(w.parent.id, schoolRec.id));
+  // Commission: tuition 30% of ₹199, school 30% of ₹51 (2 of 3 registered students pay).
+  assertEquals(w.commissions.map((c) => [c.teacher_id ?? c.institution_id, c.amount_paise]), [
+    [w.teacher.id, 5970],
+    [inst.id, 1530],
+  ]);
+});
+
+Deno.test("batch mode: free copies wait for the batch, then are marked from its readings", async () => {
+  const w = await world();
+  const batches: { model: string; keys: string[] }[] = [];
+  let state: "running" | "succeeded" = "running";
+  w.deps.batch = {
+    model: () => "gemini-read",
+    prepare: async (reqs) => reqs.map((r) => ({ temp: r.temperature })),
+    create: async (model, items) => {
+      batches.push({ model, keys: items.map((i) => i.key) });
+      return "batches/1";
+    },
+    get: async () => ({
+      state,
+      results: state === "succeeded"
+        ? batches[0].keys.map((key) => ({
+          key,
+          json: { answers: [{ q: "1", text: "x = 4", illegible: false }, { q: "2", text: "7", illegible: false }] },
+          input_tokens: 100,
+          output_tokens: 50,
+        }))
+        : [],
+    }),
+  };
+  await w.repo.updateCopy(w.copy.id, { priority: "batch" });
+  await runJob("mark_copy", { copy_id: w.copy.id }, w.deps);
+  assertEquals((await w.repo.getCopy(w.copy.id))!.status, "batch_wait");
+  assertEquals(w.accounts.batchItems.length, 2);
+  assertEquals(w.ai.calls.filter((c) => c.system.includes("transcriber")).length, 0); // nothing read yet
+
+  await runJob("batch_tick", {}, w.deps);
+  assertEquals(batches[0].keys.length, 2);
+  await runJob("batch_tick", {}, w.deps); // still running
+  assert(!w.repo.jobs.some((j) => j.payload.from_batch));
+  state = "succeeded";
+  await runJob("batch_tick", {}, w.deps);
+  const job = w.repo.jobs.findLast((j) => j.kind === "mark_copy")!;
+  assertEquals(job.payload, { copy_id: w.copy.id, from_batch: true });
+  await runJob("mark_copy", job.payload, w.deps);
+  const copy = (await w.repo.getCopy(w.copy.id))!;
+  assert(copy.result);
+  assertEquals(copy.reading_a?.[0].text, "x = 4");
+  assertEquals(w.ai.calls.filter((c) => c.system.includes("transcriber")).length, 0); // readings came from batch
+  assert(w.accounts.aiUsage.some((u) => (u as { purpose: string }).purpose === "read_batch"));
+});
+
+Deno.test("batch mode: a failed batch falls back to checking straight away", async () => {
+  const w = await world();
+  w.deps.batch = {
+    model: () => "m",
+    prepare: async (reqs) => reqs.map(() => ({})),
+    create: async () => "batches/9",
+    get: async () => ({ state: "failed", results: [] }),
+  };
+  await w.repo.updateCopy(w.copy.id, { priority: "batch" });
+  await runJob("mark_copy", { copy_id: w.copy.id }, w.deps);
+  await runJob("batch_tick", {}, w.deps);
+  await runJob("batch_tick", {}, w.deps);
+  const job = w.repo.jobs.findLast((j) => j.kind === "mark_copy")!;
+  assertEquals(job.payload, { copy_id: w.copy.id, instant: true });
+  await runJob("mark_copy", job.payload, w.deps);
+  assert((await w.repo.getCopy(w.copy.id))!.result);
+});
+
+Deno.test("dashboards: teacher numbers and saved suggestions, parent page locked without a plan", async () => {
+  const { teacherDashboard, parentDashboard } = await import("../supabase/functions/_shared/dashboard.ts");
+  const w = await world();
+  await runJob("mark_copy", { copy_id: w.copy.id }, w.deps);
+  w.accounts.paperSuggestions.set(w.copy.paper_id!, "1. Re-teach units");
+  const d = { repo: w.repo, accounts: w.accounts, now: new Date("2026-12-20T00:00:00Z") };
+  const t = (await teacherDashboard(w.teacher.id, d))!;
+  assertEquals(t.overall.copies, 1);
+  assertEquals(t.papers[0].suggestions, "1. Re-teach units");
+  assertEquals(t.students[0].latest_pct, 67);
+  assertEquals((await parentDashboard(w.parent.id, d)).locked, true);
+  w.repo.activeSubs.add(`${w.parent.id}:${w.student.id}`);
+  const p = await parentDashboard(w.parent.id, d);
+  assert(!p.locked && p.children![0].results[0].pct === 67);
+  assertEquals(w.ai.calls.filter((c) => c.system.includes("re-teach")).length, 0); // no AI when viewing
+});
+
+Deno.test("weekly digest saves institution analysis and emails dashboard links", async () => {
+  const w = await world();
+  const emails: string[] = [];
+  w.deps.email = async (to, _s, html) => void emails.push(`${to} ${html.includes("dashboard.html#t=")}`);
+  w.accounts.emails.set(w.teacher.contact_id, "t@example.com");
+  await runJob("weekly_digest", {}, w.deps);
+  assertEquals(emails, ["t@example.com true"]);
 });

@@ -25,7 +25,11 @@ Teacher / parent ── WhatsApp ──▶ whatsapp-webhook ──▶ conversati
                                        only when half the division pays), Teacher Pro
                         referral_check after the 7-day refund window; every 10 referrals = ₹300 credit (5 months)
                         assistant_reply study helper (text, or voice up to 3 a day), guides rather than solves
-                        class_sheet / institution_report / monthly_digest  analysis and monthly summary
+                        class_sheet / institution_report / monthly_digest / weekly_digest
+                                       analysis (saved for dashboards), monthly summary, weekly email
+                        batch_tick     students without a plan: readings via Gemini batch mode (half price),
+                                       then marked; falls back to instant checking if a batch fails
+dashboard function ── private link (7 days) ──▶ website/dashboard.html (teacher, Principal/HoD, paid parent)
                         learn_from_fix turn a teacher's correction into a marking rule
 Zoho ── payment_link.paid ──▶ zoho-webhook ──▶ payment_paid job
 ```

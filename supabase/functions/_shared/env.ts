@@ -3,6 +3,7 @@
 import { GeminiProvider } from "./ai.ts";
 import type { JobDeps, Sender } from "./jobs.ts";
 import { type PaymentGateway, StaticLinks, ZohoPayments } from "./payments.ts";
+import { GeminiBatch } from "./batch.ts";
 import { SupabaseAccounts } from "./supabase_accounts.ts";
 import { serviceClient, SupabaseMedia, SupabaseRepo } from "./supabase_repo.ts";
 import { synthesize } from "./tts.ts";
@@ -97,9 +98,26 @@ export function services() {
         status: "active",
         current_period_end: end.toISOString(),
         activated_at: at.toISOString(),
+        period_start: at.toISOString(),
       })
         .eq("id", id);
       if (error) throw error;
+    },
+    async findActiveSub(parentId, studentId) {
+      const { data, error } = await db.from("subscriptions").select("*").eq("parent_id", parentId)
+        .eq("student_id", studentId).in("status", ["active", "cancelled"]).gt(
+          "current_period_end",
+          new Date().toISOString(),
+        )
+        .order("current_period_end", { ascending: false }).limit(1).maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+    async hadAddon(parentId, studentId) {
+      const { count, error } = await db.from("subscriptions").select("id", { count: "exact", head: true })
+        .eq("parent_id", parentId).eq("student_id", studentId).eq("plan", "addon").not("activated_at", "is", null);
+      if (error) throw error;
+      return (count ?? 0) > 0;
     },
     async parentHasPaid(parentId) {
       const { count, error } = await db.from("subscriptions").select("id", { count: "exact", head: true })
@@ -141,5 +159,35 @@ export function services() {
     },
   };
 
-  return { db, wa, repo, accounts, media, ai, sender, tts, payments, ops };
+  // Students without a plan are checked in Gemini batch mode (half price). GEMINI_BATCH=false checks them at once.
+  const batch = Deno.env.get("GEMINI_BATCH") === "false" ? undefined : new GeminiBatch({
+    apiKey: env("GEMINI_API_KEY"),
+    models: {
+      read: env("GEMINI_MODEL_READ", "gemini-3.5-flash-lite"),
+      mark: env("GEMINI_MODEL_MARK", "gemini-3.5-flash-lite"),
+      write: env("GEMINI_MODEL_WRITE", "gemini-3.5-flash-lite"),
+    },
+  });
+
+  // Optional weekly email with the dashboard link, through Brevo's free plan (300 emails a day).
+  const brevoKey = Deno.env.get("BREVO_API_KEY");
+  const email = brevoKey
+    ? async (to: string, subject: string, html: string) => {
+      const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: { "content-type": "application/json", "api-key": brevoKey },
+        body: JSON.stringify({
+          sender: { email: env("EMAIL_FROM", "help@flairbary.in"), name: "Flairbary" },
+          to: [{ email: to }],
+          subject,
+          htmlContent: html,
+        }),
+      });
+      if (!res.ok) throw new Error(`Brevo ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    }
+    : undefined;
+  const siteUrl = Deno.env.get("SITE_URL") ?? "https://flairbary.in";
+  const apiBase = `${env("SUPABASE_URL")}/functions/v1`;
+
+  return { db, wa, repo, accounts, media, ai, sender, tts, payments, ops, batch, email, siteUrl, apiBase };
 }

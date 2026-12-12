@@ -58,19 +58,9 @@ export class GeminiProvider implements AIProvider {
   async json<T>(req: AIRequest): Promise<T> {
     const model = this.cfg.models[req.role];
     const base = this.cfg.baseUrl ?? "https://generativelanguage.googleapis.com/v1beta";
-    const parts: unknown[] = [{ text: req.prompt }];
-    for (const img of req.images ?? []) {
-      parts.push({ inline_data: { mime_type: img.mime.split(";")[0].trim(), data: toBase64(img.bytes) } });
-    }
-    const body = {
-      system_instruction: { parts: [{ text: req.system }] },
-      contents: [{ role: "user", parts }],
-      generationConfig: {
-        temperature: req.temperature ?? 0,
-        responseMimeType: "application/json",
-        ...(req.mediaResolution ? { mediaResolution: `MEDIA_RESOLUTION_${req.mediaResolution.toUpperCase()}` } : {}),
-      },
-    };
+    const body = requestBody(req, (img) => ({
+      inline_data: { mime_type: img.mime.split(";")[0].trim(), data: toBase64(img.bytes) },
+    }));
     const f = this.cfg.fetchFn ?? fetch;
     let lastErr = "";
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -111,4 +101,32 @@ export class GeminiProvider implements AIProvider {
 export function parseJsonLoose<T>(text: string): T {
   const trimmed = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
   return JSON.parse(trimmed) as T;
+}
+
+/** generateContent body for a request; `media` turns each image or audio part into a Gemini part. */
+export function requestBody(
+  req: AIRequest,
+  media: (img: ImagePart, index: number) => unknown,
+): Record<string, unknown> {
+  const parts: unknown[] = [{ text: req.prompt }];
+  (req.images ?? []).forEach((img, i) => parts.push(media(img, i)));
+  return {
+    system_instruction: { parts: [{ text: req.system }] },
+    contents: [{ role: "user", parts }],
+    generationConfig: {
+      temperature: req.temperature ?? 0,
+      responseMimeType: "application/json",
+      ...(req.mediaResolution ? { mediaResolution: `MEDIA_RESOLUTION_${req.mediaResolution.toUpperCase()}` } : {}),
+    },
+  };
+}
+
+/** Records requests instead of calling the model (used to prepare batch requests). */
+export class RecordingAI implements AIProvider {
+  requests: AIRequest[] = [];
+  constructor(private empty: unknown) {}
+  json<T>(req: AIRequest): Promise<T> {
+    this.requests.push(req);
+    return Promise.resolve(structuredClone(this.empty) as T);
+  }
 }

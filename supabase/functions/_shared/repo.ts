@@ -47,6 +47,7 @@ export interface Copy {
   quota_scope?: string | null; // 'teacher:<id>' | 'division:<id>'; null when covered by a plan
   keep_until?: string | null;
   created_at?: string;
+  priority?: "instant" | "batch";
 }
 
 export interface Correction {

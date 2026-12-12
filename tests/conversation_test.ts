@@ -316,13 +316,13 @@ Deno.test("free tuition teacher: 150 copies a month for students without a plan,
 
 Deno.test("division limit grows with paying parents", async () => {
   const { divisionAllowance } = await import("../supabase/functions/_shared/billing.ts");
-  assertEquals(divisionAllowance("school", 0), 500);
-  assertEquals(divisionAllowance("school", 12), 1700);
+  assertEquals(divisionAllowance("school", 0), 800);
+  assertEquals(divisionAllowance("school", 12), 2000);
   assertEquals(divisionAllowance("school", 40), 3500);
   assertEquals(divisionAllowance("degree", 40), 4000);
 });
 
-Deno.test("same child in tuition and school: one plan covers both", async () => {
+Deno.test("same child in tuition and school: second class is offered as a half-price add-on", async () => {
   const env = setup();
   await signUpTeacher(env);
   const teacher = [...env.repo.teachers.values()][0];
@@ -350,8 +350,52 @@ Deno.test("same child in tuition and school: one plan covers both", async () => 
   assertEquals(second.child_ref, first);
   const parent = [...env.repo.parents.values()][0];
   env.repo.activeSubs.add(`${parent.id}:${first}`);
-  assert(await env.repo.hasActiveSubscription(parent.id, second.student_id));
-  assert(await env.accounts.studentHasPlan(second.student_id));
+  // Finishing the school join while the tuition plan runs queues the add-on offer.
+  for (
+    const m of [{ text: "all" }, { type: "interactive", replyId: "report_lang:en" }, {
+      type: "interactive",
+      replyId: "voice_lang:mr",
+    }] as Partial<InMsg>[]
+  ) await env.send(p, m);
+  const offer = env.repo.jobs.at(-1)!;
+  assertEquals([offer.kind, offer.payload.student_id], ["send_plans", second.student_id]);
+  // The tuition plan does not cover the school record by itself.
+  assert(!(await env.repo.hasActiveSubscription(parent.id, second.student_id)));
+  assert(!(await env.accounts.studentHasPlan(second.student_id)));
+  // But the study helper works (any plan).
+  await env.send(p, { text: "How to revise history?" });
+  assertEquals(env.repo.jobs.at(-1)?.kind, "assistant_reply");
+  await env.send(p, { type: "interactive", replyId: `addon:${second.student_id}` });
+  assertEquals(env.repo.jobs.at(-1)?.payload.plan, "addon");
+});
+
+Deno.test("dashboard and email commands", async () => {
+  const env = setup();
+  await signUpTeacher(env);
+  const wa = "919800000001";
+  let out = await env.send(wa, { text: "dashboard" });
+  const m = bodyOf(out).match(/dashboard\.html#t=([0-9a-f]{48})&api=/);
+  assert(m, bodyOf(out));
+  assertEquals(env.accounts.tokens.size, 1);
+  assertEquals([...env.accounts.tokens.values()][0].kind, "teacher");
+  out = await env.send(wa, { text: "email not-an-email" });
+  assert(bodyOf(out).includes("email name@example.com"));
+  out = await env.send(wa, { text: "email Sunita@Example.com" });
+  assertEquals([...env.accounts.emails.values()], ["sunita@example.com"]);
+  await env.send(wa, { text: "email off" });
+  assertEquals(env.accounts.emails.size, 0);
+});
+
+Deno.test("copies of students without a plan are marked for batch checking", async () => {
+  const env = setup();
+  await signUpTeacher(env);
+  const wa = "919800000001";
+  await env.send(wa, { type: "image", mediaId: "q", text: "paper" });
+  await env.send(wa, { text: "done" });
+  await env.send(wa, { type: "image", mediaId: "c", text: "21" });
+  const out = await env.send(wa, { text: "done" });
+  assert(bodyOf(out).includes("24"), bodyOf(out));
+  assertEquals([...env.repo.copies.values()].at(-1)!.priority, "batch");
 });
 
 Deno.test("referral link, JOIN with REF, storage and study-helper questions", async () => {

@@ -10,3 +10,6 @@ verify_jwt = false
 
 [functions.worker]
 verify_jwt = false
+
+[functions.dashboard]
+verify_jwt = false
