@@ -63,7 +63,7 @@ INDEX = f"""
 <main>
 <div class="wrap hero">
   <p class="devanagari">उत्तरपत्रिका तपासणी, आता WhatsApp वर</p>
-  <h1>AI checks answer copies on WhatsApp, in minutes.</h1>
+  <h1>Answer copies checked on WhatsApp, in minutes.</h1>
   <p class="lead">Flairbary checks handwritten answer copies for tuition classes, schools, junior colleges and degree colleges in Maharashtra
   (State Board, CBSE, ICSE). Parents and students get clear reports, voice notes and a study helper in the language they choose.</p>
   <a class="btn" href="https://wa.me/{B["wa"]}?text=Hi">Start on WhatsApp</a>
@@ -76,7 +76,7 @@ INDEX = f"""
   <div class="grid">
     <div class="card"><div class="step">STEP 1</div><h3>Teacher sends the paper</h3><p>A photo of the question paper, and the answer key if there is one.</p></div>
     <div class="card"><div class="step">STEP 2</div><h3>Teacher sends the copies</h3><p>Photos of each student's answer pages, with the roll number.</p></div>
-    <div class="card"><div class="step">STEP 3</div><h3>AI marks question by question</h3><p>Step marks, as examiners give them. Unclear answers are flagged to the teacher for confirmation, never guessed.</p></div>
+    <div class="card"><div class="step">STEP 3</div><h3>Flairbary marks question by question</h3><p>Step marks, as examiners give them. Unclear answers are flagged to the teacher for confirmation, never guessed.</p></div>
     <div class="card"><div class="step">STEP 4</div><h3>Parents get the report</h3><p>Marks, where marks were lost, practice questions and a voice note in Marathi, Hindi, English or another language.</p></div>
   </div>
 </div></section>
@@ -85,7 +85,7 @@ INDEX = f"""
   <h2>Why parents and teachers trust it</h2>
   <p class="sub">English, Hindi, Marathi, Sanskrit, Science, Maths, History and Geography for Std 5 to 12, and course subjects for degree colleges.</p>
   <div class="grid">
-    <div class="card"><h3>Checked by AI, confirmed by your teacher</h3><p>Any answer the AI is unsure about goes to the teacher before the report is sent.</p></div>
+    <div class="card"><h3>Confirmed by your teacher</h3><p>Any answer Flairbary is unsure about goes to the teacher before the report is sent.</p></div>
     <div class="card"><h3>Learns from teachers</h3><p>Every correction a teacher makes is remembered and used for similar answers, so checking gets more accurate over time.</p></div>
     <div class="card"><h3>Reads real handwriting</h3><p>Each page is read twice independently. Photos that are too blurred are sent back for a retake.</p></div>
     <div class="card"><h3>See progress, not just marks</h3><p>Weak topics are tracked test after test, so you can see what improved and what needs practice.</p></div>
@@ -210,7 +210,7 @@ was sent.</p>
 <p><strong>Dashboards and email.</strong> Teachers, Principals, Heads of Department and parents on a paid plan can open a private
 dashboard through a link sent on WhatsApp, valid for 7 days. Teachers and Principals may ask for the link by email every week. Do not
 forward these links: they show students' marks.</p>
-<p><strong>Paper Maker.</strong> Paper Maker writes new model question papers and answer keys with AI. Teachers must check every
+<p><strong>Paper Maker.</strong> Paper Maker writes new model question papers and answer keys automatically. Teachers must check every
 question and answer before use. It learns only patterns from checked papers (question types, marks and how students scored); it does not
 copy any school's or teacher's questions into another's paper. Teacher Pro add-on: ₹99 a month for 30 papers. Schools and colleges: ₹999
 per standard per academic year, fair use 30 papers per standard a month.</p>
@@ -403,8 +403,8 @@ DASHBOARD = (Path(__file__).parent / "dashboard_body.html").read_text(encoding="
 PAPER_MAKER = (Path(__file__).parent / "paper_maker_body.html").read_text(encoding="utf-8")
 
 PAGES = {
-    "index.html": ("Flairbary – AI answer-copy checking on WhatsApp", INDEX,
-                   "AI checks handwritten answer copies for Std 5–12 on WhatsApp, with reports for parents in their language."),
+    "index.html": ("Flairbary – answer-copy checking on WhatsApp", INDEX,
+                   "Handwritten answer copies checked for Std 5–12 on WhatsApp, with reports for parents in their language."),
     "contact.html": ("Contact & Grievances – Flairbary", CONTACT, "Contact Flairbary support and our Grievance Officer."),
     "terms.html": ("Terms of Service – Flairbary", TERMS, "Terms of Service for Flairbary."),
     "privacy.html": ("Privacy Policy – Flairbary", PRIVACY, "How Flairbary collects, uses and protects personal data."),
