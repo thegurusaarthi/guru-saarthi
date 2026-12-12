@@ -1,7 +1,8 @@
 // WhatsApp conversation engine: sign-up for teachers and parents, copy intake, corrections.
 // Pure logic over the Repo and MediaStore interfaces; returns the messages to send.
 
-import type { Accounts, Division } from "./accounts.ts";
+import { type Accounts, type Division, hashToken, newToken } from "./accounts.ts";
+import { SCAN_LINK_DAYS, type ScanStore } from "./scan_api.ts";
 import { academicYearEnd, divisionAllowance, monthStartIST, teacherAllowance, teacherIsPro } from "./billing.ts";
 import { LANG_NAMES, subjectName, t } from "./i18n.ts";
 import type { MediaStore, Repo } from "./repo.ts";
@@ -30,6 +31,8 @@ export interface EngineDeps {
   /** Supabase functions base URL, e.g. https://<ref>.supabase.co/functions/v1 (for dashboard links). */
   apiBase?: string;
   now?: () => Date;
+  /** Flairbary Scan sessions (scan link and check-and-fix link). */
+  scans?: ScanStore;
 }
 
 const SITE = "https://flairbary.in";
@@ -157,6 +160,34 @@ async function dashboardLink(
   );
   const url = `${deps.siteUrl ?? SITE}/dashboard.html#t=${token}&api=${encodeURIComponent(deps.apiBase ?? "")}`;
   return text(contact.wa_id, t(contact.ui_lang, "dashboard_link", { url }));
+}
+
+/** Flairbary Scan: a link that scans a whole class for the latest paper; anyone the teacher forwards it to can scan. */
+async function scanCommand(contact: Contact, teacher: Teacher, deps: EngineDeps): Promise<OutMsg[]> {
+  const lang = contact.ui_lang;
+  if (!deps.scans) return [text(contact.wa_id, t(lang, "help_teacher"))];
+  if (teacher.institution_id && !teacher.current_division_id) return [text(contact.wa_id, t(lang, "need_division"))];
+  const paper = await deps.repo.latestPaper(teacher.id);
+  if (!paper) return [text(contact.wa_id, t(lang, "need_paper"))];
+  const division = teacher.current_division_id ? await deps.accounts.getDivision(teacher.current_division_id) : null;
+  const subject = paper.subject_name ?? (paper.subject ? subjectName("en", paper.subject) : "");
+  const label = [
+    division ? `${division.standard_label}${division.name}` : paper.standard ? `Std ${paper.standard}` : "",
+    subject,
+  ].filter(Boolean).join(" ") || "Test";
+  const now = (deps.now ?? (() => new Date()))();
+  const token = newToken();
+  await deps.scans.createSession({
+    teacher_id: teacher.id,
+    contact_id: contact.id,
+    paper_id: paper.id,
+    division_id: division?.id ?? null,
+    label,
+    scan_token_hash: await hashToken(token),
+    expires_at: new Date(now.getTime() + SCAN_LINK_DAYS * 864e5).toISOString(),
+  });
+  const link = `${deps.siteUrl ?? SITE}/scan.html#t=${token}&api=${encodeURIComponent(deps.apiBase ?? "")}`;
+  return [text(contact.wa_id, t(lang, "scan_link", { label, link }))];
 }
 
 /** Paper Maker: a private link to the paper editor, or how to get access. */
@@ -458,6 +489,7 @@ async function teacherFlow(
     return [await dashboardLink("teacher", teacher.id, contact, deps)];
   }
   if (/^(paper ?maker|make (a )?paper|papers)$/.test(lower)) return await paperMakerCommand(contact, teacher, deps);
+  if (/^(scan|scan cop(y|ies)|scanner)$/.test(lower)) return await scanCommand(contact, teacher, deps);
   if (lower === "buy paper maker" && !teacher.institution_id) {
     await repo.enqueue("send_teacher_pro", { teacher_id: teacher.id, contact_id: contact.id, plan: "paper_maker" });
     return [];
@@ -512,12 +544,16 @@ async function teacherFlow(
   return [text(to, t(lang, teacher.institution_id ? "help_staff" : "help_teacher"))];
 }
 
-/** Copies of students without a paid plan count towards the monthly limit. Returns a message when blocked. */
-async function checkCopyLimit(
+/**
+ * Copies of students without a paid plan count towards the monthly limit. Returns a message when blocked.
+ * divisionId: the class the copy belongs to (the teacher's current class unless given, e.g. a scan session's class).
+ */
+export async function checkCopyLimit(
   teacher: Teacher,
   copyId: string,
   roll: string,
-  deps: EngineDeps,
+  deps: Pick<EngineDeps, "repo" | "accounts" | "now"> & { businessNumber?: string },
+  divisionId: string | null = teacher.current_division_id ?? null,
 ): Promise<string | null> {
   const { repo, accounts } = deps;
   const copy = await repo.getCopy(copyId);
@@ -531,13 +567,15 @@ async function checkCopyLimit(
   let scope: string;
   let allowance: number;
   let more: string;
-  if (teacher.institution_id && teacher.current_division_id) {
+  if (teacher.institution_id && divisionId) {
     const inst = await accounts.getInstitution(teacher.institution_id);
-    const d = await accounts.getDivision(teacher.current_division_id);
-    const { paying } = await accounts.divisionPaying(teacher.current_division_id);
-    scope = `division:${teacher.current_division_id}`;
+    const d = await accounts.getDivision(divisionId);
+    const { paying } = await accounts.divisionPaying(divisionId);
+    scope = `division:${divisionId}`;
     allowance = divisionAllowance(inst?.kind ?? "school", paying);
-    more = t(lang, "quota_more_division", { link: d ? parentJoinLink(deps.businessNumber, d.join_code) : "" });
+    more = t(lang, "quota_more_division", {
+      link: d && deps.businessNumber ? parentJoinLink(deps.businessNumber, d.join_code) : "",
+    });
   } else {
     scope = `teacher:${teacher.id}`;
     allowance = teacherAllowance(teacher.plan, teacher.plan_until ?? null, now);

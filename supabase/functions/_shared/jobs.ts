@@ -33,6 +33,8 @@ import type { MediaStore, Repo } from "./repo.ts";
 import { teacherSummary, writeReport } from "./report.ts";
 import { type Lang, type OutMsg, type SchemeItem, SUBJECTS } from "./types.ts";
 import type { PlanCode } from "./billing.ts";
+import type { ScanStore } from "./scan_api.ts";
+import { jobScanSort } from "./scan_jobs.ts";
 
 export interface Sender {
   send(msg: OutMsg): Promise<void>;
@@ -74,6 +76,10 @@ export interface JobDeps {
   /** Links in emails: website and Supabase functions base. */
   siteUrl?: string;
   apiBase?: string;
+  /** Business WhatsApp number, for class join links in messages. */
+  businessNumber?: string;
+  /** Flairbary Scan sessions. */
+  scans?: ScanStore;
   /** Extra DB operations the Repo interface does not cover. */
   ops: {
     createSubscription(s: {
@@ -182,6 +188,8 @@ export async function runJob(kind: string, payload: Record<string, unknown>, dep
       return await jobLearnFromFix(payload, deps);
     case "cancel_request":
       return await deps.ops.cancelSubscriptions(payload.parent_id as string);
+    case "scan_sort":
+      return await jobScanSort(payload.session_id as string, Boolean(payload.final), deps);
     case "delete_request":
       return await deps.ops.deleteParentData(payload.contact_id as string);
     default:

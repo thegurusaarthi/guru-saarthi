@@ -42,6 +42,7 @@ Deno.serve(async (req) => {
           accounts: s.accounts,
           siteUrl: Deno.env.get("SITE_URL") ?? "https://flairbary.in",
           apiBase: `${env("SUPABASE_URL")}/functions/v1`,
+          scans: s.scans,
         });
         for (const o of out) await s.wa.send(o);
       } catch (e) {

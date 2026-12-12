@@ -1,5 +1,6 @@
 // Wiring from environment variables (Supabase function secrets) to real services.
 
+import { SupabaseScans } from "./supabase_scan.ts";
 import { GeminiProvider } from "./ai.ts";
 import type { JobDeps, Sender } from "./jobs.ts";
 import { type PaymentGateway, StaticLinks, ZohoPayments } from "./payments.ts";
@@ -197,5 +198,24 @@ export function services() {
   const siteUrl = Deno.env.get("SITE_URL") ?? "https://flairbary.in";
   const apiBase = `${env("SUPABASE_URL")}/functions/v1`;
 
-  return { db, wa, repo, accounts, media, ai, sender, tts, payments, ops, batch, email, siteUrl, apiBase };
+  const scans = new SupabaseScans(db);
+  const businessNumber = Deno.env.get("WHATSAPP_DISPLAY_NUMBER") ?? undefined;
+  return {
+    db,
+    wa,
+    repo,
+    accounts,
+    media,
+    ai,
+    sender,
+    tts,
+    payments,
+    ops,
+    batch,
+    email,
+    siteUrl,
+    apiBase,
+    scans,
+    businessNumber,
+  };
 }

@@ -16,3 +16,6 @@ verify_jwt = false
 
 [functions.paper-maker]
 verify_jwt = false
+
+[functions.scan]
+verify_jwt = false

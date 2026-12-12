@@ -23,7 +23,16 @@ Deno.serve(async (req) => {
       if (c.page_paths.length) await s.db.storage.from("copies").remove(c.page_paths);
       await s.db.from("copies").update({ page_paths: [] }).eq("id", c.id);
     }
-    return Response.json({ cleaned: data?.length ?? 0 });
+    // Scans older than 30 days: files of pages that never became part of a copy, and every preview.
+    const { data: scans, error: scanError } = await s.db.rpc("scan_files_to_purge", { p_limit: 50 });
+    if (scanError) return new Response(scanError.message, { status: 500 });
+    for (const sc of (scans ?? []) as { session_id: string; paths: string[] }[]) {
+      for (let i = 0; i < sc.paths.length; i += 500) {
+        await s.db.storage.from("copies").remove(sc.paths.slice(i, i + 500));
+      }
+      await s.db.from("scan_sessions").delete().eq("id", sc.session_id);
+    }
+    return Response.json({ cleaned: data?.length ?? 0, scans: scans?.length ?? 0 });
   }
 
   const { data: jobs, error } = await s.db.rpc("claim_jobs", { n: BATCH });
