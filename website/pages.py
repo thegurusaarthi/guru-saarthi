@@ -2,7 +2,7 @@
 
 import json
 
-from widgets import earn_block, life_slider, marked_copy, plan_finder, sim_phone, time_calc
+from widgets import earn_block, life_slider, marked_copy, plan_finder, scan_block, sim_phone, time_calc
 from graphics import (F_BOX, F_CHAT, F_CHECK, F_CLOCK, F_GIFT, F_GRAPH, F_PRACTICE, F_REPORT, F_TARGET, F_TWO,
                       F_UPLOAD, F_VOICE, ICON_PARENT, ICON_SCHOOL, ICON_TEACHER, LOGO, MARKED, PHOTO, READ_TWICE,
                       REPORT_ART, SCORE, WA_ICON, WAVE, tick)
@@ -131,8 +131,8 @@ def home(B: dict) -> str:
   <div class="pin">
     <div class="head"><h2>From a photo to a report</h2><p class="lead">Keep scrolling: this is what happens to every answer copy.</p></div>
     <div class="track">
-      <article class="panel"><div class="art">{PHOTO}</div><div class="txt"><div class="step">1</div><h3>The teacher sends photos</h3>
-        <p>The question paper first, then each student's pages with the roll number as the caption. Blurred photos come straight back for a retake.</p></div></article>
+      <article class="panel"><div class="art">{PHOTO}</div><div class="txt"><div class="step">1</div><h3>The teacher scans the class</h3>
+        <p>Phone on a stand, pages turned: every page is captured by itself and sorted by the roll number on the copy. A blurred page is caught on the spot.</p></div></article>
       <article class="panel"><div class="art">{READ_TWICE}</div><div class="txt"><div class="step">2</div><h3>Every page is read twice</h3>
         <p>Two separate readings of the handwriting are compared. Where they disagree, the answer is flagged instead of guessed.</p></div></article>
       <article class="panel"><div class="art">{MARKED}</div><div class="txt"><div class="step">3</div><h3>Marked like an examiner</h3>
@@ -253,8 +253,8 @@ def how(B: dict) -> str:
         <li><span class="n">1</span><h3>Say hi on WhatsApp</h3><p>Tell Flairbary your name, town, boards, standards and subjects. It takes two minutes.</p></li>
         <li><span class="n">2</span><h3>Share your parent link</h3><p>Flairbary gives you a link for your class. Parents open it, choose a language and give consent.</p></li>
         <li><span class="n">3</span><h3>Send the question paper</h3><p>Send a photo of the question paper with the caption “paper”. If you have an answer key, send its photo with the caption “key”. You approve the marking scheme Flairbary drafts.</p></li>
-        <li><span class="n">4</span><h3>Send the copies</h3><p>Send photos of each student's pages with the roll number as the caption, for example “12”. When a student's pages are all sent, type “done”.</p></li>
-        <li><span class="n">5</span><h3>Confirm what is flagged</h3><p>You get each student's marks. Answers Flairbary is unsure about come to you first: reply “ok 12” or change a mark.</p></li>
+        <li><span class="n">4</span><h3>Scan the copies</h3><p>Send “scan” and open the link. Put the phone on a stand and turn the pages: each page is captured by itself and sorted by the name and roll number on the copy. No captions. Anyone helping you can use the link.</p></li>
+        <li><span class="n">5</span><h3>Confirm what is flagged</h3><p>A page Flairbary could not place for certain waits on your check-and-fix page: one tap places it. Answers it is unsure about come to you too: reply “ok 12” or change a mark.</p></li>
         <li><span class="n">6</span><h3>Reports go out for you</h3><p>Parents get their reports. Every correction you make is remembered for similar answers next time.</p></li>
       </ol>
       <ol class="timeline" data-panel-group="who" data-panel="parent" hidden>
@@ -555,9 +555,11 @@ def teachers(B: dict) -> str:
 <section style="padding-top:30px">
   <div class="wrap">
     {time_calc()}
+    {scan_block()}
     <div class="fblock reveal"><div><h2>Free for every teacher</h2>
       <ul class="ticks"><li>Unlimited copies for students whose parents have a plan</li><li>150 more copies a month for everyone else</li>
-      <li>Class result sheet after every test</li><li>Every parent gets the marks, without you typing them</li></ul></div>
+      <li>Scan a whole class by turning pages under your phone</li><li>Class result sheet after every test</li>
+      <li>Every parent gets the marks, without you typing them</li></ul></div>
       <div class="fart water" data-tilt="8"><svg viewBox="0 0 360 240" width="360" class="stroke-draw" role="img" aria-label="Result sheet with class average and weak questions">
         <rect x="10" y="10" width="340" height="220" rx="16" fill="#fff"/><text x="30" y="46" font-family="Bricolage Grotesque" font-weight="700" font-size="18" fill="#08313f">Std 8 · Maths · 32 copies</text>
         <g font-size="13" fill="#4d6670"><text x="30" y="84">75%+</text><text x="30" y="118">50–74%</text><text x="30" y="152">35–49%</text><text x="30" y="186">below 35%</text></g>
@@ -610,7 +612,7 @@ def schools(B: dict) -> str:
   <div class="bubbles" data-bubbles="10"></div>
   <div class="wrap grid2">
     <div><h1>Every unit test, every division, analysed</h1>
-      <p class="lead">For schools, junior colleges and degree colleges. Teachers send photos on WhatsApp; the Principal or Head of Department sees how
+      <p class="lead">For schools, junior colleges and degree colleges. Teachers scan a whole class by turning pages under a phone; the Principal or Head of Department sees how
       every standard is doing, with clear suggestions, every week.</p>
       <div class="actions"><a class="btn" href="contact.html?role=school">Contact for pricing</a><a class="btn secondary" href="how-it-works.html">How it works</a></div></div>
     <div class="report-card" data-tilt="7"><div class="r-title">Sunrise School · last 30 days</div><p class="muted">640 copies · overall 61% · tap a class</p>{bars}
@@ -622,6 +624,7 @@ def schools(B: dict) -> str:
   <div class="wrap">
     <div class="fblock reveal"><div><h2>For every standard</h2>
       <ul class="ticks"><li>Your syllabus set up for each standard, any number of divisions</li><li>Every student's copy checked, with or without a parent plan</li>
+      <li>Teachers, or a staff member they choose, scan a class in minutes; copies sort themselves by roll number</li>
       <li>Up to 3,500 copies a month per division (4,000 for degree colleges)</li><li>Your school's logo on every report</li></ul></div>
       <div class="fart water" data-tilt="8">{PHOTO}</div></div>
     <div class="fblock reveal"><div><h2>For teachers</h2>
@@ -742,6 +745,8 @@ FAQ = [
     ]),
     ("Teachers", [
         ("Do I need to install an app?", "No. Everything happens in a WhatsApp chat with Flairbary."),
+        ("How do I send a whole class's copies?", "Send “scan” on WhatsApp and open the link on your phone. Put the phone on a stand (or rest it on a steel glass) looking down at the desk, and turn the pages. Each page is captured by itself and copies are sorted by the name and roll number on the front page. Open booklets are captured two pages at a time. You can also choose photos or a PDF you already have."),
+        ("What if a student forgets the roll number, or pages get mixed up?", "A copy or page Flairbary cannot place for certain is not guessed. It waits on your check-and-fix page with the reason, and one tap puts it with the right student. Copies already placed go for marking straight away."),
         ("What if the handwriting is hard to read?", "Each page is read twice. Where the readings disagree, or the answer is unclear, it comes to you to confirm before any report goes out."),
         ("Can I change a mark?", "Yes: reply “fix 12 q3 2 reason”. Flairbary remembers the reason and applies it to similar answers next time."),
         ("How much do Teacher Pro and Paper Maker cost?", "<a href='contact.html?role=tuition'>Contact us</a> with your class size and we will send pricing."),

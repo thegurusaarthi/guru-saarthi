@@ -8,6 +8,18 @@ Plans and prices (12 Dec 2026) are in `supabase/functions/_shared/billing.ts`; p
 (`website/pages.py`). Teacher, school and college prices and commission rates are not shown on the website: those pages
 say "Contact for pricing" and invite partners to ask about commissions.
 
+## Flairbary Scan
+
+Teachers send `scan` and open `website/scan.html` on a phone over the desk. Pages are captured by themselves as they are turned
+(still, new and sharp), kept on the phone until sent, and uploaded with one-time signed links to the private `copies` bucket. The tops
+of three pages are stacked into one image and read for the name and roll number (`_shared/scan.ts`, `readTops`), so the phone shows
+"Roll 12 · Riya Patil" as each copy starts. When the scan is done, `scan_sort` (`_shared/scan_jobs.ts`) sorts pages into copies:
+a front page starts a copy, a supplement with the same roll joins it, clear new roll numbers become students, and copies go to marking
+with the usual copy limits. Anything unsure (unreadable, roll and name of different students, a second copy for one student, pages
+before any front page) waits on `website/review.html`, the teacher's check-and-fix link, where one tap places it. API: the `scan`
+Edge Function (`_shared/scan_api.ts`); tables `scan_sessions`, `scan_pages` (`migrations/20261213000001_scan.sql`). Photos and PDFs
+can be chosen instead of the camera. Reading page tops costs about ₹0.013 a page (≈ ₹6 for 40 copies of 12 sides).
+
 ## Plans at a glance
 
 |                                                              | Free parent   | Any 4 subjects | All subjects   | Yearly         |
@@ -85,6 +97,7 @@ Zoho ── payment_link.paid ──▶ zoho-webhook ──▶ payment_paid job
 - `fix 12 q3 2 reason` — change a mark; saved as a correction the checker learns from
 - `code` — show the parent join link
 - `dashboard`, `email you@example.com` — private dashboard and its Monday email (Teacher Pro, schools, colleges)
+- `scan` — a link (3 days, can be forwarded to a helper) to scan the whole class for the latest paper
 - `sheet` — result sheet for the latest paper (with suggestions on Teacher Pro, schools and colleges)
 - `pro` — Teacher Pro payment link; photo + caption `logo` — logo on reports (Pro, schools, colleges)
 - School and college staff: `STAFF <code>` to join, then `class 8A` to choose the class

@@ -152,7 +152,9 @@ We share data with authorities only when the law requires it.</p>
 <h2>5. How long we keep it</h2>
 <p>Photos of answer copies are deleted 30 days after upload. If a parent or student on a paid plan chooses to keep their copies for
 the school or college year, the photos are kept until the end of that academic year (31 May, or the academic year end set by the school or college) and then
-deleted. If the plan ends, the 30-day rule applies again. A copy of the photos can be requested by email before deletion.
+deleted. If the plan ends, the 30-day rule applies again. When a teacher scans a class, small previews of the pages are made for the
+teacher's check-and-fix page; they, and any scanned photo that was not an answer page, are deleted within 30 days. A copy of the photos
+can be requested by email before deletion.
 This choice can be changed at any time by sending “storage” on WhatsApp. Marks and reports are kept while the account is active. Payment records
 are kept as long as tax law requires. When you ask us to delete your data, we do so within 7 days, except records we must keep by law.</p>
 

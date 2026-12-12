@@ -82,7 +82,7 @@ const en: Dict = {
   scan_link:
     "📷 Scan the copies of *{label}*:\n{link}\n\nOpen it on a phone, put the phone on a stand (or a steel glass) looking down at the desk, and turn the pages. Every page is captured by itself, and the roll numbers are read from the copies. No captions needed.\n\nYou can forward this link to anyone helping you: it only scans this test and stops working in 3 days. When the scan is done, I'll send you the sorted list here.",
   scan_sorted: "✅ *{label}*: {pages} pages sorted into {copies} copies. {sent} sent for marking.",
-  scan_doubts: "⚠️ {n} need a look: a page or copy we could not place for certain.",
+  scan_doubts: "⚠️ To check: {n}. Pages or copies we could not place for certain wait for you.",
   scan_missing: "No copy found for roll {rolls}. Absent?",
   scan_check: "Check and fix (only for you, one tap per page):\n{link}",
   scan_over_limit: "Not sent yet, because the monthly limit is reached: roll {rolls}.",

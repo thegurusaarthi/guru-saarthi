@@ -852,4 +852,48 @@
     const tp = new URLSearchParams(location.search).get("topic");
     if (tp) cform.topic.value = tp;
   }
+
+  // Teachers: pages turned under the phone, sorted by the roll number on each front page.
+  const sd = $("#scan-demo");
+  if (sd) {
+    const pages = [["Riya Patil · Roll 12", "12", "Riya Patil"], null, null, ["Amit Shah · Roll 13", "13", "Amit Shah"], null,
+      ["Sara Khan · Roll 14", "14", "Sara Khan"], null, null];
+    let i = 0, copy = 1, auto = true, timer = 0;
+    const show = () => {
+      const p = pages[i];
+      $("#sd-head").textContent = p ? p[0] : "";
+      $("#sd-count").textContent = `Page ${i + 1} · Copy ${copy}`;
+      const b = $("#sd-bubble");
+      if (p) {
+        b.innerHTML = `<b>✓</b> Roll ${p[1]} · ${p[2]}`;
+        b.classList.add("on");
+      } else b.classList.remove("on");
+      const pg = $("#sd-page");
+      pg.classList.remove("snap");
+      void pg.offsetWidth;
+      pg.classList.add("snap");
+    };
+    const turn = () => {
+      const t = $("#sd-turn");
+      t.classList.remove("go");
+      void t.offsetWidth;
+      if (!reduce) t.classList.add("go");
+      i = (i + 1) % pages.length;
+      if (i === 0) copy = 1;
+      else if (pages[i]) copy++;
+      setTimeout(show, reduce ? 0 : 300);
+    };
+    $("#sd-go").addEventListener("click", () => {
+      auto = false;
+      clearInterval(timer);
+      turn();
+    });
+    show();
+    if (!reduce && "IntersectionObserver" in window) {
+      new IntersectionObserver((es) => {
+        clearInterval(timer);
+        if (es[0].isIntersecting && auto) timer = setInterval(turn, 1900);
+      }, { threshold: 0.4 }).observe(sd);
+    }
+  }
 })();

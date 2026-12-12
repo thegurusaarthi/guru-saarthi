@@ -44,7 +44,7 @@ def time_calc() -> str:
       <input type="range" id="c-students" min="10" max="200" step="5" value="40"></label>
     <label class="slide">Tests a month <b id="c-tests-v">4</b>
       <input type="range" id="c-tests" min="1" max="12" step="1" value="4"></label>
-    <p class="note">An estimate: about 3 minutes to check a 20-mark copy by hand, and about 30 seconds to photograph it and look at
+    <p class="note">An estimate: about 3 minutes to check a 20-mark copy by hand, and about 30 seconds to scan it and look at
     anything flagged.</p>
   </div>
   <div class="calc-out" aria-live="polite">
@@ -55,6 +55,30 @@ def time_calc() -> str:
     <p class="muted" style="margin:10px 0 0">That is about <b id="c-evenings">3</b> free evenings of 2 hours each.</p>
   </div>
 </div>"""
+
+
+# ---------------------------------------------------------------- teachers: scan a class
+
+def scan_block() -> str:
+    return """<div class="fblock reveal" id="scan"><div><h2>Scan a whole class in minutes</h2>
+      <p class="lead">Send “scan” on WhatsApp and open the link on your phone. Put the phone on a stand, or rest it on a steel glass,
+      and turn the pages. Each page is captured by itself, and copies are sorted by the name and roll number students write on the
+      front page.</p>
+      <ul class="ticks"><li>No captions and no typing roll numbers, so pages cannot be mixed up by a wrong caption</li>
+      <li>An open booklet is captured two pages at a time</li><li>Blurred or dark pages are caught on the spot</li>
+      <li>Forward the link to a helper; it only scans this test</li>
+      <li>Anything unsure waits for you on one page: one tap places it</li>
+      <li>Already have photos or a PDF? Choose them instead</li></ul></div>
+      <div class="fart water scan-demo" id="scan-demo" aria-label="Scanning demo: pages turned under a phone">
+        <div class="sd-stage">
+          <div class="sd-phone" aria-hidden="true"><i></i></div><div class="sd-beam" aria-hidden="true"></div>
+          <div class="sd-page" id="sd-page"><span class="sd-head" id="sd-head"></span><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="sd-turn" id="sd-turn" aria-hidden="true"></div>
+          <div class="sd-bubble" id="sd-bubble" aria-live="polite"></div>
+        </div>
+        <div class="sd-ctrl"><button type="button" class="btn sun" id="sd-go">Turn the page</button>
+          <span id="sd-count">Page 1 · Copy 1</span></div>
+      </div></div>"""
 
 
 # ---------------------------------------------------------------- parents: plan finder
@@ -142,7 +166,8 @@ SIM = {
         [["bot", "All set, Sunita! Share this link with the parents of your class:\nwa.me/…?text=JOIN K7P2"], ["me", "Thank you 🙏"]],
         [["photo", "paper"], ["photo", "key"],
          ["bot", "Marking scheme drafted for 20 marks: Q1 4, Q2 5, Q3 4, Q4 7. Reply “ok” to approve or change any mark."], ["me", "ok"]],
-        [["photo", "21"], ["photo", ""], ["me", "done"], ["bot", "Roll 21: 2 pages received. Checking now."]],
+        [["me", "scan"], ["bot", "📷 Scan the copies of Std 7 Science:\nflairbary.in/scan…\nPut the phone on a stand and turn the pages. No captions needed."],
+         ["bot", "✅ Std 7 Science: 236 pages sorted into 38 copies. 37 sent for marking.\n⚠️ To check: 1.\nCheck and fix: flairbary.in/review…"]],
         [["bot", "Roll 21: 18/20. Q3 flagged: one word is hard to read. Please confirm."], ["me", "ok 21"], ["bot", "✅ Confirmed."]],
         [["bot", "Riya's report and voice note have gone to her parent. Your correction is remembered for similar answers."]],
     ],
@@ -158,7 +183,7 @@ SIM = {
     "school": [
         [["bot", "Sunrise School is set up for Std 5 to 10. Staff code: SUN-482"]],
         [["me", "STAFF SUN-482"], ["bot", "Welcome, Mr. Shaikh. Which class are you checking?"], ["me", "class 8A"],
-         ["bot", "Now checking 8A. Send the question paper with the caption “paper”."]],
+         ["bot", "Now checking 8A. Send the question paper with the caption “paper”, then “scan” to scan the copies."]],
         [["me", "code"], ["bot", "Parent link for 8A:\nwa.me/…?text=JOIN 8A-SUN"]],
         [["me", "report"], ["bot", "Last 30 days: 640 copies, overall 61%, up 3 points. 8A Maths needs attention on fractions (44%)."],
          ["me", "dashboard"], ["bot", "Your private dashboard (valid for 7 days):\nflairbary.in/dashboard…"]],

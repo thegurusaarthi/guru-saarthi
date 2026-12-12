@@ -41,7 +41,7 @@
       <input type="range" id="c-students" min="10" max="200" step="5" value="40"></label>
     <label class="slide">Tests a month <b id="c-tests-v">4</b>
       <input type="range" id="c-tests" min="1" max="12" step="1" value="4"></label>
-    <p class="note">An estimate: about 3 minutes to check a 20-mark copy by hand, and about 30 seconds to photograph it and look at
+    <p class="note">An estimate: about 3 minutes to check a 20-mark copy by hand, and about 30 seconds to scan it and look at
     anything flagged.</p>
   </div>
   <div class="calc-out" aria-live="polite">
@@ -52,9 +52,29 @@
     <p class="muted" style="margin:10px 0 0">That is about <b id="c-evenings">3</b> free evenings of 2 hours each.</p>
   </div>
 </div>
+    <div class="fblock reveal" id="scan"><div><h2>Scan a whole class in minutes</h2>
+      <p class="lead">Send “scan” on WhatsApp and open the link on your phone. Put the phone on a stand, or rest it on a steel glass,
+      and turn the pages. Each page is captured by itself, and copies are sorted by the name and roll number students write on the
+      front page.</p>
+      <ul class="ticks"><li>No captions and no typing roll numbers, so pages cannot be mixed up by a wrong caption</li>
+      <li>An open booklet is captured two pages at a time</li><li>Blurred or dark pages are caught on the spot</li>
+      <li>Forward the link to a helper; it only scans this test</li>
+      <li>Anything unsure waits for you on one page: one tap places it</li>
+      <li>Already have photos or a PDF? Choose them instead</li></ul></div>
+      <div class="fart water scan-demo" id="scan-demo" aria-label="Scanning demo: pages turned under a phone">
+        <div class="sd-stage">
+          <div class="sd-phone" aria-hidden="true"><i></i></div><div class="sd-beam" aria-hidden="true"></div>
+          <div class="sd-page" id="sd-page"><span class="sd-head" id="sd-head"></span><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="sd-turn" id="sd-turn" aria-hidden="true"></div>
+          <div class="sd-bubble" id="sd-bubble" aria-live="polite"></div>
+        </div>
+        <div class="sd-ctrl"><button type="button" class="btn sun" id="sd-go">Turn the page</button>
+          <span id="sd-count">Page 1 · Copy 1</span></div>
+      </div></div>
     <div class="fblock reveal"><div><h2>Free for every teacher</h2>
       <ul class="ticks"><li>Unlimited copies for students whose parents have a plan</li><li>150 more copies a month for everyone else</li>
-      <li>Class result sheet after every test</li><li>Every parent gets the marks, without you typing them</li></ul></div>
+      <li>Scan a whole class by turning pages under your phone</li><li>Class result sheet after every test</li>
+      <li>Every parent gets the marks, without you typing them</li></ul></div>
       <div class="fart water" data-tilt="8"><svg viewBox="0 0 360 240" width="360" class="stroke-draw" role="img" aria-label="Result sheet with class average and weak questions">
         <rect x="10" y="10" width="340" height="220" rx="16" fill="#fff"/><text x="30" y="46" font-family="Bricolage Grotesque" font-weight="700" font-size="18" fill="#08313f">Std 8 · Maths · 32 copies</text>
         <g font-size="13" fill="#4d6670"><text x="30" y="84">75%+</text><text x="30" y="118">50–74%</text><text x="30" y="152">35–49%</text><text x="30" y="186">below 35%</text></g>

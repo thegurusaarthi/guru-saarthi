@@ -568,3 +568,31 @@ footer.site.live .wave-top { visibility: hidden; }
   .plan.picked, .moons i, .sim-chat .bubble, .bar-fill { animation: none; }
   .hero h1 .w { transition: none; }
 }
+
+/* ---------- scanning demo (teachers) */
+.scan-demo { display: block !important; }
+.sd-stage { position: relative; height: 290px; perspective: 900px; width: 100%; max-width: 440px; margin: 0 auto; }
+.sd-phone { position: absolute; left: 50%; top: 0; width: 120px; height: 34px; margin-left: -60px; border-radius: 10px; background: var(--sea);
+  box-shadow: 0 10px 20px -10px rgba(8,49,63,.8); z-index: 3; }
+.sd-phone i { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #0d4a5c;
+  box-shadow: inset 0 0 0 3px #1cc6d8; }
+.sd-beam { position: absolute; left: 50%; top: 30px; width: 230px; height: 70px; margin-left: -115px; z-index: 1;
+  background: linear-gradient(rgba(28,198,216,.35), rgba(28,198,216,0)); clip-path: polygon(44% 0, 56% 0, 100% 100%, 0 100%); }
+.sd-page, .sd-turn { position: absolute; left: 50%; top: 82px; width: 170px; height: 200px; margin-left: -85px; border-radius: 8px; background: #fffdf6;
+  box-shadow: 0 16px 30px -18px rgba(8,49,63,.7); padding: 14px 14px 0; }
+.sd-page i { display: block; height: 3px; margin: 13px 0; border-radius: 2px; background: #2f4f86; opacity: .55; }
+.sd-page i:nth-child(odd) { width: 82%; } .sd-page i:nth-child(3n) { width: 64%; }
+.sd-head { display: block; min-height: 18px; font: 700 15px var(--hand); color: #2f4f86; white-space: nowrap; }
+.sd-turn { z-index: 2; transform-origin: 0 50%; opacity: 0; pointer-events: none; }
+.sd-turn.go { animation: sdturn .55s cubic-bezier(.4,.1,.3,1); }
+@keyframes sdturn { 0% { opacity: 1; transform: rotateY(0); } 100% { opacity: .2; transform: rotateY(-170deg); } }
+.sd-page.snap { animation: sdsnap .35s ease-out; }
+@keyframes sdsnap { 0% { box-shadow: 0 0 0 6px rgba(255,255,255,.95); } 100% { box-shadow: 0 16px 30px -18px rgba(8,49,63,.7); } }
+.sd-bubble { position: absolute; right: 0; top: 130px; white-space: nowrap; width: max-content; z-index: 4; background: #fff; color: var(--sea); font-weight: 700; border-radius: 14px; padding: 8px 12px;
+  box-shadow: 0 14px 30px -16px rgba(8,49,63,.6); opacity: 0; transform: translateY(8px); transition: .3s; }
+.sd-bubble.on { opacity: 1; transform: none; }
+.sd-bubble b { color: var(--lagoon-ink); }
+.sd-ctrl { display: flex; gap: 14px; align-items: center; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
+@media (max-width: 520px) { .sd-bubble { right: auto; left: 50%; top: 236px; transform: translate(-50%, 8px); } .sd-bubble.on { transform: translate(-50%, 0); } }
+.sd-ctrl span { font-weight: 600; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .sd-turn.go, .sd-page.snap { animation: none; } }

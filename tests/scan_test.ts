@@ -258,7 +258,7 @@ Deno.test("scan: the bot gives a forwardable scan link; pages are read, sorted, 
   assertEquals(w.repo.jobs.filter((j) => j.kind === "mark_copy").length, 2);
   const summary = w.sent.at(-1)!.body;
   assert(summary.includes("4 pages sorted into 2 copies. 2 sent for marking"), summary);
-  assert(summary.includes("1 need a look"), summary);
+  assert(summary.includes("To check: 1"), summary);
 
   // The teacher fixes page 5 on the check-and-fix page: it is a new student, roll 21.
   const review = (await w.scans.findByToken(await hashToken(tokenFrom(summary, "review"))))!;
