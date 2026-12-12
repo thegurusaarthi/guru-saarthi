@@ -12,7 +12,10 @@
         "require-await",
         "no-import-prefix"
       ]
-    }
+    },
+    "exclude": [
+      "website/"
+    ]
   },
   "tasks": {
     "test": "deno test tests/",
