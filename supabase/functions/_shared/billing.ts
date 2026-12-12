@@ -11,7 +11,8 @@ export type PlanCode =
   | "d_four"
   | "d_all"
   | "d_yearly"
-  | "teacher_pro";
+  | "teacher_pro"
+  | "paper_maker";
 
 export interface Plan {
   code: PlanCode;
@@ -59,7 +60,18 @@ export const PLANS: Record<PlanCode, Plan> = {
     subjects: null,
     label: "Teacher Pro",
   },
+  paper_maker: {
+    code: "paper_maker",
+    amount_paise: 9900,
+    months: 1,
+    track: "teacher",
+    subjects: null,
+    label: "Paper Maker (30 papers a month)",
+  },
 };
+
+/** Paper Maker for schools and colleges, per standard per academic year (Zoho Books invoice). */
+export const PAPER_MAKER_STANDARD_PAISE = 99900;
 
 /** Onboarding fee per standard (or year of a degree course) per academic year, invoiced through Zoho Books. */
 export const ONBOARDING_FEE_PAISE: Record<InstitutionKind, number> = {
@@ -86,7 +98,9 @@ export function parentPlans(
 // ---------- second enrolment of the same child ----------
 
 /** Half-price add-on when the same child is also enrolled through a second tuition class, school or college. */
-export const ADDON_PAISE: Record<Exclude<PlanCode, "teacher_pro">, number> = {
+export type ParentPlanCode = Exclude<PlanCode, "teacher_pro" | "paper_maker">;
+
+export const ADDON_PAISE: Record<ParentPlanCode, number> = {
   s_four: 7500,
   s_all: 9900,
   s_yearly: 74900,
@@ -102,7 +116,7 @@ export function addonCharge(
   periodEnd: Date,
   now: Date,
 ): { full_paise: number; charge_paise: number } {
-  if (mainPlan === "teacher_pro") throw new Error("no add-on for Teacher Pro");
+  if (mainPlan === "teacher_pro" || mainPlan === "paper_maker") throw new Error("no add-on for teacher plans");
   const full = ADDON_PAISE[mainPlan];
   const total = periodEnd.getTime() - periodStart.getTime();
   const left = Math.max(0, periodEnd.getTime() - now.getTime());

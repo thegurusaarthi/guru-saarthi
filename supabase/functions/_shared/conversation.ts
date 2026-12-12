@@ -159,6 +159,26 @@ async function dashboardLink(
   return text(contact.wa_id, t(contact.ui_lang, "dashboard_link", { url }));
 }
 
+/** Paper Maker: a private link to the paper editor, or how to get access. */
+async function paperMakerCommand(contact: Contact, teacher: Teacher, deps: EngineDeps): Promise<OutMsg[]> {
+  const lang = contact.ui_lang;
+  const now = (deps.now ?? (() => new Date()))();
+  if (!teacher.institution_id) {
+    const pro = teacher.plan === "pro" && (!teacher.plan_until || new Date(teacher.plan_until) > now);
+    if (!pro) return [text(contact.wa_id, t(lang, "paper_maker_need_pro"))];
+    const until = (teacher as Teacher & { paper_maker_until?: string | null }).paper_maker_until;
+    if (!until || new Date(until) <= now) return [text(contact.wa_id, t(lang, "paper_maker_offer"))];
+  }
+  const token = await deps.accounts.createDashboardToken(
+    "teacher",
+    teacher.id,
+    contact.id,
+    new Date(now.getTime() + DASHBOARD_DAYS * 864e5).toISOString(),
+  );
+  const url = `${deps.siteUrl ?? SITE}/paper-maker.html#t=${token}&api=${encodeURIComponent(deps.apiBase ?? "")}`;
+  return [text(contact.wa_id, t(lang, "paper_maker_link", { url }))];
+}
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 
 async function emailCommand(contact: Contact, arg: string, deps: EngineDeps): Promise<OutMsg[]> {
@@ -424,6 +444,11 @@ async function teacherFlow(
     return [text(to, readyText(contact, teacher.referral_code, teacher.consent_link_code, deps))];
   }
   if (lower === "dashboard") return [await dashboardLink("teacher", teacher.id, contact, deps)];
+  if (/^(paper ?maker|make (a )?paper|papers)$/.test(lower)) return await paperMakerCommand(contact, teacher, deps);
+  if (lower === "buy paper maker" && !teacher.institution_id) {
+    await repo.enqueue("send_teacher_pro", { teacher_id: teacher.id, contact_id: contact.id, plan: "paper_maker" });
+    return [];
+  }
   if (lower === "pro" && !teacher.institution_id) {
     await repo.enqueue("send_teacher_pro", { teacher_id: teacher.id, contact_id: contact.id });
     return [];

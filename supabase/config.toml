@@ -13,3 +13,6 @@ verify_jwt = false
 
 [functions.dashboard]
 verify_jwt = false
+
+[functions.paper-maker]
+verify_jwt = false

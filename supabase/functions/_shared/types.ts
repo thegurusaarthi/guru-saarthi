@@ -53,6 +53,7 @@ export interface Teacher {
   institution_id?: string | null; // set for school and college staff
   current_division_id?: string | null; // division the teacher is checking now ("class 8A")
   plan_until?: string | null; // Teacher Pro paid until
+  paper_maker_until?: string | null; // Paper Maker add-on paid until
   logo_path?: string | null;
   display_name?: string | null; // tuition class name shown on reports
 }

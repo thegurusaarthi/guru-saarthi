@@ -20,7 +20,7 @@ const en: Dict = {
   teacher_ready:
     "You're all set, {name}! ✅\n\nYour referral code: *{ref}*\n\nShare this link in your parents' WhatsApp group so parents can join and give consent:\n{parentLink}\n\nTo check copies:\n1. Send photos of the question paper with the caption *paper*. Add the answer key with the caption *key* if you have it.\n2. Send each student's answer pages with the caption = roll number (for example *12*). Send more pages without a caption.\n3. Type *done* when a student's pages are complete.\n\nType *help* any time.",
   help_teacher:
-    "Commands:\n• photo with caption *paper* – start a new question paper\n• photo with caption *key* – add answer key pages\n• photo with caption = roll number – start a student's copy\n• *done* – finish the current copy or paper\n• *ok 12* – accept flagged answers for roll 12\n• *fix 12 q3 2 reason* – change roll 12, question 3 to 2 marks\n• *sheet* – result sheet for the latest paper\n• *code* – show your parent link again\n• *dashboard* – private dashboard with charts and suggestions\n• *email you@example.com* – dashboard link by email every Monday\n• *pro* – Teacher Pro, ₹499/month\n• photo with caption *logo* – your logo on reports (Pro)",
+    "Commands:\n• photo with caption *paper* – start a new question paper\n• photo with caption *key* – add answer key pages\n• photo with caption = roll number – start a student's copy\n• *done* – finish the current copy or paper\n• *ok 12* – accept flagged answers for roll 12\n• *fix 12 q3 2 reason* – change roll 12, question 3 to 2 marks\n• *sheet* – result sheet for the latest paper\n• *code* – show your parent link again\n• *dashboard* – private dashboard with charts and suggestions\n• *email you@example.com* – dashboard link by email every Monday\n• *pro* – Teacher Pro, ₹499/month\n• photo with caption *logo* – your logo on reports (Pro)\n• *paper maker* – model question papers with answer keys",
   paper_started: "Question paper received (page {n}). Send more pages, or type *done*.",
   key_added: "Answer key page {n} received. Type *done* when finished.",
   paper_done: "Paper saved ✅ I'm preparing the marking scheme and will send it to you for one-tap approval.",
@@ -61,7 +61,7 @@ const en: Dict = {
   optout_done: "Done. Your child's answers will not be used to improve the checker.",
   delete_requested: "Your request to delete your data is recorded. It will be completed within 7 days.",
   help_staff:
-    "Commands:\n• *class 8A* – choose the class you are checking\n• photo with caption *paper*, then *key* – question paper and answer key\n• photo with caption = roll number – a student's copy; *done* when finished\n• *ok 12* / *fix 12 q3 2 reason* – confirm or change marks\n• *sheet* – result sheet for the latest paper\n• *code* – parent link for the current class\n• *dashboard* – private dashboard with charts and suggestions\n• *email you@example.com* – dashboard link by email every Monday",
+    "Commands:\n• *class 8A* – choose the class you are checking\n• photo with caption *paper*, then *key* – question paper and answer key\n• photo with caption = roll number – a student's copy; *done* when finished\n• *ok 12* / *fix 12 q3 2 reason* – confirm or change marks\n• *sheet* – result sheet for the latest paper\n• *code* – parent link for the current class\n• *dashboard* – private dashboard with charts and suggestions\n• *email you@example.com* – dashboard link by email every Monday\n• *paper maker* – model question papers with answer keys",
   staff_joined:
     "Welcome to {school} on Flairbary ✅\nFirst choose the class you are checking, for example *class 8A*.\nClasses: {list}",
   division_set:
@@ -123,6 +123,15 @@ const en: Dict = {
   email_saved: "✅ Email saved. You'll get the dashboard link every Monday at {email}. Send *email off* to stop.",
   email_off: "✅ Weekly email stopped.",
   email_invalid: "Please send it like this: *email name@example.com*",
+  paper_maker_buy_link: "Paper Maker: ₹99/month – 30 model question papers a month with answer keys 👉 {url}",
+  paper_maker_active: "✅ Paper Maker is on until {date}. Send *paper maker* to make your first paper.",
+  paper_maker_need_pro:
+    "Paper Maker is an add-on for Teacher Pro (₹99/month for 30 papers). Type *pro* to get Teacher Pro first.",
+  paper_maker_offer:
+    "Paper Maker makes model question papers with answer keys in minutes: you pick the standard, subject, marks, topics and difficulty, then edit any question. ₹99/month for 30 papers. Send *buy paper maker* to start.",
+  paper_maker_link:
+    "Your Paper Maker (private link, valid for 7 days):\n{url}\nPapers you approve there are ready to check: send the copies here as usual.",
+  free_delay_note: "Parents on a Flairbary plan get the full report within minutes of checking.",
 };
 
 const mr: Dict = {
@@ -139,7 +148,7 @@ const mr: Dict = {
   teacher_ready:
     "सर्व तयार आहे, {name}! ✅\n\nआपला रेफरल कोड: *{ref}*\n\nपालकांच्या WhatsApp ग्रुपमध्ये ही लिंक पाठवा, म्हणजे पालक जोडले जातील आणि संमती देतील:\n{parentLink}\n\nउत्तरपत्रिका तपासण्यासाठी:\n1. प्रश्नपत्रिकेचे फोटो *paper* या कॅप्शनसह पाठवा. उत्तरसूची असल्यास *key* कॅप्शनसह पाठवा.\n2. प्रत्येक विद्यार्थ्याची पाने रोल नंबरच्या कॅप्शनसह पाठवा (उदा. *12*). पुढील पाने कॅप्शनशिवाय पाठवा.\n3. सर्व पाने पाठवून झाल्यावर *done* लिहा.\n\nमदतीसाठी कधीही *help* लिहा.",
   help_teacher:
-    "आदेश:\n• *paper* कॅप्शनसह फोटो – नवीन प्रश्नपत्रिका\n• *key* कॅप्शनसह फोटो – उत्तरसूचीची पाने\n• रोल नंबर कॅप्शनसह फोटो – विद्यार्थ्याची उत्तरपत्रिका\n• *done* – सध्याची उत्तरपत्रिका किंवा प्रश्नपत्रिका पूर्ण\n• *ok 12* – रोल 12 ची तपासणी मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 ला 2 गुण\n• *sheet* – शेवटच्या प्रश्नपत्रिकेचा निकाल-पत्रक\n• *code* – पालकांची लिंक पुन्हा पहा\n• *pro* – Teacher Pro, ₹499/महिना\n• *logo* कॅप्शनसह फोटो – अहवालावर आपला लोगो (Pro)\n• *dashboard* – आलेख आणि सूचनांसह खाजगी डॅशबोर्ड\n• *email you@example.com* – दर सोमवारी ईमेलवर डॅशबोर्ड लिंक",
+    "आदेश:\n• *paper* कॅप्शनसह फोटो – नवीन प्रश्नपत्रिका\n• *key* कॅप्शनसह फोटो – उत्तरसूचीची पाने\n• रोल नंबर कॅप्शनसह फोटो – विद्यार्थ्याची उत्तरपत्रिका\n• *done* – सध्याची उत्तरपत्रिका किंवा प्रश्नपत्रिका पूर्ण\n• *ok 12* – रोल 12 ची तपासणी मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 ला 2 गुण\n• *sheet* – शेवटच्या प्रश्नपत्रिकेचा निकाल-पत्रक\n• *code* – पालकांची लिंक पुन्हा पहा\n• *pro* – Teacher Pro, ₹499/महिना\n• *logo* कॅप्शनसह फोटो – अहवालावर आपला लोगो (Pro)\n• *dashboard* – आलेख आणि सूचनांसह खाजगी डॅशबोर्ड\n• *email you@example.com* – दर सोमवारी ईमेलवर डॅशबोर्ड लिंक\n• *paper maker* – उत्तरसूचीसह नमुना प्रश्नपत्रिका",
   paper_started: "प्रश्नपत्रिका मिळाली (पान {n}). आणखी पाने पाठवा किंवा *done* लिहा.",
   key_added: "उत्तरसूचीचे पान {n} मिळाले. पूर्ण झाल्यावर *done* लिहा.",
   paper_done: "प्रश्नपत्रिका जतन झाली ✅ गुणदान योजना तयार करून मंजुरीसाठी आपल्याला पाठवत आहोत.",
@@ -179,7 +188,7 @@ const mr: Dict = {
   optout_done: "ठीक आहे. आपल्या पाल्याची उत्तरे तपासणी सुधारण्यासाठी वापरली जाणार नाहीत.",
   delete_requested: "डेटा हटवण्याची आपली विनंती नोंदवली आहे. 7 दिवसांत पूर्ण होईल.",
   help_staff:
-    "आदेश:\n• *class 8A* – आपण तपासत असलेला वर्ग निवडा\n• *paper*, नंतर *key* कॅप्शनसह फोटो – प्रश्नपत्रिका आणि उत्तरसूची\n• रोल नंबर कॅप्शनसह फोटो – विद्यार्थ्याची उत्तरपत्रिका; पूर्ण झाल्यावर *done*\n• *ok 12* / *fix 12 q3 2 कारण* – गुण मान्य करा किंवा बदला\n• *sheet* – शेवटच्या प्रश्नपत्रिकेचे निकाल-पत्रक\n• *code* – सध्याच्या वर्गाची पालक-लिंक\n• *dashboard* – आलेख आणि सूचनांसह खाजगी डॅशबोर्ड\n• *email you@example.com* – दर सोमवारी ईमेलवर डॅशबोर्ड लिंक",
+    "आदेश:\n• *class 8A* – आपण तपासत असलेला वर्ग निवडा\n• *paper*, नंतर *key* कॅप्शनसह फोटो – प्रश्नपत्रिका आणि उत्तरसूची\n• रोल नंबर कॅप्शनसह फोटो – विद्यार्थ्याची उत्तरपत्रिका; पूर्ण झाल्यावर *done*\n• *ok 12* / *fix 12 q3 2 कारण* – गुण मान्य करा किंवा बदला\n• *sheet* – शेवटच्या प्रश्नपत्रिकेचे निकाल-पत्रक\n• *code* – सध्याच्या वर्गाची पालक-लिंक\n• *dashboard* – आलेख आणि सूचनांसह खाजगी डॅशबोर्ड\n• *email you@example.com* – दर सोमवारी ईमेलवर डॅशबोर्ड लिंक\n• *paper maker* – उत्तरसूचीसह नमुना प्रश्नपत्रिका",
   staff_joined: "Flairbary वर {school} मध्ये आपले स्वागत ✅\nआधी आपण तपासत असलेला वर्ग निवडा, उदा. *class 8A*.\nवर्ग: {list}",
   division_set: "आता वर्ग {division} तपासत आहोत ✅\nया वर्गाच्या पालकांसाठी लिंक:\n{link}\nप्रश्नपत्रिका *paper* कॅप्शनसह पाठवा.",
   division_unknown: "हा वर्ग सापडला नाही. *class* आणि यापैकी एक लिहा: {list}",
@@ -236,6 +245,15 @@ const mr: Dict = {
   email_saved: "✅ ईमेल जतन केला. दर सोमवारी {email} वर डॅशबोर्डची लिंक येईल. थांबवण्यासाठी *email off* पाठवा.",
   email_off: "✅ साप्ताहिक ईमेल थांबवला.",
   email_invalid: "कृपया असे पाठवा: *email name@example.com*",
+  paper_maker_buy_link: "Paper Maker: ₹99/महिना – महिन्याला 30 नमुना प्रश्नपत्रिका उत्तरसूचीसह 👉 {url}",
+  paper_maker_active: "✅ Paper Maker {date} पर्यंत सुरू आहे. पहिली प्रश्नपत्रिका बनवण्यासाठी *paper maker* पाठवा.",
+  paper_maker_need_pro:
+    "Paper Maker हे Teacher Pro साठी ॲड-ऑन आहे (30 प्रश्नपत्रिकांसाठी ₹99/महिना). आधी Teacher Pro साठी *pro* लिहा.",
+  paper_maker_offer:
+    "Paper Maker काही मिनिटांत उत्तरसूचीसह नमुना प्रश्नपत्रिका बनवते: इयत्ता, विषय, गुण, घटक आणि काठिण्य आपण निवडा, नंतर कोणताही प्रश्न बदला. 30 प्रश्नपत्रिकांसाठी ₹99/महिना. सुरू करण्यासाठी *buy paper maker* पाठवा.",
+  paper_maker_link:
+    "आपले Paper Maker (खाजगी लिंक, 7 दिवस वैध):\n{url}\nतिथे मंजूर केलेल्या प्रश्नपत्रिका तपासणीसाठी तयार असतात: उत्तरपत्रिका नेहमीप्रमाणे इथे पाठवा.",
+  free_delay_note: "Flairbary प्लॅन असलेल्या पालकांना तपासणीनंतर काही मिनिटांत संपूर्ण अहवाल मिळतो.",
 };
 
 const hi: Dict = {
@@ -252,7 +270,7 @@ const hi: Dict = {
   teacher_ready:
     "सब तैयार है, {name}! ✅\n\nआपका रेफ़रल कोड: *{ref}*\n\nअभिभावकों के WhatsApp ग्रुप में यह लिंक भेजें, ताकि अभिभावक जुड़ें और सहमति दें:\n{parentLink}\n\nकॉपी जाँचने के लिए:\n1. प्रश्नपत्र की फ़ोटो *paper* कैप्शन के साथ भेजें। उत्तर कुंजी हो तो *key* कैप्शन के साथ भेजें।\n2. हर छात्र के पन्ने रोल नंबर वाले कैप्शन के साथ भेजें (जैसे *12*)। अगले पन्ने बिना कैप्शन भेजें।\n3. सारे पन्ने भेजने के बाद *done* लिखें।\n\nमदद के लिए कभी भी *help* लिखें।",
   help_teacher:
-    "कमांड:\n• *paper* कैप्शन के साथ फ़ोटो – नया प्रश्नपत्र\n• *key* कैप्शन के साथ फ़ोटो – उत्तर कुंजी के पन्ने\n• रोल नंबर कैप्शन के साथ फ़ोटो – छात्र की कॉपी\n• *done* – मौजूदा कॉपी या प्रश्नपत्र पूरा\n• *ok 12* – रोल 12 की जाँच मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 को 2 अंक\n• *sheet* – पिछले प्रश्नपत्र की रिज़ल्ट शीट\n• *code* – अभिभावक लिंक फिर देखें\n• *pro* – Teacher Pro, ₹499/महीना\n• *logo* कैप्शन के साथ फ़ोटो – रिपोर्ट पर आपका लोगो (Pro)\n• *dashboard* – चार्ट और सुझावों वाला निजी डैशबोर्ड\n• *email you@example.com* – हर सोमवार ईमेल पर डैशबोर्ड लिंक",
+    "कमांड:\n• *paper* कैप्शन के साथ फ़ोटो – नया प्रश्नपत्र\n• *key* कैप्शन के साथ फ़ोटो – उत्तर कुंजी के पन्ने\n• रोल नंबर कैप्शन के साथ फ़ोटो – छात्र की कॉपी\n• *done* – मौजूदा कॉपी या प्रश्नपत्र पूरा\n• *ok 12* – रोल 12 की जाँच मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 को 2 अंक\n• *sheet* – पिछले प्रश्नपत्र की रिज़ल्ट शीट\n• *code* – अभिभावक लिंक फिर देखें\n• *pro* – Teacher Pro, ₹499/महीना\n• *logo* कैप्शन के साथ फ़ोटो – रिपोर्ट पर आपका लोगो (Pro)\n• *dashboard* – चार्ट और सुझावों वाला निजी डैशबोर्ड\n• *email you@example.com* – हर सोमवार ईमेल पर डैशबोर्ड लिंक\n• *paper maker* – उत्तर कुंजी के साथ मॉडल प्रश्नपत्र",
   paper_started: "प्रश्नपत्र मिला (पन्ना {n})। और पन्ने भेजें या *done* लिखें।",
   key_added: "उत्तर कुंजी का पन्ना {n} मिला। पूरा होने पर *done* लिखें।",
   paper_done: "प्रश्नपत्र सहेज लिया ✅ अंक-योजना तैयार करके मंज़ूरी के लिए आपको भेज रहे हैं।",
@@ -290,7 +308,7 @@ const hi: Dict = {
   optout_done: "ठीक है। आपके बच्चे के उत्तर जाँच सुधारने में इस्तेमाल नहीं होंगे।",
   delete_requested: "डेटा हटाने का आपका अनुरोध दर्ज हो गया है। 7 दिनों में पूरा होगा।",
   help_staff:
-    "कमांड:\n• *class 8A* – जिस कक्षा की कॉपियाँ जाँच रहे हैं वह चुनें\n• *paper*, फिर *key* कैप्शन के साथ फ़ोटो – प्रश्नपत्र और उत्तर कुंजी\n• रोल नंबर कैप्शन के साथ फ़ोटो – छात्र की कॉपी; पूरा होने पर *done*\n• *ok 12* / *fix 12 q3 2 कारण* – अंक मान्य करें या बदलें\n• *sheet* – पिछले प्रश्नपत्र की रिज़ल्ट शीट\n• *code* – मौजूदा कक्षा की अभिभावक लिंक\n• *dashboard* – चार्ट और सुझावों वाला निजी डैशबोर्ड\n• *email you@example.com* – हर सोमवार ईमेल पर डैशबोर्ड लिंक",
+    "कमांड:\n• *class 8A* – जिस कक्षा की कॉपियाँ जाँच रहे हैं वह चुनें\n• *paper*, फिर *key* कैप्शन के साथ फ़ोटो – प्रश्नपत्र और उत्तर कुंजी\n• रोल नंबर कैप्शन के साथ फ़ोटो – छात्र की कॉपी; पूरा होने पर *done*\n• *ok 12* / *fix 12 q3 2 कारण* – अंक मान्य करें या बदलें\n• *sheet* – पिछले प्रश्नपत्र की रिज़ल्ट शीट\n• *code* – मौजूदा कक्षा की अभिभावक लिंक\n• *dashboard* – चार्ट और सुझावों वाला निजी डैशबोर्ड\n• *email you@example.com* – हर सोमवार ईमेल पर डैशबोर्ड लिंक\n• *paper maker* – उत्तर कुंजी के साथ मॉडल प्रश्नपत्र",
   staff_joined:
     "Flairbary पर {school} में आपका स्वागत है ✅\nपहले जिस कक्षा की कॉपियाँ जाँच रहे हैं उसे चुनें, जैसे *class 8A*.\nकक्षाएँ: {list}",
   division_set: "अब कक्षा {division} की जाँच ✅\nइस कक्षा के अभिभावकों के लिए लिंक:\n{link}\nप्रश्नपत्र *paper* कैप्शन के साथ भेजें।",
@@ -345,6 +363,15 @@ const hi: Dict = {
   email_saved: "✅ ईमेल सेव हो गया। हर सोमवार {email} पर डैशबोर्ड लिंक आएगी। रोकने के लिए *email off* भेजें।",
   email_off: "✅ साप्ताहिक ईमेल बंद।",
   email_invalid: "कृपया ऐसे भेजें: *email name@example.com*",
+  paper_maker_buy_link: "Paper Maker: ₹99/महीना – महीने में 30 मॉडल प्रश्नपत्र उत्तर कुंजी के साथ 👉 {url}",
+  paper_maker_active: "✅ Paper Maker {date} तक चालू है। पहला प्रश्नपत्र बनाने के लिए *paper maker* भेजें।",
+  paper_maker_need_pro:
+    "Paper Maker, Teacher Pro का ऐड-ऑन है (30 प्रश्नपत्रों के लिए ₹99/महीना)। पहले Teacher Pro के लिए *pro* लिखें।",
+  paper_maker_offer:
+    "Paper Maker कुछ ही मिनटों में उत्तर कुंजी के साथ मॉडल प्रश्नपत्र बनाता है: आप कक्षा, विषय, अंक, टॉपिक और कठिनाई चुनें, फिर कोई भी प्रश्न बदलें। 30 प्रश्नपत्रों के लिए ₹99/महीना। शुरू करने के लिए *buy paper maker* भेजें।",
+  paper_maker_link:
+    "आपका Paper Maker (निजी लिंक, 7 दिन मान्य):\n{url}\nवहाँ मंज़ूर किए गए प्रश्नपत्र जाँच के लिए तैयार रहते हैं: कॉपियाँ हमेशा की तरह यहाँ भेजें।",
+  free_delay_note: "Flairbary प्लान वाले अभिभावकों को जाँच के कुछ ही मिनटों में पूरी रिपोर्ट मिलती है।",
 };
 
 const DICTS: Partial<Record<Lang, Dict>> = { en, mr, hi };

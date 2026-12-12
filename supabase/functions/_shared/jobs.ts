@@ -105,6 +105,7 @@ export interface JobDeps {
       note: string;
     }): Promise<void>;
     setTeacherPro(teacherId: string, until: Date): Promise<void>;
+    setPaperMaker(teacherId: string, until: Date): Promise<void>;
     markReferralQualified(subscriptionId: string, at: Date): Promise<void>;
     deleteParentData(contactId: string): Promise<void>;
     cancelSubscriptions(parentId: string): Promise<void>;
@@ -143,7 +144,7 @@ export async function runJob(kind: string, payload: Record<string, unknown>, dep
     case "weekly_digest":
       return await jobWeeklyDigest(deps);
     case "send_report":
-      return await jobSendReport(payload.copy_id as string, deps);
+      return await jobSendReport(payload.copy_id as string, deps, (payload.parent_id as string | undefined) ?? null);
     case "send_plans":
       return await jobSendPlans(
         payload.contact_id as string,
@@ -153,7 +154,12 @@ export async function runJob(kind: string, payload: Record<string, unknown>, dep
         (payload.student_id as string | undefined) ?? null,
       );
     case "send_teacher_pro":
-      return await jobSendTeacherPro(payload.teacher_id as string, payload.contact_id as string, deps);
+      return await jobSendTeacherPro(
+        payload.teacher_id as string,
+        payload.contact_id as string,
+        deps,
+        (payload.plan as "teacher_pro" | "paper_maker" | undefined) ?? "teacher_pro",
+      );
     case "payment_paid":
       return await jobPaymentPaid(payload.subscription_id as string, deps);
     case "referral_check":
@@ -368,7 +374,16 @@ async function branding(
   return { brand: teacher.display_name ?? null, logo: pro ? teacher.logo_path ?? null : null };
 }
 
-async function jobSendReport(copyId: string, deps: JobDeps) {
+/** Seconds until 6 pm India time on the next day: when parents without a plan get their report. */
+export function nextEveningDelay(now: Date): number {
+  const ist = new Date(now.getTime() + 5.5 * 3600e3);
+  const target = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + 1, 18, 0) - 5.5 * 3600e3;
+  return Math.max(60, Math.round((target - now.getTime()) / 1000));
+}
+
+/** Parents on a plan get the report as soon as the copy is checked. Parents without a plan get theirs at
+ *  6 pm the next day; if they take a plan in between, the full report goes out at that time. */
+async function jobSendReport(copyId: string, deps: JobDeps, onlyParentId: string | null = null) {
   const { repo, ai, sender, accounts } = deps;
   const copy = await repo.getCopy(copyId);
   if (!copy?.result || !copy.student_id) return;
@@ -385,6 +400,11 @@ async function jobSendReport(copyId: string, deps: JobDeps) {
   const logoImage = logo && sender.sendImage ? await deps.media.read(logo).catch(() => null) : null;
 
   for (const p of await repo.getParentsOfStudent(student.id)) {
+    if (onlyParentId && p.parent.id !== onlyParentId) continue;
+    if (!onlyParentId && !p.subscribed) {
+      await repo.enqueue("send_report", { copy_id: copyId, parent_id: p.parent.id }, nextEveningDelay(nowOf(deps)));
+      continue;
+    }
     if (student.track === "degree") {
       if (courseSubject && p.course_subjects?.length && !p.course_subjects.includes(courseSubject)) continue;
     } else if (subject && p.subjects.length && !p.subjects.includes(subject)) continue;
@@ -402,7 +422,7 @@ async function jobSendReport(copyId: string, deps: JobDeps) {
           max: r.max_total,
           subject: courseSubject ?? (subject ? subjectName(lang, subject) : "the test"),
           weak: r.weakest_topic ? t(lang, "free_summary_weak", { topic: r.weakest_topic }) : "",
-        }),
+        }) + `\n${t(lang, "free_delay_note")}`,
         buttons: [{ id: "plans", title: "Full report 🔓" }],
       });
       continue;
@@ -460,7 +480,7 @@ async function jobSendPlans(
       if (!l.child_ref) continue;
       if (await ops.findActiveSub(parentId, l.student.id)) continue;
       const main = await ops.findActiveSub(parentId, l.child_ref);
-      if (!main || !isPlanCode(main.plan) || main.plan === "teacher_pro" || !main.current_period_end) continue;
+      if (!main || !isPlanCode(main.plan) || PLANS[main.plan].track === "teacher" || !main.current_period_end) continue;
       return await sendAddon(contactId, parentId, l, main, planCode === "addon", deps);
     }
     if (planCode === "addon") {
@@ -567,7 +587,7 @@ async function sendAddon(
   const now = nowOf(deps);
   const end = new Date(main.current_period_end!);
   const start = new Date(main.period_start ?? main.activated_at ?? now.toISOString());
-  const { full_paise, charge_paise } = addonCharge(main.plan as Exclude<PlanCode, "teacher_pro">, start, end, now);
+  const { full_paise, charge_paise } = addonCharge(main.plan as PlanCode, start, end, now);
   const child = link.student.display_name ?? `roll ${link.student.roll_no}`;
   const vars = {
     child,
@@ -614,14 +634,19 @@ async function sendAddon(
   });
 }
 
-async function jobSendTeacherPro(teacherId: string, contactId: string, deps: JobDeps) {
+async function jobSendTeacherPro(
+  teacherId: string,
+  contactId: string,
+  deps: JobDeps,
+  code: "teacher_pro" | "paper_maker" = "teacher_pro",
+) {
   const { repo, sender, payments, ops } = deps;
   const { wa, lang } = await waOf(repo, contactId);
   if (!payments) {
     await sender.send({ kind: "text", to: wa, body: t(lang, "invalid") });
     return;
   }
-  const plan = PLANS.teacher_pro;
+  const plan = PLANS[code];
   const subId = await ops.createSubscription({
     teacher_id: teacherId,
     plan: plan.code,
@@ -631,11 +656,15 @@ async function jobSendTeacherPro(teacherId: string, contactId: string, deps: Job
   const created = await payments.createLink({
     plan: { code: plan.code, amount_paise: plan.amount_paise },
     reference: subId,
-    description: "Flairbary Teacher Pro",
+    description: `Flairbary ${plan.label}`,
     phone: wa,
   });
   await ops.attachPaymentLink(subId, created.id);
-  await sender.send({ kind: "text", to: wa, body: t(lang, "pro_link", { url: created.url }) });
+  await sender.send({
+    kind: "text",
+    to: wa,
+    body: t(lang, code === "paper_maker" ? "paper_maker_buy_link" : "pro_link", { url: created.url }),
+  });
 }
 
 /** Where the 30% goes: the class the plan was bought through (the child's first enrolment). */
@@ -669,11 +698,16 @@ async function jobPaymentPaid(subscriptionId: string, deps: JobDeps) {
   const date = end.toISOString().slice(0, 10);
 
   if (sub.teacher_id) {
-    await ops.setTeacherPro(sub.teacher_id, end);
+    if (sub.plan === "paper_maker") await ops.setPaperMaker(sub.teacher_id, end);
+    else await ops.setTeacherPro(sub.teacher_id, end);
     const teacher = await repo.getTeacher(sub.teacher_id);
     if (teacher) {
       const { wa, lang } = await waOf(repo, teacher.contact_id);
-      await sender.send({ kind: "text", to: wa, body: t(lang, "pro_active", { date }) });
+      await sender.send({
+        kind: "text",
+        to: wa,
+        body: t(lang, sub.plan === "paper_maker" ? "paper_maker_active" : "pro_active", { date }),
+      });
     }
     return;
   }

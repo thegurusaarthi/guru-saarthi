@@ -1,6 +1,19 @@
 {
-  "fmt": { "lineWidth": 120, "exclude": ["supabase/.temp"] },
-  "lint": { "rules": { "exclude": ["require-await", "no-import-prefix"] } },
+  "fmt": {
+    "lineWidth": 120,
+    "exclude": [
+      "supabase/.temp",
+      "website/"
+    ]
+  },
+  "lint": {
+    "rules": {
+      "exclude": [
+        "require-await",
+        "no-import-prefix"
+      ]
+    }
+  },
   "tasks": {
     "test": "deno test tests/",
     "check": "deno check supabase/functions/*/index.ts tests/*.ts",

@@ -30,6 +30,10 @@ Teacher / parent ── WhatsApp ──▶ whatsapp-webhook ──▶ conversati
                         batch_tick     students without a plan: readings via Gemini batch mode (half price),
                                        then marked; falls back to instant checking if a batch fails
 dashboard function ── private link (7 days) ──▶ website/dashboard.html (teacher, Principal/HoD, paid parent)
+paper-maker function ── private link ──▶ website/paper-maker.html: choose standard, subject, marks, topics and
+                        difficulty → AI writes new questions (patterns from checked papers, never copies) → click to
+                        edit → approve → answer key + ready-to-check paper
+Parents without a plan get reports at 6 pm the next day; parents on a plan get them as soon as a copy is checked.
                         learn_from_fix turn a teacher's correction into a marking rule
 Zoho ── payment_link.paid ──▶ zoho-webhook ──▶ payment_paid job
 ```

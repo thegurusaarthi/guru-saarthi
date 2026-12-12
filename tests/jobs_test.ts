@@ -55,6 +55,14 @@ class FakeAI implements AIProvider {
   }
 }
 
+/** Runs the next-evening report jobs queued for parents without a plan. */
+async function deliverDelayed(w: Awaited<ReturnType<typeof world>>) {
+  const due = w.repo.jobs.filter((j) => j.kind === "send_report" && j.payload.parent_id);
+  w.repo.jobs = w.repo.jobs.filter((j) => !due.includes(j));
+  for (const j of due) await runJob("send_report", j.payload, w.deps);
+  return due;
+}
+
 async function world() {
   const repo = new MemoryRepo();
   const accounts = new MemoryAccounts(repo);
@@ -128,6 +136,9 @@ async function world() {
       },
       parentHasPaid: async (pid) => [...subs.values()].some((x) => x.parent_id === pid && x.activated_at),
       addCommission: async (c) => void commissions.push(c),
+      setPaperMaker: async (tid, until) => {
+        repo.teachers.get(tid)!.paper_maker_until = until.toISOString();
+      },
       setTeacherPro: async (tid, until) => {
         const t = repo.teachers.get(tid)!;
         t.plan = "pro";
@@ -212,11 +223,16 @@ Deno.test("blurred photos are sent back for a retake", async () => {
   assert(w.sent[0].body.includes("blurred"));
 });
 
-Deno.test("send_report: first full report free, then preview, full report and voice for subscribers", async () => {
+Deno.test("send_report: free parents get it at 6 pm next day (first one full), subscribers at once", async () => {
   const w = await world();
   await runJob("mark_copy", { copy_id: w.copy.id }, w.deps);
   w.sent.length = 0;
   await runJob("send_report", { copy_id: w.copy.id }, w.deps);
+  assertEquals(w.sent.length, 0); // nothing yet for a parent without a plan
+  const queued = w.repo.jobs.findLast((j) => j.kind === "send_report")!;
+  // now = 10 Jan 15:30 IST -> 11 Jan 18:00 IST = 26.5 hours
+  assertEquals([queued.payload.parent_id, queued.delay], [w.parent.id, 26.5 * 3600]);
+  await deliverDelayed(w);
   assert(w.sent[0].body.startsWith("FULL REPORT 2/3"));
   assert(w.sent[0].body.includes("plans")); // free-report note
   assertEquals(w.voices, ["91P"]);
@@ -227,6 +243,7 @@ Deno.test("send_report: first full report free, then preview, full report and vo
   w.sent.length = 0;
   const aiCalls = w.ai.calls.length;
   await runJob("send_report", { copy_id: w.copy.id }, w.deps);
+  await deliverDelayed(w);
   assertEquals(w.sent.length, 1);
   assertEquals(w.sent[0].kind, "buttons");
   assert(w.sent[0].body.includes("2/3")); // free summary from a template
@@ -239,12 +256,24 @@ Deno.test("send_report: first full report free, then preview, full report and vo
   assertEquals(w.voices, ["91P", "91P"]);
 });
 
+Deno.test("a parent who takes a plan before the evening gets the full report then", async () => {
+  const w = await world();
+  w.repo.links[0].free_report_used = true;
+  await runJob("mark_copy", { copy_id: w.copy.id }, w.deps);
+  w.sent.length = 0;
+  await runJob("send_report", { copy_id: w.copy.id }, w.deps);
+  w.repo.activeSubs.add(`${w.parent.id}:${w.student.id}`);
+  await deliverDelayed(w);
+  assertEquals(w.sent[0].body, "FULL REPORT 2/3");
+});
+
 Deno.test("reports skip parents who did not choose that subject", async () => {
   const w = await world();
   w.repo.links[0].subjects = ["maths"];
   await runJob("mark_copy", { copy_id: w.copy.id }, w.deps);
   w.sent.length = 0;
   await runJob("send_report", { copy_id: w.copy.id }, w.deps);
+  await deliverDelayed(w);
   assertEquals(w.sent.length, 0);
 });
 
@@ -397,6 +426,7 @@ Deno.test("reports include earlier results so the AI can write a progress line",
   });
   await runJob("mark_copy", { copy_id: second.id }, w.deps);
   await runJob("send_report", { copy_id: second.id }, w.deps);
+  await deliverDelayed(w);
   const call = w.ai.calls.findLast((c) => c.system.includes("reports"))!;
   assert(call.prompt.includes("Earlier checked tests"));
 });

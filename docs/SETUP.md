@@ -113,6 +113,19 @@ The `dashboard` function serves the data and `website/dashboard.html` (on flairb
 `dashboard`, Principals / HoDs send `dashboard`, parents on a plan send `dashboard` or `progress`; each gets a private
 link valid for 7 days. Teachers and Principals can send `email name@example.com` for the link every Monday.
 
+## 6a-2. Paper Maker
+
+Tuition teachers on Teacher Pro send `buy paper maker` (₹99/month, 30 papers), then `paper maker` for their private
+link. For a school or college standard (₹999 per standard per year, invoiced in Zoho Books), switch it on after payment:
+
+```sql
+update institution_standards set paper_maker = true
+where institution_id = '<institution id>' and standard_label = '8' and academic_year = '2026-27';
+```
+
+Staff of that school then send `paper maker`. Fair use: 30 papers per standard a month. Generated questions are checked
+against stored questions so no school's paper is copied into another's.
+
 ## 6b. Onboarding a school or college (Supabase → SQL Editor)
 
 ```sql
