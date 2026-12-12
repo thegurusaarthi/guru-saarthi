@@ -1,0 +1,30 @@
+name: Website voice notes
+on:
+  push:
+    paths: ["scripts/voice/**", ".github/workflows/voices.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  voices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with: { deno-version: v2.x }
+      - name: Make voice notes
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: deno run --allow-net --allow-env --allow-read --allow-write scripts/voice/make_voices.ts
+      - name: Convert to mp3
+        run: |
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+          for f in website/audio/*.wav; do ffmpeg -loglevel error -y -i "$f" -ac 1 -b:a 64k "${f%.wav}.mp3" && rm "$f"; done
+          ls -la website/audio
+      - name: Commit
+        run: |
+          git config user.name "flairbary-bot"
+          git config user.email "help@flairbary.in"
+          git add website/audio
+          git diff --cached --quiet || git commit -m "Website: sample-report voice notes"
+          git push
