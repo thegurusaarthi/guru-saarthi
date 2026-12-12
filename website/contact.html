@@ -3,46 +3,75 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Contact & Grievances – Flairbary</title>
-<meta name="description" content="Contact Flairbary support and our Grievance Officer.">
+<title>Contact – Flairbary</title>
+<meta name="description" content="Contact Flairbary for pricing, support and grievances.">
+<meta name="theme-color" content="#08313f">
+<link rel="icon" href="data:image/svg+xml,<svg viewBox='0 0 32 32' aria-hidden='true'><path d='M16 2C16 2 5 14 5 20.5A11 11 0 0 0 27 20.5C27 14 16 2 16 2Z' fill='%231cc6d8'/><path d='M10.5 20l4 4 7.5-9' fill='none' stroke='%2308313f' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Caveat:wght@500;700&family=Mukta:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header class="site"><div class="wrap">
-  <a class="logo" href="index.html">Flair<span>bary</span></a>
-  <nav><a href="index.html#how">How it works</a><a href="index.html#pricing">Pricing</a><a href="join.html">Join a class</a><a href="contact.html">Contact</a></nav>
+  <a class="logo" href="index.html" aria-label="Flairbary home"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2C16 2 5 14 5 20.5A11 11 0 0 0 27 20.5C27 14 16 2 16 2Z" fill="#1cc6d8"/>
+<path d="M10.5 20l4 4 7.5-9" fill="none" stroke="#08313f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>Flairbary</a>
+  <button class="menu-btn" aria-expanded="false" aria-controls="nav">Menu</button>
+  <nav id="nav" aria-label="Main"><a href="how-it-works.html">How it works</a><a href="parents.html">Parents</a><a href="teachers.html">Teachers</a><a href="schools.html">Schools & colleges</a><a href="sample-report.html">Sample report</a><a href="faq.html">FAQ</a><a href="contact.html" aria-current="page">Contact</a><a class="btn" style="padding:10px 18px;font-size:16px;margin-left:6px" href="https://wa.me/919820543299?text=Hi">Start on WhatsApp</a></nav>
 </div></header>
+<div id="main">
 
-<main class="wrap legal">
-<h1>Contact &amp; Grievances</h1>
-<p class="updated">We reply within 1 working day (Monday to Saturday, 10:00–18:00 IST).</p>
-<h2>Customer support</h2>
-<p>Email: <a href="mailto:help@flairbary.in">help@flairbary.in</a><br>
-Phone / WhatsApp: +91 98205 43299<br>
-WhatsApp chat: <a href="https://wa.me/919820543299">wa.me/919820543299</a></p>
-<h2>Registered business</h2>
-<p>Flairbary Industries Pvt. Ltd.<br>32/23 Saraswati Baugh, near Dominos Pizza, Chembur Naka, Chembur, Mumbai (Suburban), Maharashtra 400071, India</p>
-<h2>Grievance Officer</h2>
-<p>For complaints about the service, payments or personal data, contact our Grievance Officer:<br>
-Amit Pratap Pawar, Flairbary Industries Pvt. Ltd.<br>Email: <a href="mailto:help@flairbary.in">help@flairbary.in</a> (subject: "Grievance")<br>
-We acknowledge grievances within 48 hours and aim to resolve them within 15 days.</p>
-</main>
+<section class="hero" style="padding-bottom:30px">
+  <div class="wrap grid2" style="align-items:start">
+    <div><h1>Talk to us</h1>
+      <p class="lead">Pricing for tuition classes, schools and colleges is set for your size. Tell us about your classes and we will reply within one
+      working day.</p>
+      <div class="card" style="margin-top:24px"><h3>Customer support</h3>
+        <p>Email: <a href="mailto:help@flairbary.in">help@flairbary.in</a><br>Phone / WhatsApp: +91 98205 43299<br>Monday to Saturday, 10:00–18:00 IST</p></div>
+    </div>
+    <form class="contact card" data-wa="919820543299" data-email="help@flairbary.in">
+      <h2 style="font-size:28px;margin:0">Contact for pricing</h2>
+      <label>Your name<input name="name" required autocomplete="name"></label>
+      <label>I am
+        <select name="role"><option value="tuition">A tuition teacher or coaching class</option><option value="school">A school or junior college</option>
+        <option value="college">A degree college</option><option value="parent">A parent or student</option></select></label>
+      <div class="two"><label>Institution or class name<input name="org" autocomplete="organization"></label>
+        <label>City<input name="city" autocomplete="address-level2"></label></div>
+      <label>About how many students?<input name="students" inputmode="numeric"></label>
+      <label>Message<textarea name="msg" placeholder="Standards, subjects, anything you would like to know"></textarea></label>
+      <div class="actions" style="margin:0"><button class="btn" type="submit" value="wa"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.8-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 12 12 0 0 0 4.6 4c1.7.7 2.4.8 3.2.7a2.8 2.8 0 0 0 1.8-1.3 2.3 2.3 0 0 0 .2-1.3c-.1-.1-.2-.2-.4-.3Z"/></svg>Send on WhatsApp</button>
+        <button class="btn secondary" type="submit" value="mail">Send by email</button></div>
+      <p class="note" style="margin:0">This opens WhatsApp or your email app with the message ready to send.</p>
+    </form>
+  </div>
+</section>
+<section class="band-sand" id="grievance">
+  <div class="wrap grid2">
+    <div><h2>Registered business</h2><p>Flairbary Industries Pvt. Ltd.<br>32/23 Saraswati Baugh, near Dominos Pizza, Chembur Naka, Chembur, Mumbai (Suburban), Maharashtra 400071, India</p></div>
+    <div><h2>Grievance Officer</h2><p>For complaints about the service, payments or personal data: Amit Pratap Pawar, Flairbary Industries Pvt. Ltd..<br>
+      Email: <a href="mailto:help@flairbary.in">help@flairbary.in</a> (subject: "Grievance"). We acknowledge grievances within 48 hours and aim to resolve them within 15 days.</p></div>
+  </div>
+</section>
 
-<footer class="site"><div class="wrap cols">
-  <div>
-    <strong>Flairbary Industries Pvt. Ltd.</strong><br>
-    32/23 Saraswati Baugh, near Dominos Pizza, Chembur Naka, Chembur, Mumbai (Suburban), Maharashtra 400071, India<br>
-    Email: <a style="display:inline" href="mailto:help@flairbary.in">help@flairbary.in</a> · Phone/WhatsApp: +91 98205 43299
-  </div>
-  <div>
-    <a href="terms.html">Terms of Service</a>
-    <a href="privacy.html">Privacy Policy</a>
-    <a href="refund.html">Refund &amp; Cancellation Policy</a>
-    <a href="delivery.html">Service Delivery Policy</a>
-    <a href="contact.html">Contact &amp; Grievances</a>
-  </div>
 </div>
-<div class="wrap" style="margin-top:16px">© 2026 Flairbary Industries Pvt. Ltd.. All prices in Indian Rupees (INR), inclusive of applicable taxes.</div>
+<footer class="site">
+<svg class="wave-top" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true" style="color:#08313f"><path d="M0 60V30C120 8 240 0 360 14s240 40 360 36 240-38 360-40 240 18 360 30v20Z" fill="currentColor"/></svg>
+<div class="wrap">
+  <div class="cols">
+    <div>
+      <a class="logo" href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2C16 2 5 14 5 20.5A11 11 0 0 0 27 20.5C27 14 16 2 16 2Z" fill="#1cc6d8"/>
+<path d="M10.5 20l4 4 7.5-9" fill="none" stroke="#08313f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>Flairbary</a>
+      <p>Handwritten answer copies checked on WhatsApp, with reports for parents in the language they choose.</p>
+      <p class="devanagari" style="color:#7fe3ee">उत्तरपत्रिका तपासणी, आता WhatsApp वर</p>
+    </div>
+    <div><h4>For you</h4><a href="parents.html">Parents and students</a><a href="teachers.html">Tuition teachers</a><a href="schools.html">Schools and colleges</a><a href="join.html">Join a class</a></div>
+    <div><h4>Flairbary</h4><a href="how-it-works.html">How it works</a><a href="sample-report.html">Sample report</a><a href="trust.html">Accuracy and privacy</a><a href="about.html">About us</a><a href="faq.html">FAQ</a><a href="contact.html">Contact</a></div>
+    <div><h4>Policies</h4><a href="terms.html">Terms of Service</a><a href="privacy.html">Privacy Policy</a><a href="refund.html">Refund &amp; Cancellation</a><a href="delivery.html">Service Delivery</a><a href="contact.html#grievance">Grievances</a></div>
+  </div>
+  <div class="base">© 2026 Flairbary Industries Pvt. Ltd. · 32/23 Saraswati Baugh, near Dominos Pizza, Chembur Naka, Chembur, Mumbai (Suburban), Maharashtra 400071, India · <a style="display:inline" href="mailto:help@flairbary.in">help@flairbary.in</a> · +91 98205 43299<br>
+  All prices in Indian Rupees (INR), inclusive of applicable taxes.</div>
+</div>
 </footer>
+
+<script src="site.js" defer></script>
 </body>
 </html>

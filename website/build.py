@@ -22,154 +22,12 @@ BUSINESS = {
 B = BUSINESS
 
 
-def page(title: str, body: str, description: str) -> str:
-    return f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{title}</title>
-<meta name="description" content="{description}">
-<link rel="stylesheet" href="style.css">
-</head>
-<body>
-<header class="site"><div class="wrap">
-  <a class="logo" href="index.html">Flair<span>bary</span></a>
-  <nav><a href="index.html#how">How it works</a><a href="index.html#pricing">Pricing</a><a href="join.html">Join a class</a><a href="contact.html">Contact</a></nav>
-</div></header>
-{body}
-<footer class="site"><div class="wrap cols">
-  <div>
-    <strong>{B["legal"]}</strong><br>
-    {B["address"]}<br>
-    Email: <a style="display:inline" href="mailto:{B["email"]}">{B["email"]}</a> · Phone/WhatsApp: {B["phone"]}
-  </div>
-  <div>
-    <a href="terms.html">Terms of Service</a>
-    <a href="privacy.html">Privacy Policy</a>
-    <a href="refund.html">Refund &amp; Cancellation Policy</a>
-    <a href="delivery.html">Service Delivery Policy</a>
-    <a href="contact.html">Contact &amp; Grievances</a>
-  </div>
-</div>
-<div class="wrap" style="margin-top:16px">© 2026 {B["legal"]}. All prices in Indian Rupees (INR), inclusive of applicable taxes.</div>
-</footer>
-</body>
-</html>
-"""
+from pages import layout, pages  # noqa: E402
 
 
-INDEX = f"""
-<main>
-<div class="wrap hero">
-  <p class="devanagari">उत्तरपत्रिका तपासणी, आता WhatsApp वर</p>
-  <h1>Answer copies checked on WhatsApp, in minutes.</h1>
-  <p class="lead">Flairbary checks handwritten answer copies for tuition classes, schools, junior colleges and degree colleges in Maharashtra
-  (State Board, CBSE, ICSE). Parents and students get clear reports, voice notes and a study helper in the language they choose.</p>
-  <a class="btn" href="https://wa.me/{B["wa"]}?text=Hi">Start on WhatsApp</a>
-  <a class="btn secondary" href="#pricing">See pricing</a>
-</div>
+def page(title: str, body: str, description: str, name: str = "") -> str:
+    return layout(B, name, title, body, description)
 
-<section id="how"><div class="wrap">
-  <h2>How it works</h2>
-  <p class="sub">No app to install. Everything happens in a WhatsApp chat.</p>
-  <div class="grid">
-    <div class="card"><div class="step">STEP 1</div><h3>Teacher sends the paper</h3><p>A photo of the question paper, and the answer key if there is one.</p></div>
-    <div class="card"><div class="step">STEP 2</div><h3>Teacher sends the copies</h3><p>Photos of each student's answer pages, with the roll number.</p></div>
-    <div class="card"><div class="step">STEP 3</div><h3>Flairbary marks question by question</h3><p>Step marks, as examiners give them. Unclear answers are flagged to the teacher for confirmation, never guessed.</p></div>
-    <div class="card"><div class="step">STEP 4</div><h3>Parents get the report</h3><p>Marks, where marks were lost, practice questions and a voice note in Marathi, Hindi, English or another language.</p></div>
-  </div>
-</div></section>
-
-<section><div class="wrap">
-  <h2>Why parents and teachers trust it</h2>
-  <p class="sub">English, Hindi, Marathi, Sanskrit, Science, Maths, History and Geography for Std 5 to 12, and course subjects for degree colleges.</p>
-  <div class="grid">
-    <div class="card"><h3>Confirmed by your teacher</h3><p>Any answer Flairbary is unsure about goes to the teacher before the report is sent.</p></div>
-    <div class="card"><h3>Learns from teachers</h3><p>Every correction a teacher makes is remembered and used for similar answers, so checking gets more accurate over time.</p></div>
-    <div class="card"><h3>Reads real handwriting</h3><p>Each page is read twice independently. Photos that are too blurred are sent back for a retake.</p></div>
-    <div class="card"><h3>See progress, not just marks</h3><p>Weak topics are tracked test after test, so you can see what improved and what needs practice.</p></div>
-    <div class="card"><h3>Ask anything about the syllabus</h3><p>Paid plans include a study helper on WhatsApp. It explains step by step and gives hints, so the child learns instead of copying answers.</p></div>
-    <div class="card"><h3>Private by design</h3><p>Parents give consent before any copy is checked. Photos are deleted after 30 days, or kept for the school year only if the parent chooses.</p></div>
-  </div>
-</div></section>
-
-<section id="pricing"><div class="wrap">
-  <h2>Pricing</h2>
-  <p class="sub">All prices in INR, inclusive of taxes. The first report for every child is free.</p>
-
-  <h3>Parents and students · tuition classes, schools and junior colleges (Std 5 to 12)</h3>
-  <div class="grid">
-    <div class="card"><span class="tag">Free</span><div class="price">₹0</div>
-      <ul class="ticks"><li>Every copy checked, marks at 6 pm the next day</li><li>Marks and the topic that needs practice</li><li>First full report free</li></ul></div>
-    <div class="card"><span class="tag">Monthly</span><div class="price">₹149 <small>/ month</small></div>
-      <ul class="ticks"><li>Any 4 subjects</li><li>Detailed report after every test</li><li>3 voice notes daily and practice questions</li><li>Report within minutes of checking</li><li>Study helper for syllabus questions</li><li>Live progress page and weak-topic tracking</li><li>Copies kept for the school year (optional)</li></ul></div>
-    <div class="card featured"><span class="tag">Most chosen</span><div class="price">₹199 <small>/ month</small></div>
-      <ul class="ticks"><li>All 8 subjects</li><li>Everything in the ₹149 plan</li><li>Upload school test copies too</li></ul></div>
-    <div class="card"><span class="tag">Yearly</span><div class="price">₹1,499 <small>/ year</small></div>
-      <ul class="ticks"><li>All subjects of your course for 12 months</li><li>Everything in the ₹199 plan</li><li>Saves ₹889 on monthly</li></ul></div>
-  </div>
-
-  <h3 style="margin-top:28px">Parents and students · degree colleges</h3>
-  <div class="grid">
-    <div class="card"><span class="tag">Free</span><div class="price">₹0</div>
-      <ul class="ticks"><li>Every copy checked, marks at 6 pm the next day</li><li>Marks and the topic that needs practice</li><li>First full report free</li></ul></div>
-    <div class="card"><span class="tag">Monthly</span><div class="price">₹349 <small>/ month</small></div>
-      <ul class="ticks"><li>Any 4 subjects</li><li>Detailed report after every test</li><li>3 voice notes daily and practice questions</li><li>Report within minutes of checking, study helper, live progress page and year-long storage (optional)</li></ul></div>
-    <div class="card featured"><span class="tag">Monthly</span><div class="price">₹499 <small>/ month</small></div>
-      <ul class="ticks"><li>All subjects of your course</li><li>Everything in the ₹349 plan</li></ul></div>
-    <div class="card"><span class="tag">Yearly</span><div class="price">₹2,499 <small>/ year</small></div>
-      <ul class="ticks"><li>All subjects of your course for 12 months</li><li>Everything in the ₹499 plan</li></ul></div>
-  </div>
-  <p class="note">Same child in a tuition class and a school or college? The plan for the second class is half price (₹75, ₹99 or ₹749 a
-  year; degree ₹175, ₹249 or ₹1,249 a year). The first payment covers only the days left on your current plan, then both renew together.<br>
-  Refer parents and earn: when 10 parents you refer start a paid plan and their 7-day refund period is over, you get ₹300 credit
-  in your Flairbary account, usable for 5 months.</p>
-
-  <h3 style="margin-top:28px">Tuition teachers</h3>
-  <div class="grid">
-    <div class="card"><span class="tag">Free</span><div class="price">₹0</div>
-      <ul class="ticks"><li>Unlimited copies for children whose parents subscribe</li><li>150 other copies a month</li><li>Class result sheet</li><li>Private dashboard with charts</li></ul></div>
-    <div class="card featured"><span class="tag">Teacher Pro</span><div class="price">₹499 <small>/ month</small></div>
-      <ul class="ticks"><li>Unlimited copies for children whose parents subscribe</li><li>Up to 1,000 other copies a month</li><li>Your own logo on reports</li><li>Subject-wise result sheet with detailed analysis and suggestions</li><li>Dashboard with suggestions, by WhatsApp or weekly email</li></ul></div>
-    <div class="card"><span class="tag">Pro add-on</span><div class="price">₹99 <small>/ month</small></div>
-      <ul class="ticks"><li>Paper Maker: 30 model question papers a month</li><li>You choose standard, subject, marks, topics and difficulty</li><li>Edit any question with a click</li><li>Answer key made for you; copies are checked against it straight away</li></ul></div>
-  </div>
-
-  <h3 style="margin-top:28px">Schools, junior colleges and degree colleges</h3>
-  <div class="grid">
-    <div class="card"><span class="tag">Schools &amp; junior colleges</span><div class="price">₹1,499 <small>/ standard / year</small></div>
-      <ul class="ticks"><li>Syllabus onboarding for the standard, any number of divisions</li><li>Unlimited copies for children whose parents subscribe</li><li>Up to 3,500 copies a month per division*</li><li>School's own logo on reports</li><li>Division and standard result sheets with subject-wise analysis and suggestions for teachers</li><li>Whole-school analysis and suggestions for the Principal</li><li>Dashboards for teachers and the Principal, weekly email</li></ul></div>
-    <div class="card"><span class="tag">Degree colleges</span><div class="price">₹2,499 <small>/ standard / year</small></div>
-      <ul class="ticks"><li>Syllabus onboarding for the year of the course, any number of divisions</li><li>Unlimited copies for students who subscribe</li><li>Up to 4,000 copies a month per division*</li><li>College's own logo on reports</li><li>Division and standard result sheets with subject-wise analysis and suggestions for teachers</li><li>Department-wide analysis and suggestions for the Head of Department</li><li>Dashboards for teachers and the HoD, weekly email</li></ul></div>
-  </div>
-  <p class="note">Paper Maker for schools and colleges: ₹999 per standard per year (fair use: 30 papers per standard a month).</p>
-  <p class="note">* Each division starts with 800 copies a month for students without a paid plan, plus 100 more for every paying parent or
-  student in that division, up to the limit shown. Copies of subscribed students are always unlimited.<br>
-  Tuition classes, schools and colleges earn 30% of the subscriptions of parents who join through them. Schools and colleges earn it for a
-  division in any month in which at least half of that division has a paid plan.</p>
-  <p class="note">Reports are practice feedback to help students improve; they are not official board or university marks. 7-day full refund
-  on your first payment of any plan, see the <a href="refund.html">Refund &amp; Cancellation Policy</a>.</p>
-</div></section>
-</main>
-"""
-
-CONTACT = f"""
-<main class="wrap legal">
-<h1>Contact &amp; Grievances</h1>
-<p class="updated">We reply within 1 working day (Monday to Saturday, 10:00–18:00 IST).</p>
-<h2>Customer support</h2>
-<p>Email: <a href="mailto:{B["email"]}">{B["email"]}</a><br>
-Phone / WhatsApp: {B["phone"]}<br>
-WhatsApp chat: <a href="https://wa.me/{B["wa"]}">wa.me/{B["wa"]}</a></p>
-<h2>Registered business</h2>
-<p>{B["legal"]}<br>{B["address"]}</p>
-<h2>Grievance Officer</h2>
-<p>For complaints about the service, payments or personal data, contact our Grievance Officer:<br>
-{B["owner"]}, {B["legal"]}<br>Email: <a href="mailto:{B["email"]}">{B["email"]}</a> (subject: "Grievance")<br>
-We acknowledge grievances within 48 hours and aim to resolve them within 15 days.</p>
-</main>
-"""
 
 TERMS = f"""
 <main class="wrap legal">
@@ -212,8 +70,8 @@ dashboard through a link sent on WhatsApp, valid for 7 days. Teachers and Princi
 forward these links: they show students' marks.</p>
 <p><strong>Paper Maker.</strong> Paper Maker writes new model question papers and answer keys automatically. Teachers must check every
 question and answer before use. It learns only patterns from checked papers (question types, marks and how students scored); it does not
-copy any school's or teacher's questions into another's paper. Teacher Pro add-on: ₹99 a month for 30 papers. Schools and colleges: ₹999
-per standard per academic year, fair use 30 papers per standard a month.</p>
+copy any school's or teacher's questions into another's paper. It is available to Teacher Pro and to schools and colleges, at the price
+quoted to them, with up to 30 papers a month (per standard for schools and colleges).</p>
 <p><strong>Fair use.</strong> Paid plans include up to 3 voice notes a day from the study helper, in addition to report voice notes.
 Written answers from the study helper are included within reasonable personal use. The study helper is for learning: it explains and
 gives hints, and it may decline to write out graded homework or test answers.</p>
@@ -323,9 +181,8 @@ REFUND = f"""
 
 <h2>7-day full refund</h2>
 <p>If you are not happy, ask for a refund within 7 days of your first payment for any plan: parent and student plans (₹149, ₹199,
-₹349 or ₹499 monthly, ₹1,499 or ₹2,499 yearly, and second-class plans), Teacher Pro (₹499 monthly), Paper Maker (₹99 monthly, or
-₹999 per standard per year), or the onboarding fee for schools and colleges (₹1,499 or
-₹2,499 per standard per year). We will refund the full amount, no questions asked.</p>
+₹349 or ₹499 monthly, ₹1,499 or ₹2,499 yearly, and second-class plans), and teacher, school and college plans (Teacher Pro, Paper
+Maker and onboarding fees, at the price quoted on your invoice or payment link). We will refund the full amount, no questions asked.</p>
 <p>Referral credit is not refundable or exchangeable for cash. If a payment made partly with credit is refunded, the credit is returned
 to your Flairbary account with its original expiry date.</p>
 
@@ -403,19 +260,21 @@ DASHBOARD = (Path(__file__).parent / "dashboard_body.html").read_text(encoding="
 PAPER_MAKER = (Path(__file__).parent / "paper_maker_body.html").read_text(encoding="utf-8")
 
 PAGES = {
-    "index.html": ("Flairbary – answer-copy checking on WhatsApp", INDEX,
-                   "Handwritten answer copies checked for Std 5–12 on WhatsApp, with reports for parents in their language."),
-    "contact.html": ("Contact & Grievances – Flairbary", CONTACT, "Contact Flairbary support and our Grievance Officer."),
     "terms.html": ("Terms of Service – Flairbary", TERMS, "Terms of Service for Flairbary."),
     "privacy.html": ("Privacy Policy – Flairbary", PRIVACY, "How Flairbary collects, uses and protects personal data."),
-    "refund.html": ("Refund & Cancellation Policy – Flairbary", REFUND, "Flairbary refund and cancellation policy."),
+    "refund.html": ("Refund & Cancellation Policy – Flairbary", REFUND, "Refunds and cancellations for Flairbary plans."),
     "delivery.html": ("Service Delivery Policy – Flairbary", DELIVERY, "How Flairbary delivers its digital service."),
     "join.html": ("Join a class – Flairbary", JOIN, "Join your child's tuition class, school or college on Flairbary."),
     "dashboard.html": ("Dashboard – Flairbary", DASHBOARD, "Your private Flairbary dashboard."),
     "paper-maker.html": ("Paper Maker – Flairbary", PAPER_MAKER, "Make model question papers with answer keys."),
 }
 
+built = []
 for name, (title, body, desc) in PAGES.items():
-    (OUT / name).write_text(page(title, body, desc), encoding="utf-8")
+    (OUT / name).write_text(layout(B, name, title, body, desc), encoding="utf-8")
+    built.append(name)
+for name, (title, body, desc, script) in pages(B).items():
+    (OUT / name).write_text(layout(B, name, title, body, desc, script), encoding="utf-8")
+    built.append(name)
 (OUT / "CNAME").write_text(B["domain"] + "\n")
-print("built", ", ".join(PAGES))
+print("built", ", ".join(built))

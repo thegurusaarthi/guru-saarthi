@@ -1,0 +1,776 @@
+"""The ten marketing pages of flairbary.in, plus the shared layout used by every page."""
+
+import json
+
+from graphics import (F_BOX, F_CHAT, F_CHECK, F_CLOCK, F_GIFT, F_GRAPH, F_PRACTICE, F_REPORT, F_TARGET, F_TWO,
+                      F_UPLOAD, F_VOICE, ICON_PARENT, ICON_SCHOOL, ICON_TEACHER, LOGO, MARKED, PHOTO, READ_TWICE,
+                      REPORT_ART, SCORE, WA_ICON, WAVE, tick)
+
+NAV = [
+    ("how-it-works.html", "How it works"),
+    ("parents.html", "Parents"),
+    ("teachers.html", "Teachers"),
+    ("schools.html", "Schools & colleges"),
+    ("sample-report.html", "Sample report"),
+    ("faq.html", "FAQ"),
+    ("contact.html", "Contact"),
+]
+
+FONTS = ('<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
+         '<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Caveat:wght@500;700'
+         '&family=Mukta:wght@400;500;600;700&display=swap" rel="stylesheet">')
+
+
+def layout(B: dict, name: str, title: str, body: str, description: str, script: str = "") -> str:
+    cur = ' aria-current="page"'
+    nav = "".join(f'<a href="{href}"{cur if href == name else ""}>{label}</a>' for href, label in NAV)
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<meta name="description" content="{description}">
+<meta name="theme-color" content="#08313f">
+<link rel="icon" href="data:image/svg+xml,{LOGO.replace('"', "'").replace("#", "%23").replace(chr(10), "")}">
+{FONTS}
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site"><div class="wrap">
+  <a class="logo" href="index.html" aria-label="Flairbary home">{LOGO}Flairbary</a>
+  <button class="menu-btn" aria-expanded="false" aria-controls="nav">Menu</button>
+  <nav id="nav" aria-label="Main">{nav}<a class="btn" style="padding:10px 18px;font-size:16px;margin-left:6px" href="https://wa.me/{B["wa"]}?text=Hi">Start on WhatsApp</a></nav>
+</div></header>
+<div id="main">
+{body}
+</div>
+<footer class="site">
+<svg class="wave-top" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true" style="color:#08313f"><path d="M0 60V30C120 8 240 0 360 14s240 40 360 36 240-38 360-40 240 18 360 30v20Z" fill="currentColor"/></svg>
+<div class="wrap">
+  <div class="cols">
+    <div>
+      <a class="logo" href="index.html">{LOGO}Flairbary</a>
+      <p>Handwritten answer copies checked on WhatsApp, with reports for parents in the language they choose.</p>
+      <p class="devanagari" style="color:#7fe3ee">उत्तरपत्रिका तपासणी, आता WhatsApp वर</p>
+    </div>
+    <div><h4>For you</h4><a href="parents.html">Parents and students</a><a href="teachers.html">Tuition teachers</a><a href="schools.html">Schools and colleges</a><a href="join.html">Join a class</a></div>
+    <div><h4>Flairbary</h4><a href="how-it-works.html">How it works</a><a href="sample-report.html">Sample report</a><a href="trust.html">Accuracy and privacy</a><a href="about.html">About us</a><a href="faq.html">FAQ</a><a href="contact.html">Contact</a></div>
+    <div><h4>Policies</h4><a href="terms.html">Terms of Service</a><a href="privacy.html">Privacy Policy</a><a href="refund.html">Refund &amp; Cancellation</a><a href="delivery.html">Service Delivery</a><a href="contact.html#grievance">Grievances</a></div>
+  </div>
+  <div class="base">© 2026 {B["legal"]} · {B["address"]} · <a style="display:inline" href="mailto:{B["email"]}">{B["email"]}</a> · {B["phone"]}<br>
+  All prices in Indian Rupees (INR), inclusive of applicable taxes.</div>
+</div>
+</footer>
+{script}
+<script src="site.js" defer></script>
+</body>
+</html>
+"""
+
+
+def wa(B: dict, text: str) -> str:
+    from urllib.parse import quote
+    return f"https://wa.me/{B['wa']}?text={quote(text)}"
+
+
+# ---------------------------------------------------------------- home
+
+def home(B: dict) -> str:
+    return f"""
+<section class="hero">
+  <div class="wrap grid2">
+    <div>
+      <p class="devanagari">उत्तरपत्रिका तपासणी, आता WhatsApp वर</p>
+      <h1>Handwritten answer copies, <span class="hand">marked</span> on WhatsApp.</h1>
+      <p class="lead">Teachers send photos of handwritten answer copies on WhatsApp. Flairbary marks every answer step by step, and parents
+      get a clear report and a voice note in Marathi, Hindi or English.</p>
+      <div class="actions">
+        <a class="btn" href="{wa(B, "Hi")}">{WA_ICON}Start on WhatsApp</a>
+        <a class="btn secondary" href="sample-report.html">See a sample report</a>
+      </div>
+      <p class="note-line">For Std 5 to 12 (State Board, CBSE, ICSE) and degree colleges in Maharashtra. No app to install.</p>
+    </div>
+    <div class="stage" aria-label="An answer copy being marked, with the report arriving on WhatsApp" role="img">
+      <div class="rig">
+        <div class="layer sheet">
+          <div><span class="q">Q1.</span> 3x + 2 = 14</div>
+          <div>3x = 12, so x = 4</div>
+          <div>&nbsp;</div>
+          <div><span class="q">Q2.</span> Area = l × b</div>
+          <div>= 6 × 4 = 24 cm²</div>
+          <div>&nbsp;</div>
+          <div><span class="q">Q3.</span> Plants make their</div>
+          <div>food from water and</div>
+          <div>carbon dioxide.</div>
+          {tick(250, 40)}{tick(250, 168)}
+          <span class="pen-note" style="left:190px;top:330px">½ — add 'sunlight'</span>
+          {SCORE}
+        </div>
+        <div class="layer phone"><div class="screen">
+          <div class="bar"><i></i>Flairbary</div>
+          <div class="bubble"><b>Riya · Unit test · 18/20</b><br>Lost marks: Q3 needs 'sunlight'. Practise 3 questions on photosynthesis.</div>
+          <div class="bubble"><div class="voice"><span class="play"></span><span class="wave">{"".join(f'<span style="height:{h}px"></span>' for h in [8,14,20,12,18,9,16,22,10,15,7,13])}</span></div></div>
+          <div class="bubble me">धन्यवाद! 🙏</div>
+        </div></div>
+        <div class="layer sticky-note">Weak topic:<br>photosynthesis</div>
+        <div class="layer chip-float"><span class="dot"></span>Checked in 3 minutes</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="journey" aria-label="From photo to report">
+  <div class="pin">
+    <div class="head"><h2>From a photo to a report</h2><p class="lead">Keep scrolling: this is what happens to every answer copy.</p></div>
+    <div class="track">
+      <article class="panel"><div class="art">{PHOTO}</div><div class="txt"><div class="step">1</div><h3>The teacher sends photos</h3>
+        <p>The question paper first, then each student's pages with the roll number as the caption. Blurred photos come straight back for a retake.</p></div></article>
+      <article class="panel"><div class="art">{READ_TWICE}</div><div class="txt"><div class="step">2</div><h3>Every page is read twice</h3>
+        <p>Two separate readings of the handwriting are compared. Where they disagree, the answer is flagged instead of guessed.</p></div></article>
+      <article class="panel"><div class="art">{MARKED}</div><div class="txt"><div class="step">3</div><h3>Marked like an examiner</h3>
+        <p>Step marks and half marks, the way board examiners give them. The teacher confirms anything unclear with one tap.</p></div></article>
+      <article class="panel"><div class="art">{REPORT_ART}</div><div class="txt"><div class="step">4</div><h3>Parents get the report</h3>
+        <p>Where marks were lost, what to practise, a voice note in their language, and progress since the last test.</p></div></article>
+    </div>
+    <div class="progress" aria-hidden="true"><i></i></div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="section-head reveal"><h2>Made for the three people around every answer copy</h2></div>
+    <div class="grid3">
+      <a class="door water reveal" href="parents.html" data-tilt="10">{ICON_PARENT}<h3>Parents and students</h3>
+        <p>Know exactly where marks were lost after every test, and what to practise tonight.</p><span class="go">See parent plans</span></a>
+      <a class="door sun reveal" href="teachers.html" data-tilt="10">{ICON_TEACHER}<h3>Tuition teachers</h3>
+        <p>Get your Sunday evenings back. Send photos, confirm flagged answers, and the reports go out for you.</p><span class="go">See what teachers get</span></a>
+      <a class="door deep reveal" href="schools.html" data-tilt="10">{ICON_SCHOOL}<h3>Schools and colleges</h3>
+        <p>Unit tests checked for every division, with analysis for teachers and the Principal.</p><span class="go">See school features</span></a>
+    </div>
+  </div>
+</section>
+
+<section class="band-sea">
+  <svg class="wave-top" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true" style="color:#08313f"><path d="M0 60V30C120 8 240 0 360 14s240 40 360 36 240-38 360-40 240 18 360 30v20Z" fill="currentColor"/></svg>
+  <div class="wrap grid2">
+    <div class="reveal">
+      <h2>A report in the language you think in</h2>
+      <p class="lead">Parents choose the language of the written report and of the voice note separately. Tap a language to see the same report.</p>
+      <div class="tabs" role="tablist" id="lang-tabs" aria-label="Report language">
+        <button role="tab" aria-selected="true" data-value="mr">मराठी</button>
+        <button role="tab" aria-selected="false" data-value="hi">हिंदी</button>
+        <button role="tab" aria-selected="false" data-value="en">English</button>
+      </div>
+    </div>
+    <div class="report-card reveal" data-tilt="6">
+      <div class="r-score">18/20</div>
+      <div class="r-body" id="report-body"></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap grid2">
+    <div class="reveal">
+      <h2>Plans for parents start at ₹149 a month</h2>
+      <p class="lead">Every copy is checked for every student, free. A plan adds the full report within minutes, voice notes, a study helper and a
+      progress page.</p>
+      <div class="actions"><a class="btn" href="parents.html">Compare parent plans</a><a class="btn secondary" href="join.html">Join your child's class</a></div>
+    </div>
+    <div class="fart water reveal" data-tilt="8">{REPORT_ART}</div>
+  </div>
+</section>
+
+<section class="tight">
+  <div class="wrap">
+    <div class="contact-pricing reveal">
+      <div><h3>Run a tuition class, school or college?</h3><p>Tell us about your classes and we will send pricing for you.</p></div>
+      <a class="btn sun" href="contact.html">Contact for pricing</a>
+    </div>
+  </div>
+</section>
+"""
+
+
+REPORTS = {
+    "mr": """<div class="r-title">रिया · विज्ञान · घटक चाचणी 2</div>
+<p><strong>20 पैकी 18 गुण.</strong> मागील चाचणीपेक्षा 3 गुण जास्त.</p>
+<ul><li>प्रश्न 1 आणि 2 पूर्ण बरोबर, सर्व पायऱ्या स्पष्ट.</li><li>प्रश्न 3: उत्तरात 'सूर्यप्रकाश' राहिला, म्हणून ½ गुण कमी.</li>
+<li>सराव: प्रकाशसंश्लेषणावर 3 लहान प्रश्न (खाली दिले आहेत).</li></ul>
+<p class="muted">🔊 2 मिनिटांची व्हॉइस नोट मराठीत</p>""",
+    "hi": """<div class="r-title">रिया · विज्ञान · यूनिट टेस्ट 2</div>
+<p><strong>20 में से 18 अंक.</strong> पिछली टेस्ट से 3 अंक ज़्यादा.</p>
+<ul><li>प्रश्न 1 और 2 पूरी तरह सही, सभी स्टेप साफ़.</li><li>प्रश्न 3: उत्तर में 'सूर्य का प्रकाश' छूट गया, इसलिए ½ अंक कम.</li>
+<li>अभ्यास: प्रकाश संश्लेषण पर 3 छोटे प्रश्न (नीचे दिए हैं).</li></ul>
+<p class="muted">🔊 2 मिनट का वॉइस नोट हिंदी में</p>""",
+    "en": """<div class="r-title">Riya · Science · Unit Test 2</div>
+<p><strong>18 out of 20.</strong> 3 marks more than the last test.</p>
+<ul><li>Questions 1 and 2 fully correct, every step shown.</li><li>Question 3: 'sunlight' was missing, so ½ mark was lost.</li>
+<li>Practice: 3 short questions on photosynthesis (below).</li></ul>
+<p class="muted">🔊 2-minute voice note in English</p>""",
+}
+
+
+def home_script() -> str:
+    return f"<script>window.FLAIRBARY_REPORTS={json.dumps(REPORTS, ensure_ascii=False)};" \
+           "document.addEventListener('DOMContentLoaded',()=>{const b=document.getElementById('report-body');if(b)b.innerHTML=window.FLAIRBARY_REPORTS.mr;});</script>"
+
+
+# ---------------------------------------------------------------- how it works
+
+def how(B: dict) -> str:
+    return f"""
+<section class="hero" style="padding-bottom:40px">
+  <div class="wrap">
+    <h1>How Flairbary works</h1>
+    <p class="lead">Everything happens in a WhatsApp chat with Flairbary. Choose who you are to see your side of it.</p>
+    <div class="tabs" role="tablist" data-group="who" aria-label="I am a">
+      <button role="tab" aria-selected="true" data-value="teacher">I'm a teacher</button>
+      <button role="tab" aria-selected="false" data-value="parent">I'm a parent</button>
+      <button role="tab" aria-selected="false" data-value="school">I run a school or college</button>
+    </div>
+  </div>
+</section>
+<section style="padding-top:20px">
+  <div class="wrap grid2" style="align-items:start">
+    <div>
+      <ol class="timeline" data-panel-group="who" data-panel="teacher">
+        <li><span class="n">1</span><h3>Say hi on WhatsApp</h3><p>Tell Flairbary your name, town, boards, standards and subjects. It takes two minutes.</p></li>
+        <li><span class="n">2</span><h3>Share your parent link</h3><p>Flairbary gives you a link for your class. Parents open it, choose a language and give consent.</p></li>
+        <li><span class="n">3</span><h3>Send the question paper</h3><p>A photo with the caption <em>paper</em>, and the answer key with <em>key</em> if you have one. You approve the marking scheme Flairbary drafts.</p></li>
+        <li><span class="n">4</span><h3>Send the copies</h3><p>Photos of each student's pages with the roll number as the caption, then <em>done</em>.</p></li>
+        <li><span class="n">5</span><h3>Confirm what is flagged</h3><p>You get each student's marks. Answers Flairbary is unsure about come to you first: reply <em>ok 12</em> or change a mark.</p></li>
+        <li><span class="n">6</span><h3>Reports go out for you</h3><p>Parents get their reports. Every correction you make is remembered for similar answers next time.</p></li>
+      </ol>
+      <ol class="timeline" data-panel-group="who" data-panel="parent" hidden>
+        <li><span class="n">1</span><h3>Open your teacher's link</h3><p>Or go to <a href="join.html">Join a class</a> and enter the class code.</p></li>
+        <li><span class="n">2</span><h3>Choose language and give consent</h3><p>Nothing is checked until you agree. Choose the report and voice-note language separately.</p></li>
+        <li><span class="n">3</span><h3>Add your child</h3><p>Roll number, name, board, standard and the subjects you want reports for.</p></li>
+        <li><span class="n">4</span><h3>Get marks after every test</h3><p>Free: marks and the weak topic at 6 pm the next day. On a plan: the full report and voice note within minutes of checking.</p></li>
+        <li><span class="n">5</span><h3>Ask the study helper</h3><p>On a plan, ask any question about the syllabus or how to help your child, by text or voice note.</p></li>
+      </ol>
+      <ol class="timeline" data-panel-group="who" data-panel="school" hidden>
+        <li><span class="n">1</span><h3>Talk to us</h3><p><a href="contact.html?role=school">Contact us</a> with your standards and divisions. We set up your syllabus and send your staff code.</p></li>
+        <li><span class="n">2</span><h3>Teachers join with the staff code</h3><p>Each teacher picks the class they are checking, for example <em>class 8A</em>.</p></li>
+        <li><span class="n">3</span><h3>Parents join their division</h3><p>Each division has its own parent link. Every copy is checked whether or not the parent takes a plan.</p></li>
+        <li><span class="n">4</span><h3>Analysis for teachers and the Principal</h3><p>Result sheets for each division and subject, a dashboard, and a weekly analysis for the Principal or Head of Department.</p></li>
+      </ol>
+    </div>
+    <div style="position:sticky;top:110px">
+      <div class="fart water" data-tilt="8">{MARKED}</div>
+      <p class="note" style="margin-top:14px">Reports are practice feedback to help students improve. They are not official board or university marks.</p>
+    </div>
+  </div>
+</section>
+<section class="band-sand">
+  <div class="wrap">
+    <div class="section-head reveal"><h2>How long it takes</h2></div>
+    <div class="stat-row">
+      <div class="card reveal"><h3>Minutes</h3><p>For students whose parents have a plan: marks to the teacher and the full report to the parent.</p></div>
+      <div class="card reveal"><h3>Within 24 hours</h3><p>For students without a plan: marks to the teacher, usually much sooner.</p></div>
+      <div class="card reveal"><h3>6 pm next day</h3><p>Marks and the weak topic for parents without a plan. Taking a plan sends the full report at once.</p></div>
+    </div>
+  </div>
+</section>
+"""
+
+
+# ---------------------------------------------------------------- parents
+
+FEATURES = [
+    dict(icon=F_CHECK, title="Every answer copy checked", plans=["free", "four", "all", "year"],
+         what="Every copy your child's teacher sends is marked question by question, with step marks and half marks.",
+         helps="Your child gets the same careful checking as everyone in class, test after test, not just in exam season."),
+    dict(icon=F_CLOCK, title="Marks and the weak topic", plans=["free", "four", "all", "year"],
+         what="Free: total marks and the one topic that needs practice, on WhatsApp at 6 pm the day after the test. Plans: the full report within minutes of checking.",
+         helps="You hear about a weak topic while it is still being taught, not months later in the report card."),
+    dict(icon=F_REPORT, title="Full report after every test", plans=["four", "all", "year"],
+         what="Each question: marks given, where marks were lost and why, in plain words. The first full report is free for every child.",
+         helps="Your child stops repeating the same mistakes, because they can see exactly which step or word cost the marks."),
+    dict(icon=F_VOICE, title="Voice note in your language", plans=["four", "all", "year"],
+         what="A 1–2 minute voice note with each report, in Marathi, Hindi, English, Gujarati or Urdu, plus up to 3 study-helper voice answers a day.",
+         helps="Grandparents and parents who prefer listening can follow along, and children often listen to it themselves before revising."),
+    dict(icon=F_PRACTICE, title="Practice questions", plans=["four", "all", "year"],
+         what="Short practice questions on exactly the topics where marks were lost.",
+         helps="Ten minutes of the right practice beats an hour of re-reading the whole chapter."),
+    dict(icon=F_CHAT, title="Study helper on WhatsApp", plans=["four", "all", "year"],
+         what="Ask any question about the syllabus, or how to help your child, by text or voice note. It explains step by step and gives hints instead of handing over answers.",
+         helps="Doubts get cleared the same evening, and your child learns the method instead of copying an answer."),
+    dict(icon=F_GRAPH, title="Live progress page", plans=["four", "all", "year"],
+         what="A private page with your child's marks over time, subject by subject, and the topics that keep coming back.",
+         helps="You can see whether the extra practice is working, and talk to the teacher with facts, not feelings."),
+    dict(icon=F_TARGET, title="Weak-topic tracking", plans=["four", "all", "year"],
+         what="Flairbary remembers every weak topic and tells you when it repeats across tests.",
+         helps="Repeated weak topics are where a few focused hours make the biggest difference to the final result."),
+    dict(icon=F_UPLOAD, title="Upload school test copies", plans=["all", "year"],
+         what="Send photos of your child's school test copies yourself, with the subject as the caption, and get them checked too.",
+         helps="Tests that come home with just a total now come with a full explanation."),
+    dict(icon=F_BOX, title="Copies kept for the school year", plans=["four", "all", "year"],
+         what="Optional: keep every checked copy until the end of the academic year instead of deleting photos after 30 days.",
+         helps="Before final exams, your child can revise from their own mistakes of the whole year."),
+    dict(icon=F_TWO, title="Second class at half price", plans=["four", "all", "year"],
+         what="If your child is in a tuition class and a school or college that both use Flairbary, the second one is half price, adjusted to the days left on your plan.",
+         helps="Every test, from tuition and school, in one place at a fair price."),
+    dict(icon=F_GIFT, title="Refer and earn ₹300 credit", plans=["four", "all", "year"],
+         what="When 10 parents you refer take a plan (after their 7-day refund period), you get ₹300 credit for your next payments, valid for 5 months.",
+         helps="Bring your child's classmates along and pay less yourself."),
+]
+
+
+def plans_data(B: dict) -> dict:
+    j = f"https://wa.me/{B['wa']}?text=plans"
+    free_cta = "join.html"
+
+    def P(name, price, subjects, summary, cta=j):
+        return dict(name=name, price=price, subjects=subjects, summary=summary, cta=cta)
+
+    return {
+        "school": {
+            "free": P("Free", "₹0", "Every subject", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
+            "four": P("Any 4 subjects", "₹149<small> / month</small>", "Any 4 subjects", "The full Flairbary experience for the 4 subjects you choose."),
+            "all": P("All 8 subjects", "₹199<small> / month</small>", "All 8 subjects", "Everything, for every subject, including school test copies you upload."),
+            "year": P("Yearly", "₹1,499<small> / year</small>", "All subjects, 12 months", "All subjects for a full year. Saves ₹889 compared with paying monthly."),
+        },
+        "degree": {
+            "free": P("Free", "₹0", "Every subject", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
+            "four": P("Any 4 subjects", "₹349<small> / month</small>", "Any 4 course subjects", "The full Flairbary experience for the 4 course subjects you choose."),
+            "all": P("All course subjects", "₹499<small> / month</small>", "All course subjects", "Everything, for every subject of your course."),
+            "year": P("Yearly", "₹2,499<small> / year</small>", "All course subjects, 12 months", "All course subjects for a full year. Saves ₹3,489 compared with paying monthly."),
+        },
+        "features": FEATURES,
+    }
+
+
+def plan_card(key: str, ribbon: str = "", best: bool = False) -> str:
+    feats = {
+        "free": ["Every copy checked", "Marks and weak topic, next evening", "First full report free"],
+        "four": ["Full report within minutes", "Voice notes and practice questions", "Study helper on WhatsApp", "Live progress page"],
+        "all": ["Everything in 4 subjects", "Every subject", "Upload school test copies"],
+        "year": ["Everything in All subjects", "12 months, one payment", "Biggest saving"],
+    }[key]
+    rib = f'<span class="ribbon">{ribbon}</span>' if ribbon else ""
+    li = "".join(f"<li>{f}</li>" for f in feats)
+    return f"""<button class="plan{" best" if best else ""}" data-plan="{key}" data-tilt="7" aria-haspopup="dialog">{rib}
+<span class="name"></span><span class="subjects" style="font-size:15px;opacity:.8"></span><span class="price"></span><ul>{li}</ul><span class="more">See how it helps
+<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></span></button>"""
+
+
+def parents(B: dict) -> str:
+    rows = [
+        ("Every copy checked", "y", "y", "y", "y"),
+        ("Marks and weak topic", "Next evening", "Within minutes", "Within minutes", "Within minutes"),
+        ("Full report after every test", "First one", "y", "y", "y"),
+        ("Voice notes", "n", "y", "y", "y"),
+        ("Study helper on WhatsApp", "n", "y", "y", "y"),
+        ("Practice questions", "n", "y", "y", "y"),
+        ("Live progress page", "n", "y", "y", "y"),
+        ("Subjects", "All", "Any 4", "All", "All"),
+        ("Upload school test copies", "n", "n", "y", "y"),
+        ("Copies kept for the school year", "n", "y", "y", "y"),
+    ]
+
+    def cell(v):
+        return f'<td class="{v}"><span class="skip">{"Yes" if v == "y" else "No"}</span></td>' if v in ("y", "n") else f"<td>{v}</td>"
+
+    table = "".join(f"<tr><td>{r[0]}</td>{''.join(cell(v) for v in r[1:])}</tr>" for r in rows)
+    return f"""
+<section class="hero" style="padding-bottom:30px">
+  <div class="wrap grid2">
+    <div>
+      <h1>Know where every mark went</h1>
+      <p class="lead">Every answer copy is checked for every student. A plan turns those marks into a full report, a voice note, a study helper
+      and a progress page, so your child improves test after test.</p>
+    </div>
+    <div class="fart water" data-tilt="8">{REPORT_ART}</div>
+  </div>
+</section>
+<section style="padding-top:20px" id="plans">
+  <div class="wrap">
+    <div class="switch"><span>My child studies in</span>
+      <div class="tabs" role="tablist" id="track-tabs" aria-label="Level">
+        <button role="tab" aria-selected="true" data-value="school">Std 5 to 12</button>
+        <button role="tab" aria-selected="false" data-value="degree">Degree college</button>
+      </div></div>
+    <div class="plans">
+      {plan_card("free")}{plan_card("four")}{plan_card("all", "Most chosen", True)}{plan_card("year", "Best value")}
+    </div>
+    <p class="note" style="margin-top:18px">Tap a plan to see each feature in detail and how it helps your child. All prices include taxes. 7-day full refund on your
+    first payment of any plan.</p>
+  </div>
+</section>
+<section class="band-sand">
+  <div class="wrap">
+    <div class="section-head reveal"><h2>Side by side</h2><p class="lead">Move across the table to compare.</p></div>
+    <div class="scroll-x reveal"><table class="compare">
+      <thead><tr><th>What you get</th><th>Free</th><th>4 subjects</th><th>All subjects</th><th>Yearly</th></tr></thead>
+      <tbody>{table}</tbody></table></div>
+  </div>
+</section>
+<section>
+  <div class="wrap grid2">
+    <div class="reveal"><h2>Child in a tuition class and a school?</h2>
+      <p class="lead">If both use Flairbary, the second one is half price, adjusted to the days left on your plan, and both renew together.
+      Without it, copies from the second class are still checked and you still get the marks.</p></div>
+    <div class="card reveal" data-tilt="6"><h3>Refer parents, earn ₹300</h3><p>When 10 parents you refer take a plan and their 7-day refund period ends,
+      ₹300 credit is added to your Flairbary account for your next payments. It stays valid for 5 months.</p>
+      <a class="btn secondary" href="join.html">How parents join</a></div>
+  </div>
+</section>
+<dialog class="drawer" id="plan-drawer" aria-labelledby="d-name">
+  <div class="d-head"><button class="close" id="d-close" aria-label="Close">×</button>
+    <h2 id="d-name"></h2><div class="price" id="d-price"></div><p id="d-sub" style="margin:6px 0 0;color:#a9d6de"></p></div>
+  <div class="d-body"><div id="d-features"></div>
+    <div class="actions"><a class="btn" id="d-cta" href="#">{WA_ICON}Choose on WhatsApp</a><a class="btn secondary" href="faq.html">Questions?</a></div></div>
+</dialog>
+"""
+
+
+def parents_script(B: dict) -> str:
+    return f"<script>window.FLAIRBARY_PLANS={json.dumps(plans_data(B), ensure_ascii=False)};</script>"
+
+
+# ---------------------------------------------------------------- sample report
+
+def sample(B: dict) -> str:
+    bars = "".join(f'<span style="height:{h}px"></span>' for h in [8, 14, 20, 12, 18, 9, 16, 22, 10, 15, 7, 13, 19, 11, 17, 8, 14, 21, 9, 12])
+    return f"""
+<section class="hero" style="padding-bottom:30px">
+  <div class="wrap"><h1>Open a sample report</h1>
+    <p class="lead">This is what a parent on a plan receives after a test. Tap through each part.</p>
+    <div class="tabs" role="tablist" id="demo-tabs" data-group="demo" aria-label="Part of the report">
+      <button role="tab" aria-selected="true" data-value="report">Report</button>
+      <button role="tab" aria-selected="false" data-value="voice">Voice note</button>
+      <button role="tab" aria-selected="false" data-value="progress">Progress</button>
+      <button role="tab" aria-selected="false" data-value="helper">Study helper</button>
+    </div></div>
+</section>
+<section style="padding-top:10px">
+  <div class="wrap grid2" style="align-items:start">
+    <div class="report-card" data-tilt="5">
+      <div data-panel-group="demo" data-panel="report">
+        <div class="r-score">18/20</div>
+        <div class="r-title">Riya · Std 7 · Science · Unit Test 2</div>
+        <p><strong>18 out of 20.</strong> 3 more than last time.</p>
+        <ul><li><strong>Q1 (4/4)</strong> Correct diagram of the plant cell, all labels.</li>
+        <li><strong>Q2 (5/5)</strong> Clear steps; units written.</li>
+        <li><strong>Q3 (2½/4)</strong> 'Sunlight' missing from the definition of photosynthesis; chlorophyll not named.</li>
+        <li><strong>Q4 (6½/7)</strong> One example short in the list of adaptations.</li></ul>
+        <p><strong>Practise tonight:</strong> 1. Define photosynthesis in one line. 2. Name what a leaf needs to make food. 3. Give two adaptations of desert plants.</p>
+        <p class="muted">Checked by Flairbary, confirmed by Mrs. Kulkarni.</p>
+      </div>
+      <div data-panel-group="demo" data-panel="voice" hidden>
+        <div class="r-title">Voice note · मराठी · 1:48</div>
+        <p>Tap to play the sample. Each report comes with a voice note like this, spoken like a kind teacher.</p>
+        <div class="voice" data-play role="button" tabindex="0" aria-label="Play sample voice note" style="cursor:pointer;background:#e7f3f1;padding:14px;border-radius:14px">
+          <span class="play"></span><span class="wave" style="height:34px">{bars}</span></div>
+        <p class="muted" style="margin-top:14px">"रियाने या चाचणीत 20 पैकी 18 गुण मिळवले. प्रकाशसंश्लेषणाच्या व्याख्येत 'सूर्यप्रकाश' हा शब्द राहिला..."</p>
+      </div>
+      <div data-panel-group="demo" data-panel="progress" hidden>
+        <div class="r-title">Riya's Science, this term</div>
+        <svg viewBox="0 0 420 220" class="stroke-draw" role="img" aria-label="Marks rising from 55% to 90% over five tests">
+          <g stroke="#d6ecef"><line x1="40" y1="30" x2="410" y2="30"/><line x1="40" y1="100" x2="410" y2="100"/><line x1="40" y1="170" x2="410" y2="170"/></g>
+          <g font-size="12" fill="#4d6670"><text x="0" y="34">100%</text><text x="6" y="104">60%</text><text x="6" y="174">20%</text>
+          <text x="52" y="200">Jun</text><text x="132" y="200">Jul</text><text x="212" y="200">Aug</text><text x="292" y="200">Sep</text><text x="372" y="200">Oct</text></g>
+          <path d="M60 117 L140 108 L220 82 L300 64 L380 47" fill="none" stroke="#1cc6d8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+          <g fill="#ffb21e"><circle cx="60" cy="117" r="6"/><circle cx="140" cy="108" r="6"/><circle cx="220" cy="82" r="6"/><circle cx="300" cy="64" r="6"/><circle cx="380" cy="47" r="7"/></g>
+        </svg>
+        <p><span class="pill">Photosynthesis ×3</span><span class="pill">Units ×2</span></p>
+        <p class="muted">Topics that keep coming back are shown with how often they cost marks.</p>
+      </div>
+      <div data-panel-group="demo" data-panel="helper" hidden>
+        <div class="r-title">Study helper</div>
+        <div data-chat style="display:flex;flex-direction:column;background:#e7f3f1;border-radius:14px;padding:6px 0 12px">
+          <div class="bubble me">How do I help Riya remember the photosynthesis definition?</div>
+          <div class="bubble">Try the "3 things a leaf needs" trick: sunlight, water, carbon dioxide. Ask Riya to say them while touching three fingers, then make the sentence: "Plants make food from water and carbon dioxide using sunlight." 🌿</div>
+          <div class="bubble me">Can you solve Q3 for her?</div>
+          <div class="bubble">Let's have her try first! Hint: what does the green colour in leaves (chlorophyll) catch? Ask her to write the definition with that word, and send me a photo if she's unsure.</div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="card" style="margin-bottom:18px"><h3>Written to be acted on</h3><p>Every lost mark has a reason a child can fix, and practice questions on exactly that.</p></div>
+      <div class="card" style="margin-bottom:18px"><h3>Checked by the teacher</h3><p>Anything uncertain goes to the teacher before the report is sent.</p></div>
+      <div class="card"><h3>Your language</h3><p>Marathi, Hindi, English, Gujarati or Urdu, for the report and the voice note separately.</p>
+        <a class="btn" href="parents.html">See parent plans</a></div>
+    </div>
+  </div>
+</section>
+"""
+
+
+# ---------------------------------------------------------------- teachers
+
+def contact_band(title: str, text: str, role: str) -> str:
+    return f"""<div class="contact-pricing reveal"><div><h3>{title}</h3><p>{text}</p></div>
+<a class="btn sun" href="contact.html?role={role}">Contact for pricing</a></div>"""
+
+
+def teachers(B: dict) -> str:
+    return f"""
+<section class="hero" style="padding-bottom:40px">
+  <div class="wrap grid2">
+    <div><h1>Check 40 copies before your chai gets cold</h1>
+      <p class="lead">Send photos on WhatsApp. Flairbary marks every answer with step marks, flags what it is unsure about, and sends parents their
+      reports for you. Parents who take a plan bring you a 30% share of what they pay.</p>
+      <div class="actions"><a class="btn" href="{wa(B, "Hi, I am a teacher")}">{WA_ICON}Start free on WhatsApp</a><a class="btn secondary" href="contact.html?role=tuition">Contact for pricing</a></div></div>
+    <div class="fart sand" data-tilt="8">{MARKED}</div>
+  </div>
+</section>
+<section style="padding-top:30px">
+  <div class="wrap">
+    <div class="fblock reveal"><div><h2>Free for every teacher</h2>
+      <ul class="ticks"><li>Unlimited copies for students whose parents have a plan</li><li>150 more copies a month for everyone else</li>
+      <li>Class result sheet after every test</li><li>Private dashboard with charts</li><li>30% of what parents in your class pay, every month</li></ul></div>
+      <div class="fart water" data-tilt="8"><svg viewBox="0 0 360 240" width="360" class="stroke-draw" role="img" aria-label="Result sheet with class average and weak questions">
+        <rect x="10" y="10" width="340" height="220" rx="16" fill="#fff"/><text x="30" y="46" font-family="Bricolage Grotesque" font-weight="700" font-size="18" fill="#08313f">Std 8 · Maths · 32 copies</text>
+        <g font-size="13" fill="#4d6670"><text x="30" y="84">75%+</text><text x="30" y="118">50–74%</text><text x="30" y="152">35–49%</text><text x="30" y="186">below 35%</text></g>
+        <g><rect x="100" y="72" width="140" height="16" rx="8" fill="#1cc6d8"/><rect x="100" y="106" width="200" height="16" rx="8" fill="#1cc6d8"/>
+        <rect x="100" y="140" width="60" height="16" rx="8" fill="#ffb21e"/><rect x="100" y="174" width="56" height="16" rx="8" fill="#de3b3b"/></g>
+        <path d="M262 186 l8 8 l18 -20" fill="none" stroke="#de3b3b" stroke-width="3" stroke-linecap="round"/></svg></div></div>
+    <div class="fblock reveal"><div><h2>Teacher Pro</h2>
+      <ul class="ticks"><li>Up to 1,000 copies a month for students without a plan</li><li>Your own logo on every parent's report</li>
+      <li>Subject-wise result sheet with detailed analysis and what to re-teach</li><li>Dashboard with suggestions, on WhatsApp or by email every Monday</li></ul></div>
+      <div class="fart sand" data-tilt="8"><div class="report-card" style="width:100%;max-width:360px"><div class="r-title">Bright Minds Classes</div>
+        <p class="muted" style="margin:0">Your logo here, on every report</p><hr style="border:0;border-top:1px solid #d6ecef">
+        <p style="margin:0"><strong>Re-teach next class:</strong><br>1. Fractions with unlike denominators (Q4, 31%).<br>2. Units in answers (lost in 11 copies).</p></div></div></div>
+    <div class="fblock reveal"><div><h2>Paper Maker</h2>
+      <p class="lead">An add-on for Teacher Pro. Choose the standard, subject, total marks, topics, questions from each topic and how hard they
+      should be. Edit any question with a click; the answer key is made for you, and copies are checked against it straight away.</p>
+      <ul class="ticks"><li>30 new question papers a month</li><li>Questions written fresh for you, never copied from another class</li><li>Marathi, Hindi or English medium</li></ul></div>
+      <div class="fart water" id="pm-demo" style="display:block">
+        <p style="margin:0 0 8px;font-weight:700">Try it: Std 7 Maths, fractions</p>
+        <div class="row" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
+          <label>Total marks <b id="pm-marks-v">20</b><br><input id="pm-marks" type="range" min="10" max="30" step="5" value="20"></label>
+          <label>Difficulty<br><select id="pm-diff" style="font:inherit;padding:6px 10px;border-radius:10px;border:2px solid #d6ecef"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select></label>
+        </div>
+        <ol id="pm-out" style="margin:14px 0 0;padding-left:22px;line-height:1.5"></ol>
+        <p class="note" style="margin:10px 0 0">A taste of the real thing, with sample questions.</p>
+      </div></div>
+    {contact_band("Pricing for your class", "Tell us how many students and subjects you teach and we will send pricing for Teacher Pro and Paper Maker.", "tuition")}
+  </div>
+</section>
+"""
+
+
+# ---------------------------------------------------------------- schools
+
+def schools(B: dict) -> str:
+    divisions = [("8A · Maths", 44, "#ffb21e"), ("8A · Science", 66, "#1cc6d8"), ("8B · Maths", 71, "#1cc6d8"), ("8B · English", 79, "#1cc6d8"), ("9A · Geography", 38, "#de3b3b")]
+    bars = "".join(
+        f'<div class="bar-row" style="display:grid;grid-template-columns:120px 1fr 44px;gap:10px;align-items:center;margin:8px 0"><span>{n}</span>'
+        f'<span style="background:#eef7f8;border-radius:8px;height:14px;overflow:hidden"><span style="display:block;height:100%;width:{v}%;background:{c};border-radius:8px"></span></span><b>{v}%</b></div>'
+        for n, v, c in divisions)
+    return f"""
+<section class="hero" style="padding-bottom:40px">
+  <div class="wrap grid2">
+    <div><h1>Every unit test, every division, analysed</h1>
+      <p class="lead">For schools, junior colleges and degree colleges. Teachers send photos on WhatsApp; the Principal or Head of Department sees how
+      every standard is doing, with clear suggestions, every week.</p>
+      <div class="actions"><a class="btn" href="contact.html?role=school">Contact for pricing</a><a class="btn secondary" href="how-it-works.html">How it works</a></div></div>
+    <div class="report-card" data-tilt="7"><div class="r-title">Sunrise School · last 30 days</div><p class="muted">640 copies · overall 61%</p>{bars}</div>
+  </div>
+</section>
+<section style="padding-top:30px">
+  <div class="wrap">
+    <div class="fblock reveal"><div><h2>For every standard</h2>
+      <ul class="ticks"><li>Your syllabus set up for each standard, any number of divisions</li><li>Every student's copy checked, with or without a parent plan</li>
+      <li>Up to 3,500 copies a month per division (4,000 for degree colleges)</li><li>Your school's logo on every report</li></ul></div>
+      <div class="fart water" data-tilt="8">{PHOTO}</div></div>
+    <div class="fblock reveal"><div><h2>For teachers</h2>
+      <ul class="ticks"><li>Division and standard result sheets, subject by subject</li><li>What to re-teach, and which students need help now</li>
+      <li>Private dashboard, and the link by email every Monday</li><li>Paper Maker for model question papers with answer keys</li></ul></div>
+      <div class="fart sand" data-tilt="8">{MARKED}</div></div>
+    <div class="fblock reveal"><div><h2>For the Principal or Head of Department</h2>
+      <ul class="ticks"><li>Whole-school or department analysis every week</li><li>Classes and subjects that need attention, first</li>
+      <li>Suggestions for teachers and for the management</li><li>Only you see the whole-institution view</li></ul></div>
+      <div class="fart water" data-tilt="8"><div class="report-card" style="max-width:380px"><div class="r-title">This week's analysis</div>
+        <p style="margin:6px 0">Overall 61%, up 3 points. 8A Maths needs attention on fractions (44%).</p>
+        <p style="margin:0">1. One extra fractions period for 8A. 2. Share 8B's worksheet. 3. Check units in Science answers.</p></div></div></div>
+    <div class="fblock reveal"><div><h2>Parents and commission</h2>
+      <p class="lead">Each division gets its own parent link. Parents who take a plan get full reports, voice notes and a study helper. Your institution
+      earns 30% of what parents pay in any month when at least half of a division has a plan.</p></div>
+      <div class="fart sand" data-tilt="8">{REPORT_ART}</div></div>
+    {contact_band("Pricing for your school or college", "Tell us your standards and divisions and we will send pricing, including Paper Maker.", "school")}
+  </div>
+</section>
+"""
+
+
+# ---------------------------------------------------------------- trust
+
+def trust(B: dict) -> str:
+    return f"""
+<section class="hero" style="padding-bottom:40px">
+  <div class="wrap grid2">
+    <div><h1>Careful with marks. Careful with children's data.</h1>
+      <p class="lead">How Flairbary keeps checking accurate, and what happens to every photo and every mark.</p></div>
+    <div class="fart water" data-tilt="8">{READ_TWICE}</div>
+  </div>
+</section>
+<section style="padding-top:20px">
+  <div class="wrap">
+    <div class="section-head reveal"><h2>How marks stay accurate</h2></div>
+    <div class="grid3">
+      <div class="card reveal" data-tilt="6"><h3>Read twice</h3><p>Every page is read twice, separately. Where the two readings disagree, the answer is flagged instead of guessed.</p></div>
+      <div class="card reveal" data-tilt="6"><h3>Teacher confirms</h3><p>Low-confidence answers, essays, maps, constructions and translations go to the teacher before any report is sent.</p></div>
+      <div class="card reveal" data-tilt="6"><h3>Learns from corrections</h3><p>Every mark a teacher changes is remembered, with the reason, and used for similar answers by that teacher next time.</p></div>
+      <div class="card reveal" data-tilt="6"><h3>Every handwriting</h3><p>Notes on each student's handwriting are kept, so difficult writing gets easier to read over the year.</p></div>
+      <div class="card reveal" data-tilt="6"><h3>Blurred photo? Retake.</h3><p>Pages that are too dark, blurred or cut off are sent back straight away with what to fix.</p></div>
+      <div class="card reveal" data-tilt="6"><h3>Practice feedback</h3><p>Reports help students improve. They are not official board or university marks.</p></div>
+    </div>
+  </div>
+</section>
+<section class="band-sea">
+  <svg class="wave-top" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true" style="color:#08313f"><path d="M0 60V30C120 8 240 0 360 14s240 40 360 36 240-38 360-40 240 18 360 30v20Z" fill="currentColor"/></svg>
+  <div class="wrap grid2">
+    <div class="reveal"><h2>Privacy by design</h2>
+      <ul class="ticks" style="color:#e7f8fa"><li>A parent's consent before any copy of their child is checked</li><li>Photos deleted after 30 days, unless a parent on a plan chooses to keep them for the school year</li>
+      <li>Parents can stop corrections being used for learning, or delete their data, by WhatsApp</li><li>Dashboards are private links that expire after 7 days</li>
+      <li>Built for India's Digital Personal Data Protection Act</li></ul>
+      <p><a href="privacy.html">Read the Privacy Policy</a></p></div>
+    <div class="report-card reveal" data-tilt="6"><div class="r-title">Your controls on WhatsApp</div>
+      <p><strong>optout</strong> — don't use corrected answers for learning<br><strong>storage</strong> — keep or don't keep copies for the year<br>
+      <strong>delete</strong> — remove your data<br><strong>cancel</strong> — stop your plan renewing</p></div>
+  </div>
+</section>
+"""
+
+
+# ---------------------------------------------------------------- about
+
+def about(B: dict) -> str:
+    return f"""
+<section class="hero" style="padding-bottom:40px">
+  <div class="wrap grid2">
+    <div><h1>Built in Mumbai, for Maharashtra's classrooms</h1>
+      <p class="lead">Flairbary is made by {B["legal"]}, in Chembur, Mumbai. We started with one question: why does a parent only find out what went
+      wrong when the report card arrives?</p></div>
+    <div class="fart sand" data-tilt="8">{PHOTO}</div>
+  </div>
+</section>
+<section style="padding-top:20px">
+  <div class="wrap grid2" style="align-items:start">
+    <div class="reveal">
+      <h2>What we believe</h2>
+      <p>A test is only useful if the child learns from it. That needs the marks, and the reason behind every lost mark, while the topic is still fresh.</p>
+      <p>Teachers already know this, but checking forty copies by hand leaves no time to write a note for every child. Flairbary does the checking
+      and the writing, and the teacher stays in charge of every mark.</p>
+      <p>And a parent should be able to understand the report, so it comes in the language the family speaks at home.</p>
+    </div>
+    <div class="reveal">
+      <h2>What we hold ourselves to</h2>
+      <ul class="ticks"><li>Every student's copy checked, whether or not the parent pays</li><li>The teacher confirms anything uncertain</li>
+      <li>Help children learn, never hand them answers to copy</li><li>Children's data kept only as long as needed</li><li>Fair, simple prices, and a 7-day full refund</li></ul>
+    </div>
+  </div>
+</section>
+<section class="band-sand">
+  <div class="wrap grid2">
+    <div class="reveal"><h2>Company details</h2>
+      <p>{B["legal"]}<br>{B["address"]}<br>Email: <a href="mailto:{B["email"]}">{B["email"]}</a><br>Phone / WhatsApp: {B["phone"]}</p></div>
+    <div class="reveal"><h2>Work with us</h2><p>Teachers, schools and colleges who want to try Flairbary with a class: we would like to hear from you.</p>
+      <a class="btn" href="contact.html">Get in touch</a></div>
+  </div>
+</section>
+"""
+
+
+# ---------------------------------------------------------------- FAQ
+
+FAQ = [
+    ("Parents", [
+        ("Is it really free to have my child's copies checked?", "Yes. Every copy the teacher sends is checked for every student. Without a plan you get the marks and the topic to practise on WhatsApp at 6 pm the next day, and the first full report for each child is free."),
+        ("What does a plan add?", "The full report within minutes of checking, a voice note in your language, practice questions, the study helper on WhatsApp, a live progress page and the option to keep copies for the school year. See <a href='parents.html'>parent plans</a>."),
+        ("Which languages are available?", "Reports and voice notes in Marathi, Hindi, English, Gujarati and Urdu. You choose the report language and the voice-note language separately."),
+        ("Will the study helper do my child's homework?", "No. It explains, gives hints and similar worked examples, and asks your child to try. It will not write out a graded answer to copy."),
+        ("My child is in a tuition class and a school. Do I pay twice?", "The second class is half price, adjusted to the days left on your current plan, and both renew together. Without it, copies from the second class are still checked and you get the marks."),
+        ("How do refunds work?", "Full refund within 7 days of your first payment of any plan, no questions asked. See the <a href='refund.html'>Refund Policy</a>."),
+    ]),
+    ("Teachers", [
+        ("Do I need to install an app?", "No. Everything happens in a WhatsApp chat with Flairbary."),
+        ("What if the handwriting is hard to read?", "Each page is read twice. Where the readings disagree, or the answer is unclear, it comes to you to confirm before any report goes out."),
+        ("Can I change a mark?", "Yes: reply <em>fix 12 q3 2 reason</em>. Flairbary remembers the reason and applies it to similar answers next time."),
+        ("How do I earn from parent plans?", "You get 30% of what parents who join through your link pay, every month, paid to your bank or UPI."),
+        ("How much do Teacher Pro and Paper Maker cost?", "<a href='contact.html?role=tuition'>Contact us</a> with your class size and we will send pricing."),
+    ]),
+    ("Schools and colleges", [
+        ("How do we start?", "<a href='contact.html?role=school'>Contact us</a> with your standards and divisions. We set up your syllabus and send a staff code; teachers join on WhatsApp."),
+        ("Who sees the whole-school analysis?", "Only the Principal or Head of Department registered with us."),
+        ("Are these official marks?", "No. Reports are practice feedback for unit tests and internal tests, not official board or university marks."),
+    ]),
+    ("Privacy", [
+        ("How long are photos kept?", "30 days, then deleted. Parents on a plan can choose to keep them until the end of the academic year."),
+        ("Can I delete my data?", "Yes. Send <em>delete</em> on WhatsApp, or email us. See the <a href='privacy.html'>Privacy Policy</a>."),
+    ]),
+]
+
+
+def faq(B: dict) -> str:
+    groups = "".join(
+        f'<div class="faq-group"><h2>{g}</h2>' + "".join(f'<details class="faq"><summary>{q}</summary><div class="a"><p>{a}</p></div></details>' for q, a in items) + "</div>"
+        for g, items in FAQ)
+    return f"""
+<section class="hero" style="padding-bottom:30px"><div class="wrap"><h1>Questions, answered</h1>
+  <p class="lead">Type a word to find it fast.</p>
+  <input id="faq-search" class="faq-search" type="search" placeholder="Search, for example: refund, language, marks" aria-label="Search questions"></div></section>
+<section style="padding-top:0"><div class="wrap" style="max-width:860px">{groups}
+  <p style="margin-top:30px">Still have a question? <a href="contact.html">Contact us</a> or message us on <a href="{wa(B, "Hi")}">WhatsApp</a>.</p></div></section>
+"""
+
+
+# ---------------------------------------------------------------- contact
+
+def contact(B: dict) -> str:
+    return f"""
+<section class="hero" style="padding-bottom:30px">
+  <div class="wrap grid2" style="align-items:start">
+    <div><h1>Talk to us</h1>
+      <p class="lead">Pricing for tuition classes, schools and colleges is set for your size. Tell us about your classes and we will reply within one
+      working day.</p>
+      <div class="card" style="margin-top:24px"><h3>Customer support</h3>
+        <p>Email: <a href="mailto:{B["email"]}">{B["email"]}</a><br>Phone / WhatsApp: {B["phone"]}<br>Monday to Saturday, 10:00–18:00 IST</p></div>
+    </div>
+    <form class="contact card" data-wa="{B["wa"]}" data-email="{B["email"]}">
+      <h2 style="font-size:28px;margin:0">Contact for pricing</h2>
+      <label>Your name<input name="name" required autocomplete="name"></label>
+      <label>I am
+        <select name="role"><option value="tuition">A tuition teacher or coaching class</option><option value="school">A school or junior college</option>
+        <option value="college">A degree college</option><option value="parent">A parent or student</option></select></label>
+      <div class="two"><label>Institution or class name<input name="org" autocomplete="organization"></label>
+        <label>City<input name="city" autocomplete="address-level2"></label></div>
+      <label>About how many students?<input name="students" inputmode="numeric"></label>
+      <label>Message<textarea name="msg" placeholder="Standards, subjects, anything you would like to know"></textarea></label>
+      <div class="actions" style="margin:0"><button class="btn" type="submit" value="wa">{WA_ICON}Send on WhatsApp</button>
+        <button class="btn secondary" type="submit" value="mail">Send by email</button></div>
+      <p class="note" style="margin:0">This opens WhatsApp or your email app with the message ready to send.</p>
+    </form>
+  </div>
+</section>
+<section class="band-sand" id="grievance">
+  <div class="wrap grid2">
+    <div><h2>Registered business</h2><p>{B["legal"]}<br>{B["address"]}</p></div>
+    <div><h2>Grievance Officer</h2><p>For complaints about the service, payments or personal data: {B["owner"]}, {B["legal"]}.<br>
+      Email: <a href="mailto:{B["email"]}">{B["email"]}</a> (subject: "Grievance"). We acknowledge grievances within 48 hours and aim to resolve them within 15 days.</p></div>
+  </div>
+</section>
+"""
+
+
+def pages(B: dict) -> dict:
+    """name -> (title, body, description, script)"""
+    return {
+        "index.html": ("Flairbary – answer copies checked on WhatsApp", home(B),
+                       "Handwritten answer copies checked on WhatsApp for Std 5–12 and degree colleges in Maharashtra, with reports for parents in their language.",
+                       home_script()),
+        "how-it-works.html": ("How it works – Flairbary", how(B), "How teachers, parents and schools use Flairbary on WhatsApp.", ""),
+        "parents.html": ("Plans for parents and students – Flairbary", parents(B), "Free checking for every copy, and plans from ₹149 a month.", parents_script(B)),
+        "sample-report.html": ("Sample report – Flairbary", sample(B), "See the report, voice note, progress page and study helper parents get.", ""),
+        "teachers.html": ("For tuition teachers – Flairbary", teachers(B), "Check answer copies on WhatsApp, with result sheets and Paper Maker.", ""),
+        "schools.html": ("For schools and colleges – Flairbary", schools(B), "Unit tests checked for every division, with analysis for teachers and the Principal.", ""),
+        "trust.html": ("Accuracy and privacy – Flairbary", trust(B), "How Flairbary keeps marks accurate and children's data private.", ""),
+        "about.html": ("About us – Flairbary", about(B), "Flairbary Industries Pvt. Ltd., Chembur, Mumbai.", ""),
+        "faq.html": ("FAQ – Flairbary", faq(B), "Answers for parents, teachers, schools and colleges.", ""),
+        "contact.html": ("Contact – Flairbary", contact(B), "Contact Flairbary for pricing, support and grievances.", ""),
+    }
