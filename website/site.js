@@ -31,27 +31,43 @@
   }, { threshold: 0.4 }) : null;
   $$(".stroke-draw, .sheet").forEach((el) => drawIO ? drawIO.observe(el) : el.classList.add("drawn", "marked"));
 
-  // 3D tilt following the cursor: [data-tilt] (strength in degrees).
+  // 3D tilt following the cursor, with a moving light reflection and layers that lift towards you.
   if (!reduce && finePointer) {
     $$("[data-tilt]").forEach((el) => {
       const max = Number(el.dataset.tilt || 8);
+      const glare = document.createElement("span");
+      glare.className = "glare";
+      el.append(glare);
+      const kids = $$(":scope > svg, :scope > .report-card, h3, .price, .icon, .r-score, .go, .more", el)
+        .filter((k) => k.closest("[data-tilt]") === el && !k.closest(".vnote"));
       el.addEventListener("pointermove", (e) => {
         const r = el.getBoundingClientRect();
         const x = (e.clientX - r.left) / r.width - 0.5;
         const y = (e.clientY - r.top) / r.height - 0.5;
-        el.style.transform = `perspective(900px) rotateY(${x * max}deg) rotateX(${-y * max}deg) translateZ(0)`;
+        el.style.transition = "transform .08s linear";
+        el.style.transform = `perspective(900px) rotateY(${x * max * 1.6}deg) rotateX(${-y * max * 1.6}deg) scale(1.02)`;
+        el.style.setProperty("--gx", `${(x + 0.5) * 100}%`);
+        el.style.setProperty("--gy", `${(y + 0.5) * 100}%`);
+        kids.forEach((k, n) => { k.style.transform = `translateZ(${24 + (n % 3) * 14}px)`; });
       });
-      el.addEventListener("pointerleave", () => { el.style.transform = ""; });
+      el.addEventListener("pointerleave", () => {
+        el.style.transition = "transform .6s cubic-bezier(.2,.8,.2,1)";
+        el.style.transform = "";
+        kids.forEach((k) => { k.style.transform = ""; });
+      });
     });
   }
 
-  // Hero: the whole stage turns towards the cursor, light follows it, and scrolling tips the stage back.
+  // Hero: drag to turn the scene, tap to flip it over, cursor and phone tilt steer it, scrolling tips it back.
   const hero = $(".hero");
+  const stage = $(".stage");
   const rig = $(".stage .rig");
   if (hero && rig && !reduce) {
-    let mx = 0, my = 0, sy = 0;
+    let mx = 0, my = 0, sy = 0, dragY = 0, dragX = 0, vel = 0, flipped = 0, dragging = false, moved = 0, lastX = 0, lastY = 0;
     const apply = () => {
-      rig.style.transform = `rotateY(${-14 + mx * 18}deg) rotateX(${8 - my * 12 + sy * 18}deg) translateY(${sy * -60}px)`;
+      const ry = -14 + mx * 22 + dragY + flipped * 180;
+      const rx = 8 - my * 14 + sy * 18 + dragX;
+      rig.style.transform = `rotateY(${ry}deg) rotateX(${rx}deg) translateY(${sy * -60}px)`;
     };
     hero.addEventListener("pointermove", (e) => {
       const r = hero.getBoundingClientRect();
@@ -59,14 +75,180 @@
       my = (e.clientY - r.top) / r.height - 0.5;
       hero.style.setProperty("--mx", `${(mx + 0.5) * 100}%`);
       hero.style.setProperty("--my", `${(my + 0.5) * 100}%`);
+      if (!dragging) apply();
+    });
+    stage.addEventListener("pointerdown", (e) => {
+      dragging = true; moved = 0; lastX = e.clientX; lastY = e.clientY; vel = 0;
+      stage.classList.add("dragging"); rig.classList.add("free");
+      stage.setPointerCapture(e.pointerId);
+    });
+    stage.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - lastX, dy = e.clientY - lastY;
+      lastX = e.clientX; lastY = e.clientY;
+      moved += Math.abs(dx) + Math.abs(dy);
+      dragY += dx * 0.5; dragX = Math.max(-35, Math.min(35, dragX - dy * 0.3)); vel = dx * 0.5;
       apply();
     });
+    const release = () => {
+      if (!dragging) return;
+      dragging = false; stage.classList.remove("dragging");
+      if (moved < 6) flipped = flipped ? 0 : 1; // a tap flips the scene
+      // let it spin on, then settle on the nearest face
+      const spin = () => {
+        vel *= 0.92; dragY += vel; dragX *= 0.9; apply();
+        if (Math.abs(vel) > 0.2 || Math.abs(dragX) > 0.3) requestAnimationFrame(spin);
+        else {
+          const total = dragY + flipped * 180;
+          const face = Math.round(total / 180);
+          flipped = ((face % 2) + 2) % 2; dragY = 0; dragX = 0;
+          rig.classList.remove("free"); apply();
+        }
+      };
+      requestAnimationFrame(spin);
+    };
+    stage.addEventListener("pointerup", release);
+    stage.addEventListener("pointercancel", release);
+    stage.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flipped = flipped ? 0 : 1; apply(); } });
+    stage.tabIndex = 0;
     addEventListener("scroll", () => {
       sy = Math.min(1, scrollY / Math.max(1, hero.offsetHeight));
-      apply();
+      if (!dragging) apply();
     }, { passive: true });
+    // Phones: tilting the phone turns the scene (where the browser allows it without asking).
+    addEventListener("deviceorientation", (e) => {
+      if (e.gamma == null || dragging) return;
+      mx = Math.max(-0.5, Math.min(0.5, e.gamma / 60));
+      my = Math.max(-0.5, Math.min(0.5, (e.beta - 40) / 80));
+      apply();
+    });
     apply();
   }
+
+  // Bubbles rising through the water: each drifts at its own depth with the cursor and with scrolling.
+  $$("[data-bubbles]").forEach((box) => {
+    if (reduce) return;
+    const n = Number(box.dataset.bubbles || 10);
+    const items = Array.from({ length: n }, () => {
+      const i = document.createElement("i");
+      const size = 10 + Math.random() * 46;
+      const d = size / 56; // bigger bubbles are nearer and move more
+      Object.assign(i.style, { width: `${size}px`, height: `${size}px`, left: `${Math.random() * 100}%`, top: `${Math.random() * 100}%`, opacity: String(0.35 + d * 0.5) });
+      box.append(i);
+      return { el: i, d, phase: Math.random() * Math.PI * 2, rise: 8 + Math.random() * 18 };
+    });
+    let cx = 0, cy = 0, t0 = performance.now(), visible = true;
+    const host = box.parentElement;
+    host.addEventListener("pointermove", (e) => {
+      const r = host.getBoundingClientRect();
+      cx = (e.clientX - r.left) / r.width - 0.5;
+      cy = (e.clientY - r.top) / r.height - 0.5;
+    });
+    new IntersectionObserver((en) => { visible = en[0].isIntersecting; }).observe(host);
+    const frame = (t) => {
+      if (visible) {
+        const s = (t - t0) / 1000, r = host.getBoundingClientRect();
+        for (const b of items) {
+          const x = -cx * 60 * b.d + Math.sin(s * 0.6 + b.phase) * 10;
+          const y = -cy * 40 * b.d - ((s * b.rise) % 260) + r.top * 0.15 * b.d;
+          b.el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        }
+      }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+
+  // Buttons lean towards the cursor.
+  if (!reduce && finePointer) {
+    $$(".btn").forEach((b) => {
+      b.addEventListener("pointermove", (e) => {
+        const r = b.getBoundingClientRect();
+        b.style.transform = `translate(${(e.clientX - r.left - r.width / 2) * 0.18}px, ${(e.clientY - r.top - r.height / 2) * 0.25}px)`;
+      });
+      b.addEventListener("pointerleave", () => { b.style.transform = ""; });
+    });
+    // A soft ring follows the cursor and grows over anything you can use.
+    const ring = document.createElement("div");
+    ring.className = "cursor-ring";
+    document.body.append(ring);
+    let rx = 0, ry = 0, tx = 0, ty = 0;
+    addEventListener("pointermove", (e) => {
+      tx = e.clientX; ty = e.clientY; ring.classList.add("on");
+      ring.classList.toggle("hover", !!e.target.closest("a, button, [data-tilt], .stage, .stack, summary, input, select"));
+    });
+    document.addEventListener("pointerleave", () => ring.classList.remove("on"));
+    const follow = () => { rx += (tx - rx) * 0.2; ry += (ty - ry) * 0.2; ring.style.transform = `translate(${rx}px, ${ry}px)`; requestAnimationFrame(follow); };
+    follow();
+  }
+
+  // Pile of answer copies (teachers page): fans out under the cursor or as it scrolls past; tap lifts one copy.
+  const stack = $("#stack");
+  if (stack) {
+    const copies = $$(".copy", stack);
+    let lifted = -1, spread = 0, focus = 0.5;
+    const lay = () => {
+      copies.forEach((c, i) => {
+        const k = i - (copies.length - 1) / 2;
+        const near = 1 - Math.min(1, Math.abs(i / (copies.length - 1) - focus) * 2);
+        const lift = i === lifted ? 1 : 0;
+        c.style.transform = `rotate(${k * 9 * spread}deg) translateX(${k * 34 * spread}px) translateY(${-lift * 70 - near * 18 * spread}px)` +
+          ` translateZ(${lift * 120 + near * 30 * spread}px) rotateX(${(1 - spread) * 18}deg) scale(${1 + lift * 0.12})`;
+        c.style.zIndex = String(i === lifted ? 50 : i);
+        c.classList.toggle("lift", i === lifted);
+      });
+    };
+    if (!reduce) {
+      stack.addEventListener("pointermove", (e) => {
+        const r = stack.getBoundingClientRect();
+        focus = (e.clientX - r.left) / r.width;
+        spread = 1;
+        lay();
+      });
+      stack.addEventListener("pointerleave", () => { spread = lifted >= 0 ? 1 : 0.35; lay(); });
+      addEventListener("scroll", () => {
+        const r = stack.getBoundingClientRect();
+        if (r.top < innerHeight && r.bottom > 0 && lifted < 0) { spread = Math.max(0.2, Math.min(1, 1 - Math.abs(r.top + r.height / 2 - innerHeight / 2) / innerHeight * 1.5)); lay(); }
+      }, { passive: true });
+    }
+    stack.addEventListener("click", (e) => {
+      const c = e.target.closest(".copy");
+      const i = c ? Number(c.dataset.i) : -1;
+      lifted = lifted === i ? -1 : i; spread = 1; lay();
+    });
+    spread = reduce ? 1 : 0.35;
+    lay();
+  }
+
+  // Real voice notes: play, pause, and light up the wave as it plays.
+  let current = null;
+  const bindVoices = (root) => $$(".vnote", root).forEach((v) => {
+    if (v.dataset.bound) return;
+    v.dataset.bound = "1";
+    const audio = new Audio();
+    audio.preload = "none";
+    audio.src = v.dataset.src;
+    const bars = $$(".wave span", v), time = $(".vtime", v), label = time.textContent;
+    const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+    $(".vbtn", v).addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (audio.paused) {
+        if (current && current !== audio) current.pause();
+        current = audio;
+        audio.play().catch(() => { time.textContent = "Can't play"; });
+      } else audio.pause();
+    });
+    audio.addEventListener("play", () => v.classList.add("playing"));
+    audio.addEventListener("pause", () => v.classList.remove("playing"));
+    audio.addEventListener("ended", () => { v.classList.remove("playing"); bars.forEach((b) => b.classList.remove("on")); time.textContent = label; });
+    audio.addEventListener("timeupdate", () => {
+      const f = audio.duration ? audio.currentTime / audio.duration : 0;
+      bars.forEach((b, i) => b.classList.toggle("on", i / bars.length < f));
+      time.textContent = `${fmt(audio.currentTime)} / ${fmt(audio.duration || 0)}`;
+    });
+  });
+  window.FLAIRBARY_BIND = (root) => { if (current) current.pause(); bindVoices(root); };
+  bindVoices(document);
 
   // Parallax: [data-depth] moves with scroll (positive = slower).
   const par = $$("[data-depth]");
@@ -86,6 +268,8 @@
   $$(".journey").forEach((sec) => {
     const track = $(".track", sec), bar = $(".progress i", sec), panels = $$(".panel", sec);
     if (!track || reduce) return;
+    let jx = 0, jy = 0;
+    sec.addEventListener("pointermove", (e) => { jx = e.clientX / innerWidth - 0.5; jy = e.clientY / innerHeight - 0.5; requestAnimationFrame(tick); });
     const tick = () => {
       const r = sec.getBoundingClientRect();
       const total = sec.offsetHeight - innerHeight;
@@ -96,7 +280,7 @@
       for (const el of panels) {
         const b = el.getBoundingClientRect();
         const off = (b.left + b.width / 2 - innerWidth / 2) / innerWidth;
-        el.style.transform = `perspective(1200px) rotateY(${off * -24}deg) scale(${1 - Math.min(0.12, Math.abs(off) * 0.12)})`;
+        el.style.transform = `perspective(1200px) rotateY(${off * -24 + jx * 10}deg) rotateX(${-jy * 8}deg) scale(${1 - Math.min(0.12, Math.abs(off) * 0.12)})`;
       }
       panels.forEach((el, i) => {
         if (p > i / panels.length - 0.05) $$(".stroke-draw", el).forEach((s) => s.classList.add("drawn"));
@@ -132,7 +316,7 @@
   if (REPORTS && rb) {
     $("#lang-tabs")?.addEventListener("tab", (e) => {
       rb.classList.add("swap");
-      setTimeout(() => { rb.innerHTML = REPORTS[e.detail]; rb.classList.remove("swap"); }, 220);
+      setTimeout(() => { rb.innerHTML = REPORTS[e.detail]; rb.classList.remove("swap"); window.FLAIRBARY_BIND?.(rb); }, 220);
     });
   }
 

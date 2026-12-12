@@ -80,6 +80,7 @@ def wa(B: dict, text: str) -> str:
 def home(B: dict) -> str:
     return f"""
 <section class="hero">
+  <div class="bubbles" data-bubbles="16"></div>
   <div class="wrap grid2">
     <div>
       <p class="devanagari">उत्तरपत्रिका तपासणी, आता WhatsApp वर</p>
@@ -90,11 +91,11 @@ def home(B: dict) -> str:
         <a class="btn" href="{wa(B, "Hi")}">{WA_ICON}Start on WhatsApp</a>
         <a class="btn secondary" href="sample-report.html">See a sample report</a>
       </div>
-      <p class="note-line">For Std 5 to 12 (State Board, CBSE, ICSE) and degree colleges in Maharashtra. No app to install.</p>
+      <p class="note-line">For Std 5 to 10, Std 11 and 12 (Science, Commerce and Arts) on State Board, CBSE and ICSE, and degree colleges in Maharashtra. No app to install.</p>
     </div>
     <div class="stage" aria-label="An answer copy being marked, with the report arriving on WhatsApp" role="img">
       <div class="rig">
-        <div class="layer sheet">
+        <div class="layer sheet front">
           <div><span class="q">Q1.</span> 3x + 2 = 14</div>
           <div>3x = 12, so x = 4</div>
           <div>&nbsp;</div>
@@ -108,15 +109,19 @@ def home(B: dict) -> str:
           <span class="pen-note" style="left:190px;top:330px">½ — add 'sunlight'</span>
           {SCORE}
         </div>
-        <div class="layer phone"><div class="screen">
+        <div class="layer phone front"><div class="screen">
           <div class="bar"><i></i>Flairbary</div>
           <div class="bubble"><b>Riya · Unit test · 18/20</b><br>Lost marks: Q3 needs 'sunlight'. Practise 3 questions on photosynthesis.</div>
           <div class="bubble"><div class="voice"><span class="play"></span><span class="wave">{"".join(f'<span style="height:{h}px"></span>' for h in [8,14,20,12,18,9,16,22,10,15,7,13])}</span></div></div>
           <div class="bubble me">धन्यवाद! 🙏</div>
         </div></div>
-        <div class="layer sticky-note">Weak topic:<br>photosynthesis</div>
-        <div class="layer chip-float"><span class="dot"></span>Checked in 3 minutes</div>
+        <div class="layer sticky-note front">Weak topic:<br>photosynthesis</div>
+        <div class="layer chip-float front"><span class="dot"></span>Checked in 3 minutes</div>
+        <div class="layer back" aria-hidden="true"><div class="r-score">18/20</div><div class="r-title">Riya · Science · Unit Test 2</div>
+          <p><strong>18 out of 20</strong>, 3 more than last time.</p><ul><li>Q3: add 'sunlight' and name chlorophyll</li><li>Q4: one more example</li></ul>
+          <p class="muted" style="margin:0">Practise tonight: 3 short questions</p></div>
       </div>
+      <span class="stage-hint">Drag to turn · tap to flip</span>
     </div>
   </div>
 </section>
@@ -153,6 +158,7 @@ def home(B: dict) -> str:
 </section>
 
 <section class="band-sea">
+  <div class="bubbles" data-bubbles="10"></div>
   <svg class="wave-top" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true" style="color:#08313f"><path d="M0 60V30C120 8 240 0 360 14s240 40 360 36 240-38 360-40 240 18 360 30v20Z" fill="currentColor"/></svg>
   <div class="wrap grid2">
     <div class="reveal">
@@ -164,7 +170,7 @@ def home(B: dict) -> str:
         <button role="tab" aria-selected="false" data-value="en">English</button>
       </div>
     </div>
-    <div class="report-card reveal" data-tilt="6">
+    <div class="report-card reveal" data-tilt="4">
       <div class="r-score">18/20</div>
       <div class="r-body" id="report-body"></div>
     </div>
@@ -194,28 +200,33 @@ def home(B: dict) -> str:
 """
 
 
+def vnote(lang: str, label: str) -> str:
+    """A real voice note player for the sample report (audio files made by .github/workflows/voices.yml)."""
+    bars = "".join(f'<span style="height:{h}px"></span>' for h in [8, 14, 20, 12, 18, 9, 16, 22, 10, 15, 7, 13, 19, 11, 17, 8, 14, 21, 9, 12, 16, 10, 18, 7])
+    return (f'<div class="vnote" data-src="audio/sample-{lang}.mp3"><button class="vbtn" type="button" aria-label="Play the voice note: {label}">'
+            f'<svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8 5v14l11-7z"/><path class="i-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>'
+            f'<span class="wave">{bars}</span><span class="vtime">{label}</span></div>')
+
+
 REPORTS = {
     "mr": """<div class="r-title">रिया · विज्ञान · घटक चाचणी 2</div>
 <p><strong>20 पैकी 18 गुण.</strong> मागील चाचणीपेक्षा 3 गुण जास्त.</p>
-<ul><li>प्रश्न 1 आणि 2 पूर्ण बरोबर, सर्व पायऱ्या स्पष्ट.</li><li>प्रश्न 3: उत्तरात 'सूर्यप्रकाश' राहिला, म्हणून ½ गुण कमी.</li>
-<li>सराव: प्रकाशसंश्लेषणावर 3 लहान प्रश्न (खाली दिले आहेत).</li></ul>
-<p class="muted">🔊 2 मिनिटांची व्हॉइस नोट मराठीत</p>""",
+<ul><li>प्रश्न 1 आणि 2 पूर्ण बरोबर: आकृती सर्व नावांसह, पायऱ्या स्पष्ट.</li><li>प्रश्न 3: व्याख्येत 'सूर्यप्रकाश' राहिला आणि हरितद्रव्याचे नाव नाही (1½ गुण कमी).</li>
+<li>प्रश्न 4: एक उदाहरण कमी (½ गुण).</li><li>आजचा सराव: प्रकाशसंश्लेषणाची व्याख्या, पानाला लागणाऱ्या 3 गोष्टी, वाळवंटी वनस्पतींची 2 अनुकूलने.</li></ul>""" + vnote("mr", "मराठी व्हॉइस नोट"),
     "hi": """<div class="r-title">रिया · विज्ञान · यूनिट टेस्ट 2</div>
 <p><strong>20 में से 18 अंक.</strong> पिछली टेस्ट से 3 अंक ज़्यादा.</p>
-<ul><li>प्रश्न 1 और 2 पूरी तरह सही, सभी स्टेप साफ़.</li><li>प्रश्न 3: उत्तर में 'सूर्य का प्रकाश' छूट गया, इसलिए ½ अंक कम.</li>
-<li>अभ्यास: प्रकाश संश्लेषण पर 3 छोटे प्रश्न (नीचे दिए हैं).</li></ul>
-<p class="muted">🔊 2 मिनट का वॉइस नोट हिंदी में</p>""",
+<ul><li>प्रश्न 1 और 2 पूरी तरह सही: चित्र सभी नामों के साथ, स्टेप साफ़.</li><li>प्रश्न 3: परिभाषा में 'सूर्य का प्रकाश' छूटा और क्लोरोफ़िल का नाम नहीं (1½ अंक कम).</li>
+<li>प्रश्न 4: एक उदाहरण कम (½ अंक).</li><li>आज का अभ्यास: प्रकाश संश्लेषण की परिभाषा, पत्ती को चाहिए 3 चीज़ें, रेगिस्तानी पौधों के 2 अनुकूलन.</li></ul>""" + vnote("hi", "हिंदी वॉइस नोट"),
     "en": """<div class="r-title">Riya · Science · Unit Test 2</div>
 <p><strong>18 out of 20.</strong> 3 marks more than the last test.</p>
-<ul><li>Questions 1 and 2 fully correct, every step shown.</li><li>Question 3: 'sunlight' was missing, so ½ mark was lost.</li>
-<li>Practice: 3 short questions on photosynthesis (below).</li></ul>
-<p class="muted">🔊 2-minute voice note in English</p>""",
+<ul><li>Questions 1 and 2 fully correct: every label on the diagram, every step shown.</li><li>Question 3: 'sunlight' missing from the definition and chlorophyll not named (1½ marks lost).</li>
+<li>Question 4: one example short (½ mark).</li><li>Practise tonight: define photosynthesis, the 3 things a leaf needs, 2 adaptations of desert plants.</li></ul>""" + vnote("en", "English voice note"),
 }
 
 
 def home_script() -> str:
     return f"<script>window.FLAIRBARY_REPORTS={json.dumps(REPORTS, ensure_ascii=False)};" \
-           "document.addEventListener('DOMContentLoaded',()=>{const b=document.getElementById('report-body');if(b)b.innerHTML=window.FLAIRBARY_REPORTS.mr;});</script>"
+           "const b=document.getElementById('report-body');if(b)b.innerHTML=window.FLAIRBARY_REPORTS.mr;</script>"
 
 
 # ---------------------------------------------------------------- how it works
@@ -223,6 +234,7 @@ def home_script() -> str:
 def how(B: dict) -> str:
     return f"""
 <section class="hero" style="padding-bottom:40px">
+  <div class="bubbles" data-bubbles="10"></div>
   <div class="wrap">
     <h1>How Flairbary works</h1>
     <p class="lead">Everything happens in a WhatsApp chat with Flairbary. Choose who you are to see your side of it.</p>
@@ -239,9 +251,9 @@ def how(B: dict) -> str:
       <ol class="timeline" data-panel-group="who" data-panel="teacher">
         <li><span class="n">1</span><h3>Say hi on WhatsApp</h3><p>Tell Flairbary your name, town, boards, standards and subjects. It takes two minutes.</p></li>
         <li><span class="n">2</span><h3>Share your parent link</h3><p>Flairbary gives you a link for your class. Parents open it, choose a language and give consent.</p></li>
-        <li><span class="n">3</span><h3>Send the question paper</h3><p>A photo with the caption <em>paper</em>, and the answer key with <em>key</em> if you have one. You approve the marking scheme Flairbary drafts.</p></li>
-        <li><span class="n">4</span><h3>Send the copies</h3><p>Photos of each student's pages with the roll number as the caption, then <em>done</em>.</p></li>
-        <li><span class="n">5</span><h3>Confirm what is flagged</h3><p>You get each student's marks. Answers Flairbary is unsure about come to you first: reply <em>ok 12</em> or change a mark.</p></li>
+        <li><span class="n">3</span><h3>Send the question paper</h3><p>Send a photo of the question paper with the caption “paper”. If you have an answer key, send its photo with the caption “key”. You approve the marking scheme Flairbary drafts.</p></li>
+        <li><span class="n">4</span><h3>Send the copies</h3><p>Send photos of each student's pages with the roll number as the caption, for example “12”. When a student's pages are all sent, type “done”.</p></li>
+        <li><span class="n">5</span><h3>Confirm what is flagged</h3><p>You get each student's marks. Answers Flairbary is unsure about come to you first: reply “ok 12” or change a mark.</p></li>
         <li><span class="n">6</span><h3>Reports go out for you</h3><p>Parents get their reports. Every correction you make is remembered for similar answers next time.</p></li>
       </ol>
       <ol class="timeline" data-panel-group="who" data-panel="parent" hidden>
@@ -253,7 +265,7 @@ def how(B: dict) -> str:
       </ol>
       <ol class="timeline" data-panel-group="who" data-panel="school" hidden>
         <li><span class="n">1</span><h3>Talk to us</h3><p><a href="contact.html?role=school">Contact us</a> with your standards and divisions. We set up your syllabus and send your staff code.</p></li>
-        <li><span class="n">2</span><h3>Teachers join with the staff code</h3><p>Each teacher picks the class they are checking, for example <em>class 8A</em>.</p></li>
+        <li><span class="n">2</span><h3>Teachers join with the staff code</h3><p>Each teacher picks the class they are checking, for example “class 8A”.</p></li>
         <li><span class="n">3</span><h3>Parents join their division</h3><p>Each division has its own parent link. Every copy is checked whether or not the parent takes a plan.</p></li>
         <li><span class="n">4</span><h3>Analysis for teachers and the Principal</h3><p>Result sheets for each division and subject, a dashboard, and a weekly analysis for the Principal or Head of Department.</p></li>
       </ol>
@@ -333,6 +345,12 @@ def plans_data(B: dict) -> dict:
             "all": P("All 8 subjects", "₹199<small> / month</small>", "All 8 subjects", "Everything, for every subject, including school test copies you upload."),
             "year": P("Yearly", "₹1,499<small> / year</small>", "All subjects, 12 months", "All subjects for a full year. Saves ₹889 compared with paying monthly."),
         },
+        "junior": {
+            "free": P("Free", "₹0", "Every subject of the stream", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
+            "four": P("Any 4 subjects", "₹149<small> / month</small>", "Any 4 subjects of your stream", "The full Flairbary experience for 4 subjects of Science, Commerce or Arts."),
+            "all": P("All subjects", "₹199<small> / month</small>", "All subjects of your stream", "Everything, for every subject of your stream, including test copies you upload."),
+            "year": P("Yearly", "₹1,499<small> / year</small>", "All subjects, 12 months", "All subjects of your stream for a full year. Saves ₹889 compared with paying monthly."),
+        },
         "degree": {
             "free": P("Free", "₹0", "Every subject", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
             "four": P("Any 4 subjects", "₹349<small> / month</small>", "Any 4 course subjects", "The full Flairbary experience for the 4 course subjects you choose."),
@@ -377,6 +395,7 @@ def parents(B: dict) -> str:
     table = "".join(f"<tr><td>{r[0]}</td>{''.join(cell(v) for v in r[1:])}</tr>" for r in rows)
     return f"""
 <section class="hero" style="padding-bottom:30px">
+  <div class="bubbles" data-bubbles="10"></div>
   <div class="wrap grid2">
     <div>
       <h1>Know where every mark went</h1>
@@ -390,7 +409,8 @@ def parents(B: dict) -> str:
   <div class="wrap">
     <div class="switch"><span>My child studies in</span>
       <div class="tabs" role="tablist" id="track-tabs" aria-label="Level">
-        <button role="tab" aria-selected="true" data-value="school">Std 5 to 12</button>
+        <button role="tab" aria-selected="true" data-value="school">Std 5 to 10</button>
+        <button role="tab" aria-selected="false" data-value="junior">Std 11 &amp; 12</button>
         <button role="tab" aria-selected="false" data-value="degree">Degree college</button>
       </div></div>
     <div class="plans">
@@ -434,9 +454,9 @@ def parents_script(B: dict) -> str:
 # ---------------------------------------------------------------- sample report
 
 def sample(B: dict) -> str:
-    bars = "".join(f'<span style="height:{h}px"></span>' for h in [8, 14, 20, 12, 18, 9, 16, 22, 10, 15, 7, 13, 19, 11, 17, 8, 14, 21, 9, 12])
     return f"""
 <section class="hero" style="padding-bottom:30px">
+  <div class="bubbles" data-bubbles="10"></div>
   <div class="wrap"><h1>Open a sample report</h1>
     <p class="lead">This is what a parent on a plan receives after a test. Tap through each part.</p>
     <div class="tabs" role="tablist" id="demo-tabs" data-group="demo" aria-label="Part of the report">
@@ -448,7 +468,7 @@ def sample(B: dict) -> str:
 </section>
 <section style="padding-top:10px">
   <div class="wrap grid2" style="align-items:start">
-    <div class="report-card" data-tilt="5">
+    <div class="report-card">
       <div data-panel-group="demo" data-panel="report">
         <div class="r-score">18/20</div>
         <div class="r-title">Riya · Std 7 · Science · Unit Test 2</div>
@@ -461,11 +481,12 @@ def sample(B: dict) -> str:
         <p class="muted">Checked by Flairbary, confirmed by Mrs. Kulkarni.</p>
       </div>
       <div data-panel-group="demo" data-panel="voice" hidden>
-        <div class="r-title">Voice note · मराठी · 1:48</div>
-        <p>Tap to play the sample. Each report comes with a voice note like this, spoken like a kind teacher.</p>
-        <div class="voice" data-play role="button" tabindex="0" aria-label="Play sample voice note" style="cursor:pointer;background:#e7f3f1;padding:14px;border-radius:14px">
-          <span class="play"></span><span class="wave" style="height:34px">{bars}</span></div>
-        <p class="muted" style="margin-top:14px">"रियाने या चाचणीत 20 पैकी 18 गुण मिळवले. प्रकाशसंश्लेषणाच्या व्याख्येत 'सूर्यप्रकाश' हा शब्द राहिला..."</p>
+        <div class="r-title">The voice note for this report</div>
+        <p>Every report comes with a voice note like this, in the language the parent chooses. Play the real sample:</p>
+        {vnote("mr", "मराठी")}
+        {vnote("hi", "हिंदी")}
+        {vnote("en", "English")}
+        <p class="muted" style="margin-top:12px">It says the same as the written report: 18 out of 20, why marks were lost in questions 3 and 4, and what to practise tonight.</p>
       </div>
       <div data-panel-group="demo" data-panel="progress" hidden>
         <div class="r-title">Riya's Science, this term</div>
@@ -507,22 +528,32 @@ def contact_band(title: str, text: str, role: str) -> str:
 <a class="btn sun" href="contact.html?role={role}">Contact for pricing</a></div>"""
 
 
+def stack_copies() -> str:
+    rows = [("Roll 7", "19/20"), ("Roll 12", "14/20"), ("Roll 15", "17/20"), ("Roll 21", "9/20"), ("Roll 24", "16/20"), ("Roll 30", "18/20")]
+    lines = ["Q1. x = 4", "Q2. 24 cm²", "Q3. 3/4 = 0.75", "Q4. Area = l × b"]
+    return "".join(
+        f'<div class="copy" data-i="{i}"><div class="roll">{r}</div>{"<br>".join(lines)}<span class="mk">{m}</span></div>'
+        for i, (r, m) in enumerate(rows))
+
+
 def teachers(B: dict) -> str:
     return f"""
 <section class="hero" style="padding-bottom:40px">
+  <div class="bubbles" data-bubbles="10"></div>
   <div class="wrap grid2">
     <div><h1>Check 40 copies before your chai gets cold</h1>
       <p class="lead">Send photos on WhatsApp. Flairbary marks every answer with step marks, flags what it is unsure about, and sends parents their
-      reports for you. Parents who take a plan bring you a 30% share of what they pay.</p>
+      reports for you.</p>
       <div class="actions"><a class="btn" href="{wa(B, "Hi, I am a teacher")}">{WA_ICON}Start free on WhatsApp</a><a class="btn secondary" href="contact.html?role=tuition">Contact for pricing</a></div></div>
-    <div class="fart sand" data-tilt="8">{MARKED}</div>
+    <div><div class="stack" id="stack" role="img" aria-label="A pile of answer copies that fans out and shows each student's marks">{stack_copies()}</div>
+      <p class="stack-hint">Move across the pile to fan it out · tap a copy to lift it</p></div>
   </div>
 </section>
 <section style="padding-top:30px">
   <div class="wrap">
     <div class="fblock reveal"><div><h2>Free for every teacher</h2>
       <ul class="ticks"><li>Unlimited copies for students whose parents have a plan</li><li>150 more copies a month for everyone else</li>
-      <li>Class result sheet after every test</li><li>Private dashboard with charts</li><li>30% of what parents in your class pay, every month</li></ul></div>
+      <li>Class result sheet after every test</li><li>Private dashboard with charts</li></ul></div>
       <div class="fart water" data-tilt="8"><svg viewBox="0 0 360 240" width="360" class="stroke-draw" role="img" aria-label="Result sheet with class average and weak questions">
         <rect x="10" y="10" width="340" height="220" rx="16" fill="#fff"/><text x="30" y="46" font-family="Bricolage Grotesque" font-weight="700" font-size="18" fill="#08313f">Std 8 · Maths · 32 copies</text>
         <g font-size="13" fill="#4d6670"><text x="30" y="84">75%+</text><text x="30" y="118">50–74%</text><text x="30" y="152">35–49%</text><text x="30" y="186">below 35%</text></g>
@@ -564,6 +595,7 @@ def schools(B: dict) -> str:
         for n, v, c in divisions)
     return f"""
 <section class="hero" style="padding-bottom:40px">
+  <div class="bubbles" data-bubbles="10"></div>
   <div class="wrap grid2">
     <div><h1>Every unit test, every division, analysed</h1>
       <p class="lead">For schools, junior colleges and degree colleges. Teachers send photos on WhatsApp; the Principal or Head of Department sees how
@@ -588,9 +620,9 @@ def schools(B: dict) -> str:
       <div class="fart water" data-tilt="8"><div class="report-card" style="max-width:380px"><div class="r-title">This week's analysis</div>
         <p style="margin:6px 0">Overall 61%, up 3 points. 8A Maths needs attention on fractions (44%).</p>
         <p style="margin:0">1. One extra fractions period for 8A. 2. Share 8B's worksheet. 3. Check units in Science answers.</p></div></div></div>
-    <div class="fblock reveal"><div><h2>Parents and commission</h2>
-      <p class="lead">Each division gets its own parent link. Parents who take a plan get full reports, voice notes and a study helper. Your institution
-      earns 30% of what parents pay in any month when at least half of a division has a plan.</p></div>
+    <div class="fblock reveal"><div><h2>Parents stay in the loop</h2>
+      <p class="lead">Each division gets its own parent link. Every parent gets the marks; parents who take a plan also get full reports, voice notes
+      and a study helper, so practice continues at home.</p></div>
       <div class="fart sand" data-tilt="8">{REPORT_ART}</div></div>
     {contact_band("Pricing for your school or college", "Tell us your standards and divisions and we will send pricing, including Paper Maker.", "school")}
   </div>
@@ -603,6 +635,7 @@ def schools(B: dict) -> str:
 def trust(B: dict) -> str:
     return f"""
 <section class="hero" style="padding-bottom:40px">
+  <div class="bubbles" data-bubbles="10"></div>
   <div class="wrap grid2">
     <div><h1>Careful with marks. Careful with children's data.</h1>
       <p class="lead">How Flairbary keeps checking accurate, and what happens to every photo and every mark.</p></div>
@@ -623,6 +656,7 @@ def trust(B: dict) -> str:
   </div>
 </section>
 <section class="band-sea">
+  <div class="bubbles" data-bubbles="10"></div>
   <svg class="wave-top" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true" style="color:#08313f"><path d="M0 60V30C120 8 240 0 360 14s240 40 360 36 240-38 360-40 240 18 360 30v20Z" fill="currentColor"/></svg>
   <div class="wrap grid2">
     <div class="reveal"><h2>Privacy by design</h2>
@@ -643,6 +677,7 @@ def trust(B: dict) -> str:
 def about(B: dict) -> str:
     return f"""
 <section class="hero" style="padding-bottom:40px">
+  <div class="bubbles" data-bubbles="10"></div>
   <div class="wrap grid2">
     <div><h1>Built in Mumbai, for Maharashtra's classrooms</h1>
       <p class="lead">Flairbary is made by {B["legal"]}, in Chembur, Mumbai. We started with one question: why does a parent only find out what went
@@ -683,6 +718,7 @@ FAQ = [
     ("Parents", [
         ("Is it really free to have my child's copies checked?", "Yes. Every copy the teacher sends is checked for every student. Without a plan you get the marks and the topic to practise on WhatsApp at 6 pm the next day, and the first full report for each child is free."),
         ("What does a plan add?", "The full report within minutes of checking, a voice note in your language, practice questions, the study helper on WhatsApp, a live progress page and the option to keep copies for the school year. See <a href='parents.html'>parent plans</a>."),
+        ("Which subjects are checked?", "Std 5 to 10: English, Hindi, Marathi, Sanskrit, Science, Maths, History and Geography. Std 11 and 12: the subjects of your stream, Science (Physics, Chemistry, Biology, Maths), Commerce (Accountancy, Economics, Organisation of Commerce, Secretarial Practice, Maths) or Arts (History, Geography, Political Science, Economics, Psychology, Sociology), plus languages. Degree colleges: the subjects of your course."),
         ("Which languages are available?", "Reports and voice notes in Marathi, Hindi, English, Gujarati and Urdu. You choose the report language and the voice-note language separately."),
         ("Will the study helper do my child's homework?", "No. It explains, gives hints and similar worked examples, and asks your child to try. It will not write out a graded answer to copy."),
         ("My child is in a tuition class and a school. Do I pay twice?", "The second class is half price, adjusted to the days left on your current plan, and both renew together. Without it, copies from the second class are still checked and you get the marks."),
@@ -691,8 +727,7 @@ FAQ = [
     ("Teachers", [
         ("Do I need to install an app?", "No. Everything happens in a WhatsApp chat with Flairbary."),
         ("What if the handwriting is hard to read?", "Each page is read twice. Where the readings disagree, or the answer is unclear, it comes to you to confirm before any report goes out."),
-        ("Can I change a mark?", "Yes: reply <em>fix 12 q3 2 reason</em>. Flairbary remembers the reason and applies it to similar answers next time."),
-        ("How do I earn from parent plans?", "You get 30% of what parents who join through your link pay, every month, paid to your bank or UPI."),
+        ("Can I change a mark?", "Yes: reply “fix 12 q3 2 reason”. Flairbary remembers the reason and applies it to similar answers next time."),
         ("How much do Teacher Pro and Paper Maker cost?", "<a href='contact.html?role=tuition'>Contact us</a> with your class size and we will send pricing."),
     ]),
     ("Schools and colleges", [
@@ -702,7 +737,7 @@ FAQ = [
     ]),
     ("Privacy", [
         ("How long are photos kept?", "30 days, then deleted. Parents on a plan can choose to keep them until the end of the academic year."),
-        ("Can I delete my data?", "Yes. Send <em>delete</em> on WhatsApp, or email us. See the <a href='privacy.html'>Privacy Policy</a>."),
+        ("Can I delete my data?", "Yes. Send “delete” on WhatsApp, or email us. See the <a href='privacy.html'>Privacy Policy</a>."),
     ]),
 ]
 
@@ -725,6 +760,7 @@ def faq(B: dict) -> str:
 def contact(B: dict) -> str:
     return f"""
 <section class="hero" style="padding-bottom:30px">
+  <div class="bubbles" data-bubbles="10"></div>
   <div class="wrap grid2" style="align-items:start">
     <div><h1>Talk to us</h1>
       <p class="lead">Pricing for tuition classes, schools and colleges is set for your size. Tell us about your classes and we will reply within one

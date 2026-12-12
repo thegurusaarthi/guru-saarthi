@@ -21,6 +21,7 @@
 <div id="main">
 
 <section class="hero" style="padding-bottom:30px">
+  <div class="bubbles" data-bubbles="10"></div>
   <div class="wrap"><h1>Open a sample report</h1>
     <p class="lead">This is what a parent on a plan receives after a test. Tap through each part.</p>
     <div class="tabs" role="tablist" id="demo-tabs" data-group="demo" aria-label="Part of the report">
@@ -32,7 +33,7 @@
 </section>
 <section style="padding-top:10px">
   <div class="wrap grid2" style="align-items:start">
-    <div class="report-card" data-tilt="5">
+    <div class="report-card">
       <div data-panel-group="demo" data-panel="report">
         <div class="r-score">18/20</div>
         <div class="r-title">Riya · Std 7 · Science · Unit Test 2</div>
@@ -45,11 +46,12 @@
         <p class="muted">Checked by Flairbary, confirmed by Mrs. Kulkarni.</p>
       </div>
       <div data-panel-group="demo" data-panel="voice" hidden>
-        <div class="r-title">Voice note · मराठी · 1:48</div>
-        <p>Tap to play the sample. Each report comes with a voice note like this, spoken like a kind teacher.</p>
-        <div class="voice" data-play role="button" tabindex="0" aria-label="Play sample voice note" style="cursor:pointer;background:#e7f3f1;padding:14px;border-radius:14px">
-          <span class="play"></span><span class="wave" style="height:34px"><span style="height:8px"></span><span style="height:14px"></span><span style="height:20px"></span><span style="height:12px"></span><span style="height:18px"></span><span style="height:9px"></span><span style="height:16px"></span><span style="height:22px"></span><span style="height:10px"></span><span style="height:15px"></span><span style="height:7px"></span><span style="height:13px"></span><span style="height:19px"></span><span style="height:11px"></span><span style="height:17px"></span><span style="height:8px"></span><span style="height:14px"></span><span style="height:21px"></span><span style="height:9px"></span><span style="height:12px"></span></span></div>
-        <p class="muted" style="margin-top:14px">"रियाने या चाचणीत 20 पैकी 18 गुण मिळवले. प्रकाशसंश्लेषणाच्या व्याख्येत 'सूर्यप्रकाश' हा शब्द राहिला..."</p>
+        <div class="r-title">The voice note for this report</div>
+        <p>Every report comes with a voice note like this, in the language the parent chooses. Play the real sample:</p>
+        <div class="vnote" data-src="audio/sample-mr.mp3"><button class="vbtn" type="button" aria-label="Play the voice note: मराठी"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8 5v14l11-7z"/><path class="i-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button><span class="wave"><span style="height:8px"></span><span style="height:14px"></span><span style="height:20px"></span><span style="height:12px"></span><span style="height:18px"></span><span style="height:9px"></span><span style="height:16px"></span><span style="height:22px"></span><span style="height:10px"></span><span style="height:15px"></span><span style="height:7px"></span><span style="height:13px"></span><span style="height:19px"></span><span style="height:11px"></span><span style="height:17px"></span><span style="height:8px"></span><span style="height:14px"></span><span style="height:21px"></span><span style="height:9px"></span><span style="height:12px"></span><span style="height:16px"></span><span style="height:10px"></span><span style="height:18px"></span><span style="height:7px"></span></span><span class="vtime">मराठी</span></div>
+        <div class="vnote" data-src="audio/sample-hi.mp3"><button class="vbtn" type="button" aria-label="Play the voice note: हिंदी"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8 5v14l11-7z"/><path class="i-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button><span class="wave"><span style="height:8px"></span><span style="height:14px"></span><span style="height:20px"></span><span style="height:12px"></span><span style="height:18px"></span><span style="height:9px"></span><span style="height:16px"></span><span style="height:22px"></span><span style="height:10px"></span><span style="height:15px"></span><span style="height:7px"></span><span style="height:13px"></span><span style="height:19px"></span><span style="height:11px"></span><span style="height:17px"></span><span style="height:8px"></span><span style="height:14px"></span><span style="height:21px"></span><span style="height:9px"></span><span style="height:12px"></span><span style="height:16px"></span><span style="height:10px"></span><span style="height:18px"></span><span style="height:7px"></span></span><span class="vtime">हिंदी</span></div>
+        <div class="vnote" data-src="audio/sample-en.mp3"><button class="vbtn" type="button" aria-label="Play the voice note: English"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8 5v14l11-7z"/><path class="i-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button><span class="wave"><span style="height:8px"></span><span style="height:14px"></span><span style="height:20px"></span><span style="height:12px"></span><span style="height:18px"></span><span style="height:9px"></span><span style="height:16px"></span><span style="height:22px"></span><span style="height:10px"></span><span style="height:15px"></span><span style="height:7px"></span><span style="height:13px"></span><span style="height:19px"></span><span style="height:11px"></span><span style="height:17px"></span><span style="height:8px"></span><span style="height:14px"></span><span style="height:21px"></span><span style="height:9px"></span><span style="height:12px"></span><span style="height:16px"></span><span style="height:10px"></span><span style="height:18px"></span><span style="height:7px"></span></span><span class="vtime">English</span></div>
+        <p class="muted" style="margin-top:12px">It says the same as the written report: 18 out of 20, why marks were lost in questions 3 and 4, and what to practise tonight.</p>
       </div>
       <div data-panel-group="demo" data-panel="progress" hidden>
         <div class="r-title">Riya's Science, this term</div>

@@ -84,11 +84,7 @@ gives hints, and it may decline to write out graded homework or test answers.</p
 You must not send content that is unlawful, offensive, or that you have no right to share, and must not misuse or attempt to
 disrupt the service.</p>
 
-<h2>7. Income share and referral credit</h2>
-<p>Tuition classes, schools and colleges earn 30% of the subscription payments of parents and students who join through them. A school
-or college earns it for a division only in months in which at least half of the students of that division have a paid plan. Each
-subscription earns one share only, for the tuition class, school or college through which the parent or student joined first.
-Shares are paid monthly to a bank or UPI account after deduction of any taxes required by law.</p>
+<h2>7. Referral credit</h2>
 <p>A parent or student on a paid plan who refers others gets ₹300 credit when 10 people they referred have started a paid plan and
 the 7-day refund period of each has ended. Credit can be used only towards Flairbary plans, cannot be exchanged for cash, and expires
 5 months after it is given.</p>
@@ -144,7 +140,7 @@ data for advertising, tracking or profiling, and we do not sell it.</p>
 <h2>3. Why we use it</h2>
 <p>To check answer copies, send results and reports, take payments, provide support, keep records required by law, and improve
 checking accuracy. Corrected answers are stored without names to improve accuracy; parents can opt out at any time by sending
-<em>optout</em> on WhatsApp.</p>
+“optout” on WhatsApp.</p>
 
 <h2>4. Who we share it with</h2>
 <p>Only with service providers that help us run the service, under contract: Meta (WhatsApp messaging), Google (AI processing on paid
@@ -155,11 +151,11 @@ We share data with authorities only when the law requires it.</p>
 <p>Photos of answer copies are deleted 30 days after upload. If a parent or student on a paid plan chooses to keep their copies for
 the school or college year, the photos are kept until the end of that academic year (31 May, or the academic year end set by the school or college) and then
 deleted. If the plan ends, the 30-day rule applies again. A copy of the photos can be requested by email before deletion.
-This choice can be changed at any time by sending <em>storage</em> on WhatsApp. Marks and reports are kept while the account is active. Payment records
+This choice can be changed at any time by sending “storage” on WhatsApp. Marks and reports are kept while the account is active. Payment records
 are kept as long as tax law requires. When you ask us to delete your data, we do so within 7 days, except records we must keep by law.</p>
 
 <h2>6. Your rights</h2>
-<p>You can ask to see, correct or delete your data, withdraw consent, or name someone to act for you. Send <em>delete</em> on WhatsApp
+<p>You can ask to see, correct or delete your data, withdraw consent, or name someone to act for you. Send “delete” on WhatsApp
 or email {B["email"]}. Withdrawing consent stops further processing; it does not affect what was done before.</p>
 
 <h2>7. Security</h2>
@@ -187,7 +183,7 @@ Maker and onboarding fees, at the price quoted on your invoice or payment link).
 to your Flairbary account with its original expiry date.</p>
 
 <h2>Cancelling a plan</h2>
-<p>You can cancel any time by sending <em>cancel</em> on WhatsApp or emailing {B["email"]}. Auto-renewal stops immediately.</p>
+<p>You can cancel any time by sending “cancel” on WhatsApp or emailing {B["email"]}. Auto-renewal stops immediately.</p>
 
 <h2>After 7 days</h2>
 <p>After the first 7 days, payments are not refundable. If you cancel, your plan stays active until the end of the period you have
