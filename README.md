@@ -10,14 +10,15 @@ say "Contact for pricing" and invite partners to ask about commissions.
 
 ## Flairbary Scan
 
-Teachers send `scan` and open `website/scan.html` on a phone over the desk. Pages are captured by themselves as they are turned
-(still, new and sharp), kept on the phone until sent, and uploaded with one-time signed links to the private `copies` bucket. The tops
-of three pages are stacked into one image and read for the name and roll number (`_shared/scan.ts`, `readTops`), so the phone shows
-"Roll 12 · Riya Patil" as each copy starts. When the scan is done, `scan_sort` (`_shared/scan_jobs.ts`) sorts pages into copies:
-a front page starts a copy, a supplement with the same roll joins it, clear new roll numbers become students, and copies go to marking
-with the usual copy limits. Anything unsure (unreadable, roll and name of different students, a second copy for one student, pages
-before any front page) waits on `website/review.html`, the teacher's check-and-fix link, where one tap places it. API: the `scan`
-Edge Function (`_shared/scan_api.ts`); tables `scan_sessions`, `scan_pages` (`migrations/20261213000001_scan.sql`). Photos and PDFs
+Teachers send `scan` and open `website/scan.html` on a phone over the desk. Pages are captured by themselves as they are
+turned (still, new and sharp), kept on the phone until sent, and uploaded with one-time signed links to the private
+`copies` bucket. The tops of three pages are stacked into one image and read for the name and roll number
+(`_shared/scan.ts`, `readTops`), so the phone shows "Roll 12 · Riya Patil" as each copy starts. When the scan is done,
+`scan_sort` (`_shared/scan_jobs.ts`) sorts pages into copies: a front page starts a copy, a supplement with the same
+roll joins it, clear new roll numbers become students, and copies go to marking with the usual copy limits. Anything
+unsure (unreadable, roll and name of different students, a second copy for one student, pages before any front page)
+waits on `website/review.html`, the teacher's check-and-fix link, where one tap places it. API: the `scan` Edge Function
+(`_shared/scan_api.ts`); tables `scan_sessions`, `scan_pages` (`migrations/20261213000001_scan.sql`). Photos and PDFs
 can be chosen instead of the camera. Reading page tops costs about ₹0.013 a page (≈ ₹6 for 40 copies of 12 sides).
 
 ## Plans at a glance
