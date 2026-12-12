@@ -134,9 +134,13 @@ export const DIVISION_COPIES_PER_PAYING = 100;
 export const DIVISION_CAP: Record<InstitutionKind, number> = { school: 3500, jr_college: 3500, degree: 4000 };
 
 /** Copies a month for students without a paid plan. Copies of subscribed students never count. */
+/** Teacher Pro is active (tuition teachers). School and college teachers are covered by their institution. */
+export function teacherIsPro(plan: string, planUntil: string | null, now: Date): boolean {
+  return plan === "pro" && (!planUntil || new Date(planUntil) > now);
+}
+
 export function teacherAllowance(plan: string, planUntil: string | null, now: Date): number {
-  const pro = plan === "pro" && (!planUntil || new Date(planUntil) > now);
-  return pro ? TEACHER_PRO_COPIES : TEACHER_FREE_COPIES;
+  return teacherIsPro(plan, planUntil, now) ? TEACHER_PRO_COPIES : TEACHER_FREE_COPIES;
 }
 
 export function divisionAllowance(kind: InstitutionKind, payingStudents: number): number {

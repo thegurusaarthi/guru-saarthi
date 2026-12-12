@@ -20,7 +20,7 @@ const en: Dict = {
   teacher_ready:
     "You're all set, {name}! ✅\n\nYour referral code: *{ref}*\n\nShare this link in your parents' WhatsApp group so parents can join and give consent:\n{parentLink}\n\nTo check copies:\n1. Send photos of the question paper with the caption *paper*. Add the answer key with the caption *key* if you have it.\n2. Send each student's answer pages with the caption = roll number (for example *12*). Send more pages without a caption.\n3. Type *done* when a student's pages are complete.\n\nType *help* any time.",
   help_teacher:
-    "Commands:\n• photo with caption *paper* – start a new question paper\n• photo with caption *key* – add answer key pages\n• photo with caption = roll number – start a student's copy\n• *done* – finish the current copy or paper\n• *ok 12* – accept flagged answers for roll 12\n• *fix 12 q3 2 reason* – change roll 12, question 3 to 2 marks\n• *sheet* – result sheet for the latest paper\n• *code* – show your parent link again\n• *dashboard* – private dashboard with charts and suggestions\n• *email you@example.com* – dashboard link by email every Monday\n• *pro* – Teacher Pro, ₹499/month\n• photo with caption *logo* – your logo on reports (Pro)\n• *paper maker* – model question papers with answer keys",
+    "Commands:\n• photo with caption *paper* – start a new question paper\n• photo with caption *key* – add answer key pages\n• photo with caption = roll number – start a student's copy\n• *done* – finish the current copy or paper\n• *ok 12* – accept flagged answers for roll 12\n• *fix 12 q3 2 reason* – change roll 12, question 3 to 2 marks\n• *sheet* – result sheet for the latest paper\n• *code* – show your parent link again\n• *dashboard* – private dashboard with charts and suggestions (Pro)\n• *email you@example.com* – dashboard link by email every Monday (Pro)\n• *pro* – Teacher Pro, ₹499/month\n• photo with caption *logo* – your logo on reports (Pro)\n• *paper maker* – model question papers with answer keys",
   paper_started: "Question paper received (page {n}). Send more pages, or type *done*.",
   key_added: "Answer key page {n} received. Type *done* when finished.",
   paper_done: "Paper saved ✅ I'm preparing the marking scheme and will send it to you for one-tap approval.",
@@ -79,6 +79,8 @@ const en: Dict = {
     "✅ Teacher Pro is active until {date}. Send your logo as a photo with the caption *logo* to show it on reports.",
   logo_saved: "Logo saved ✅ It will appear on parents' reports.",
   logo_need_pro: "Your own logo on reports is part of Teacher Pro. Type *pro* to upgrade.",
+  dashboard_need_pro:
+    "The private dashboard with charts and suggestions, and its Monday email, are part of Teacher Pro. Type *pro* to upgrade. Type *sheet* for the free result sheet.",
   ask_course_subjects:
     "Which subjects do you want reports for?\nReply *all* for all subjects of the course, or any 4 numbers like 1,3,4,6\n{list}",
   plans_menu:
@@ -148,7 +150,7 @@ const mr: Dict = {
   teacher_ready:
     "सर्व तयार आहे, {name}! ✅\n\nआपला रेफरल कोड: *{ref}*\n\nपालकांच्या WhatsApp ग्रुपमध्ये ही लिंक पाठवा, म्हणजे पालक जोडले जातील आणि संमती देतील:\n{parentLink}\n\nउत्तरपत्रिका तपासण्यासाठी:\n1. प्रश्नपत्रिकेचे फोटो *paper* या कॅप्शनसह पाठवा. उत्तरसूची असल्यास *key* कॅप्शनसह पाठवा.\n2. प्रत्येक विद्यार्थ्याची पाने रोल नंबरच्या कॅप्शनसह पाठवा (उदा. *12*). पुढील पाने कॅप्शनशिवाय पाठवा.\n3. सर्व पाने पाठवून झाल्यावर *done* लिहा.\n\nमदतीसाठी कधीही *help* लिहा.",
   help_teacher:
-    "आदेश:\n• *paper* कॅप्शनसह फोटो – नवीन प्रश्नपत्रिका\n• *key* कॅप्शनसह फोटो – उत्तरसूचीची पाने\n• रोल नंबर कॅप्शनसह फोटो – विद्यार्थ्याची उत्तरपत्रिका\n• *done* – सध्याची उत्तरपत्रिका किंवा प्रश्नपत्रिका पूर्ण\n• *ok 12* – रोल 12 ची तपासणी मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 ला 2 गुण\n• *sheet* – शेवटच्या प्रश्नपत्रिकेचा निकाल-पत्रक\n• *code* – पालकांची लिंक पुन्हा पहा\n• *pro* – Teacher Pro, ₹499/महिना\n• *logo* कॅप्शनसह फोटो – अहवालावर आपला लोगो (Pro)\n• *dashboard* – आलेख आणि सूचनांसह खाजगी डॅशबोर्ड\n• *email you@example.com* – दर सोमवारी ईमेलवर डॅशबोर्ड लिंक\n• *paper maker* – उत्तरसूचीसह नमुना प्रश्नपत्रिका",
+    "आदेश:\n• *paper* कॅप्शनसह फोटो – नवीन प्रश्नपत्रिका\n• *key* कॅप्शनसह फोटो – उत्तरसूचीची पाने\n• रोल नंबर कॅप्शनसह फोटो – विद्यार्थ्याची उत्तरपत्रिका\n• *done* – सध्याची उत्तरपत्रिका किंवा प्रश्नपत्रिका पूर्ण\n• *ok 12* – रोल 12 ची तपासणी मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 ला 2 गुण\n• *sheet* – शेवटच्या प्रश्नपत्रिकेचा निकाल-पत्रक\n• *code* – पालकांची लिंक पुन्हा पहा\n• *pro* – Teacher Pro, ₹499/महिना\n• *logo* कॅप्शनसह फोटो – अहवालावर आपला लोगो (Pro)\n• *dashboard* – आलेख आणि सूचनांसह खाजगी डॅशबोर्ड (Pro)\n• *email you@example.com* – दर सोमवारी ईमेलवर डॅशबोर्ड लिंक (Pro)\n• *paper maker* – उत्तरसूचीसह नमुना प्रश्नपत्रिका",
   paper_started: "प्रश्नपत्रिका मिळाली (पान {n}). आणखी पाने पाठवा किंवा *done* लिहा.",
   key_added: "उत्तरसूचीचे पान {n} मिळाले. पूर्ण झाल्यावर *done* लिहा.",
   paper_done: "प्रश्नपत्रिका जतन झाली ✅ गुणदान योजना तयार करून मंजुरीसाठी आपल्याला पाठवत आहोत.",
@@ -202,6 +204,8 @@ const mr: Dict = {
   pro_active: "✅ Teacher Pro {date} पर्यंत सुरू आहे. अहवालावर लोगो दाखवण्यासाठी लोगोचा फोटो *logo* कॅप्शनसह पाठवा.",
   logo_saved: "लोगो जतन केला ✅ तो पालकांच्या अहवालावर दिसेल.",
   logo_need_pro: "अहवालावर स्वतःचा लोगो Teacher Pro मध्ये आहे. अपग्रेडसाठी *pro* लिहा.",
+  dashboard_need_pro:
+    "आलेख आणि सूचनांसह खाजगी डॅशबोर्ड आणि त्याचा सोमवारचा ईमेल Teacher Pro मध्ये आहेत. अपग्रेडसाठी *pro* लिहा. मोफत निकाल-पत्रकासाठी *sheet* लिहा.",
   ask_course_subjects:
     "कोणत्या विषयांचे अहवाल हवे आहेत?\nअभ्यासक्रमाच्या सर्व विषयांसाठी *all* लिहा, किंवा कोणतेही 4 क्रमांक, उदा. 1,3,4,6\n{list}",
   plans_menu:
@@ -270,7 +274,7 @@ const hi: Dict = {
   teacher_ready:
     "सब तैयार है, {name}! ✅\n\nआपका रेफ़रल कोड: *{ref}*\n\nअभिभावकों के WhatsApp ग्रुप में यह लिंक भेजें, ताकि अभिभावक जुड़ें और सहमति दें:\n{parentLink}\n\nकॉपी जाँचने के लिए:\n1. प्रश्नपत्र की फ़ोटो *paper* कैप्शन के साथ भेजें। उत्तर कुंजी हो तो *key* कैप्शन के साथ भेजें।\n2. हर छात्र के पन्ने रोल नंबर वाले कैप्शन के साथ भेजें (जैसे *12*)। अगले पन्ने बिना कैप्शन भेजें।\n3. सारे पन्ने भेजने के बाद *done* लिखें।\n\nमदद के लिए कभी भी *help* लिखें।",
   help_teacher:
-    "कमांड:\n• *paper* कैप्शन के साथ फ़ोटो – नया प्रश्नपत्र\n• *key* कैप्शन के साथ फ़ोटो – उत्तर कुंजी के पन्ने\n• रोल नंबर कैप्शन के साथ फ़ोटो – छात्र की कॉपी\n• *done* – मौजूदा कॉपी या प्रश्नपत्र पूरा\n• *ok 12* – रोल 12 की जाँच मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 को 2 अंक\n• *sheet* – पिछले प्रश्नपत्र की रिज़ल्ट शीट\n• *code* – अभिभावक लिंक फिर देखें\n• *pro* – Teacher Pro, ₹499/महीना\n• *logo* कैप्शन के साथ फ़ोटो – रिपोर्ट पर आपका लोगो (Pro)\n• *dashboard* – चार्ट और सुझावों वाला निजी डैशबोर्ड\n• *email you@example.com* – हर सोमवार ईमेल पर डैशबोर्ड लिंक\n• *paper maker* – उत्तर कुंजी के साथ मॉडल प्रश्नपत्र",
+    "कमांड:\n• *paper* कैप्शन के साथ फ़ोटो – नया प्रश्नपत्र\n• *key* कैप्शन के साथ फ़ोटो – उत्तर कुंजी के पन्ने\n• रोल नंबर कैप्शन के साथ फ़ोटो – छात्र की कॉपी\n• *done* – मौजूदा कॉपी या प्रश्नपत्र पूरा\n• *ok 12* – रोल 12 की जाँच मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 को 2 अंक\n• *sheet* – पिछले प्रश्नपत्र की रिज़ल्ट शीट\n• *code* – अभिभावक लिंक फिर देखें\n• *pro* – Teacher Pro, ₹499/महीना\n• *logo* कैप्शन के साथ फ़ोटो – रिपोर्ट पर आपका लोगो (Pro)\n• *dashboard* – चार्ट और सुझावों वाला निजी डैशबोर्ड (Pro)\n• *email you@example.com* – हर सोमवार ईमेल पर डैशबोर्ड लिंक (Pro)\n• *paper maker* – उत्तर कुंजी के साथ मॉडल प्रश्नपत्र",
   paper_started: "प्रश्नपत्र मिला (पन्ना {n})। और पन्ने भेजें या *done* लिखें।",
   key_added: "उत्तर कुंजी का पन्ना {n} मिला। पूरा होने पर *done* लिखें।",
   paper_done: "प्रश्नपत्र सहेज लिया ✅ अंक-योजना तैयार करके मंज़ूरी के लिए आपको भेज रहे हैं।",
@@ -322,6 +326,8 @@ const hi: Dict = {
   pro_active: "✅ Teacher Pro {date} तक चालू है। रिपोर्ट पर लोगो दिखाने के लिए लोगो का फ़ोटो *logo* कैप्शन के साथ भेजें।",
   logo_saved: "लोगो सेव हो गया ✅ यह अभिभावकों की रिपोर्ट पर दिखेगा।",
   logo_need_pro: "रिपोर्ट पर अपना लोगो Teacher Pro में है। अपग्रेड के लिए *pro* लिखें।",
+  dashboard_need_pro:
+    "चार्ट और सुझावों वाला निजी डैशबोर्ड और उसका सोमवार का ईमेल Teacher Pro में हैं। अपग्रेड के लिए *pro* लिखें। मुफ़्त रिज़ल्ट शीट के लिए *sheet* लिखें।",
   ask_course_subjects:
     "किन विषयों की रिपोर्ट चाहिए?\nकोर्स के सभी विषयों के लिए *all* लिखें, या कोई भी 4 नंबर, जैसे 1,3,4,6\n{list}",
   plans_menu:

@@ -2,6 +2,7 @@
 
 import json
 
+from widgets import earn_block, life_slider, marked_copy, plan_finder, sim_phone, time_calc
 from graphics import (F_BOX, F_CHAT, F_CHECK, F_CLOCK, F_GIFT, F_GRAPH, F_PRACTICE, F_REPORT, F_TARGET, F_TWO,
                       F_UPLOAD, F_VOICE, ICON_PARENT, ICON_SCHOOL, ICON_TEACHER, LOGO, MARKED, PHOTO, READ_TWICE,
                       REPORT_ART, SCORE, WA_ICON, WAVE, tick)
@@ -271,7 +272,7 @@ def how(B: dict) -> str:
       </ol>
     </div>
     <div style="position:sticky;top:110px">
-      <div class="fart water" data-tilt="8">{MARKED}</div>
+      {sim_phone()}
       <p class="note" style="margin-top:14px">Reports are practice feedback to help students improve. They are not official board or university marks.</p>
     </div>
   </div>
@@ -340,19 +341,19 @@ def plans_data(B: dict) -> dict:
 
     return {
         "school": {
-            "free": P("Free", "₹0", "Every subject", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
+            "free": P("Free", "₹0", "Marks, next evening", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
             "four": P("Any 4 subjects", "₹149<small> / month</small>", "Any 4 subjects", "The full Flairbary experience for the 4 subjects you choose."),
             "all": P("All 8 subjects", "₹199<small> / month</small>", "All 8 subjects", "Everything, for every subject, including school test copies you upload."),
             "year": P("Yearly", "₹1,499<small> / year</small>", "All subjects, 12 months", "All subjects for a full year. Saves ₹889 compared with paying monthly."),
         },
         "junior": {
-            "free": P("Free", "₹0", "Every subject of the stream", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
+            "free": P("Free", "₹0", "Marks, next evening", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
             "four": P("Any 4 subjects", "₹149<small> / month</small>", "Any 4 subjects of your stream", "The full Flairbary experience for 4 subjects of Science, Commerce or Arts."),
             "all": P("All subjects", "₹199<small> / month</small>", "All subjects of your stream", "Everything, for every subject of your stream, including test copies you upload."),
             "year": P("Yearly", "₹1,499<small> / year</small>", "All subjects, 12 months", "All subjects of your stream for a full year. Saves ₹889 compared with paying monthly."),
         },
         "degree": {
-            "free": P("Free", "₹0", "Every subject", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
+            "free": P("Free", "₹0", "Marks, next evening", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
             "four": P("Any 4 subjects", "₹349<small> / month</small>", "Any 4 course subjects", "The full Flairbary experience for the 4 course subjects you choose."),
             "all": P("All course subjects", "₹499<small> / month</small>", "All course subjects", "Everything, for every subject of your course."),
             "year": P("Yearly", "₹2,499<small> / year</small>", "All course subjects, 12 months", "All course subjects for a full year. Saves ₹3,489 compared with paying monthly."),
@@ -384,7 +385,7 @@ def parents(B: dict) -> str:
         ("Study helper on WhatsApp", "n", "y", "y", "y"),
         ("Practice questions", "n", "y", "y", "y"),
         ("Live progress page", "n", "y", "y", "y"),
-        ("Subjects", "All", "Any 4", "All", "All"),
+        ("Subjects", "n", "Any 4", "All", "All"),
         ("Upload school test copies", "n", "n", "y", "y"),
         ("Copies kept for the school year", "n", "y", "y", "y"),
     ]
@@ -413,6 +414,7 @@ def parents(B: dict) -> str:
         <button role="tab" aria-selected="false" data-value="junior">Std 11 &amp; 12</button>
         <button role="tab" aria-selected="false" data-value="degree">Degree college</button>
       </div></div>
+    {plan_finder()}
     <div class="plans">
       {plan_card("free")}{plan_card("four")}{plan_card("all", "Most chosen", True)}{plan_card("year", "Best value")}
     </div>
@@ -518,6 +520,7 @@ def sample(B: dict) -> str:
     </div>
   </div>
 </section>
+{marked_copy()}
 """
 
 
@@ -551,9 +554,10 @@ def teachers(B: dict) -> str:
 </section>
 <section style="padding-top:30px">
   <div class="wrap">
+    {time_calc()}
     <div class="fblock reveal"><div><h2>Free for every teacher</h2>
       <ul class="ticks"><li>Unlimited copies for students whose parents have a plan</li><li>150 more copies a month for everyone else</li>
-      <li>Class result sheet after every test</li><li>Private dashboard with charts</li></ul></div>
+      <li>Class result sheet after every test</li><li>Every parent gets the marks, without you typing them</li></ul></div>
       <div class="fart water" data-tilt="8"><svg viewBox="0 0 360 240" width="360" class="stroke-draw" role="img" aria-label="Result sheet with class average and weak questions">
         <rect x="10" y="10" width="340" height="220" rx="16" fill="#fff"/><text x="30" y="46" font-family="Bricolage Grotesque" font-weight="700" font-size="18" fill="#08313f">Std 8 · Maths · 32 copies</text>
         <g font-size="13" fill="#4d6670"><text x="30" y="84">75%+</text><text x="30" y="118">50–74%</text><text x="30" y="152">35–49%</text><text x="30" y="186">below 35%</text></g>
@@ -562,7 +566,7 @@ def teachers(B: dict) -> str:
         <path d="M262 186 l8 8 l18 -20" fill="none" stroke="#de3b3b" stroke-width="3" stroke-linecap="round"/></svg></div></div>
     <div class="fblock reveal"><div><h2>Teacher Pro</h2>
       <ul class="ticks"><li>Up to 1,000 copies a month for students without a plan</li><li>Your own logo on every parent's report</li>
-      <li>Subject-wise result sheet with detailed analysis and what to re-teach</li><li>Dashboard with suggestions, on WhatsApp or by email every Monday</li></ul></div>
+      <li>Subject-wise result sheet with detailed analysis and what to re-teach</li><li>Private dashboard with charts and suggestions, and its link by email every Monday</li></ul></div>
       <div class="fart sand" data-tilt="8"><div class="report-card" style="width:100%;max-width:360px"><div class="r-title">Bright Minds Classes</div>
         <p class="muted" style="margin:0">Your logo here, on every report</p><hr style="border:0;border-top:1px solid #d6ecef">
         <p style="margin:0"><strong>Re-teach next class:</strong><br>1. Fractions with unlike denominators (Q4, 31%).<br>2. Units in answers (lost in 11 copies).</p></div></div></div>
@@ -579,6 +583,7 @@ def teachers(B: dict) -> str:
         <ol id="pm-out" style="margin:14px 0 0;padding-left:22px;line-height:1.5"></ol>
         <p class="note" style="margin:10px 0 0">A taste of the real thing, with sample questions.</p>
       </div></div>
+    {earn_block("tuition")}
     {contact_band("Pricing for your class", "Tell us how many students and subjects you teach and we will send pricing for Teacher Pro and Paper Maker.", "tuition")}
   </div>
 </section>
@@ -588,11 +593,18 @@ def teachers(B: dict) -> str:
 # ---------------------------------------------------------------- schools
 
 def schools(B: dict) -> str:
-    divisions = [("8A · Maths", 44, "#ffb21e"), ("8A · Science", 66, "#1cc6d8"), ("8B · Maths", 71, "#1cc6d8"), ("8B · English", 79, "#1cc6d8"), ("9A · Geography", 38, "#de3b3b")]
+    divisions = [
+        ("8A · Maths", 44, "#ffb21e", "Fractions with unlike denominators: 31%. 14 students below 35%.", "One extra fractions period for 8A this week."),
+        ("8A · Science", 66, "#1cc6d8", "Units missing in 11 copies; diagrams strong.", "A five-minute units drill before the next test."),
+        ("8B · Maths", 71, "#1cc6d8", "Fractions: 82%, the best in Std 8.", "Share 8B's fractions worksheet with 8A."),
+        ("8B · English", 79, "#1cc6d8", "Grammar strong. Letter format cost marks in 6 copies.", "Show one model letter in class."),
+        ("9A · Geography", 38, "#de3b3b", "Map work: 29%. 19 students below 35%.", "Practise map labelling on outline maps, then re-test."),
+    ]
     bars = "".join(
-        f'<div class="bar-row" style="display:grid;grid-template-columns:120px 1fr 44px;gap:10px;align-items:center;margin:8px 0"><span>{n}</span>'
-        f'<span style="background:#eef7f8;border-radius:8px;height:14px;overflow:hidden"><span style="display:block;height:100%;width:{v}%;background:{c};border-radius:8px"></span></span><b>{v}%</b></div>'
-        for n, v, c in divisions)
+        f'<button type="button" class="bar-row" data-weak="{w}" data-do="{d}" aria-pressed="{"true" if i == 0 else "false"}"><span>{n}</span>'
+        f'<span class="bar-track"><span class="bar-fill" style="--w:{v}%;background:{c}"></span></span><b>{v}%</b></button>'
+        for i, (n, v, c, w, d) in enumerate(divisions))
+    first = divisions[0]
     return f"""
 <section class="hero" style="padding-bottom:40px">
   <div class="bubbles" data-bubbles="10"></div>
@@ -601,7 +613,9 @@ def schools(B: dict) -> str:
       <p class="lead">For schools, junior colleges and degree colleges. Teachers send photos on WhatsApp; the Principal or Head of Department sees how
       every standard is doing, with clear suggestions, every week.</p>
       <div class="actions"><a class="btn" href="contact.html?role=school">Contact for pricing</a><a class="btn secondary" href="how-it-works.html">How it works</a></div></div>
-    <div class="report-card" data-tilt="7"><div class="r-title">Sunrise School · last 30 days</div><p class="muted">640 copies · overall 61%</p>{bars}</div>
+    <div class="report-card" data-tilt="7"><div class="r-title">Sunrise School · last 30 days</div><p class="muted">640 copies · overall 61% · tap a class</p>{bars}
+      <div class="bar-detail" id="bar-detail" aria-live="polite"><p><strong>Weak spot:</strong> <span id="bd-weak">{first[3]}</span></p>
+      <p><strong>Suggestion:</strong> <span id="bd-do">{first[4]}</span></p></div></div>
   </div>
 </section>
 <section style="padding-top:30px">
@@ -624,6 +638,7 @@ def schools(B: dict) -> str:
       <p class="lead">Each division gets its own parent link. Every parent gets the marks; parents who take a plan also get full reports, voice notes
       and a study helper, so practice continues at home.</p></div>
       <div class="fart sand" data-tilt="8">{REPORT_ART}</div></div>
+    {earn_block("school")}
     {contact_band("Pricing for your school or college", "Tell us your standards and divisions and we will send pricing, including Paper Maker.", "school")}
   </div>
 </section>
@@ -655,6 +670,7 @@ def trust(B: dict) -> str:
     </div>
   </div>
 </section>
+{life_slider()}
 <section class="band-sea">
   <div class="bubbles" data-bubbles="10"></div>
   <svg class="wave-top" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true" style="color:#08313f"><path d="M0 60V30C120 8 240 0 360 14s240 40 360 36 240-38 360-40 240 18 360 30v20Z" fill="currentColor"/></svg>
@@ -770,6 +786,9 @@ def contact(B: dict) -> str:
     </div>
     <form class="contact card" data-wa="{B["wa"]}" data-email="{B["email"]}">
       <h2 style="font-size:28px;margin:0">Contact for pricing</h2>
+      <label>I would like to know about
+        <select name="topic"><option value="pricing">Pricing</option><option value="commission">Commission for my class, school or college</option>
+        <option value="both">Pricing and commission</option></select></label>
       <label>Your name<input name="name" required autocomplete="name"></label>
       <label>I am
         <select name="role"><option value="tuition">A tuition teacher or coaching class</option><option value="school">A school or junior college</option>

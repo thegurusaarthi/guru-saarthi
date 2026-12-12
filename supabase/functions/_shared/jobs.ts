@@ -22,6 +22,7 @@ import {
   referralBonusesDue,
   REFUND_WINDOW_DAYS,
   teacherAllowance,
+  teacherIsPro,
   TEXT_REPLIES_PER_DAY,
   VOICE_REPLIES_PER_DAY,
 } from "./billing.ts";
@@ -1017,6 +1018,11 @@ async function jobWeeklyDigest(deps: JobDeps) {
     const kind = r.institution_id ? "institution" : "teacher";
     const subjectId = r.institution_id ?? r.teacher_id;
     if (!subjectId) continue;
+    if (kind === "teacher") {
+      // Tuition teachers get the dashboard email with Teacher Pro only.
+      const tch = await deps.repo.getTeacherByContact(r.contact_id);
+      if (!tch || (!tch.institution_id && !teacherIsPro(tch.plan, tch.plan_until ?? null, now))) continue;
+    }
     const token = await accounts.createDashboardToken(
       kind,
       subjectId,

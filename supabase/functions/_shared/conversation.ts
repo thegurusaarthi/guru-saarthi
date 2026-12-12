@@ -2,7 +2,7 @@
 // Pure logic over the Repo and MediaStore interfaces; returns the messages to send.
 
 import type { Accounts, Division } from "./accounts.ts";
-import { academicYearEnd, divisionAllowance, monthStartIST, teacherAllowance } from "./billing.ts";
+import { academicYearEnd, divisionAllowance, monthStartIST, teacherAllowance, teacherIsPro } from "./billing.ts";
 import { LANG_NAMES, subjectName, t } from "./i18n.ts";
 import type { MediaStore, Repo } from "./repo.ts";
 import {
@@ -164,8 +164,9 @@ async function paperMakerCommand(contact: Contact, teacher: Teacher, deps: Engin
   const lang = contact.ui_lang;
   const now = (deps.now ?? (() => new Date()))();
   if (!teacher.institution_id) {
-    const pro = teacher.plan === "pro" && (!teacher.plan_until || new Date(teacher.plan_until) > now);
-    if (!pro) return [text(contact.wa_id, t(lang, "paper_maker_need_pro"))];
+    if (!teacherIsPro(teacher.plan, teacher.plan_until ?? null, now)) {
+      return [text(contact.wa_id, t(lang, "paper_maker_need_pro"))];
+    }
     const until = (teacher as Teacher & { paper_maker_until?: string | null }).paper_maker_until;
     if (!until || new Date(until) <= now) return [text(contact.wa_id, t(lang, "paper_maker_offer"))];
   }
@@ -188,6 +189,13 @@ async function emailCommand(contact: Contact, arg: string, deps: EngineDeps): Pr
     return [text(contact.wa_id, t(lang, "email_off"))];
   }
   if (!EMAIL_RE.test(arg) || arg.length > 120) return [text(contact.wa_id, t(lang, "email_invalid"))];
+  if (!(await deps.accounts.getInstitutionByAdmin(contact.id))) {
+    const teacher = await deps.repo.getTeacherByContact(contact.id);
+    const now = (deps.now ?? (() => new Date()))();
+    if (teacher && !teacher.institution_id && !teacherIsPro(teacher.plan, teacher.plan_until ?? null, now)) {
+      return [text(contact.wa_id, t(lang, "dashboard_need_pro"))];
+    }
+  }
   await deps.accounts.setEmail(contact.id, arg.toLowerCase());
   return [text(contact.wa_id, t(lang, "email_saved", { email: arg.toLowerCase() }))];
 }
@@ -350,8 +358,7 @@ async function teacherFlow(
     if (!msg.mediaId) return [text(to, t(lang, "invalid"))];
     const caption = (msg.text ?? "").trim().toLowerCase();
     if (caption === "logo") {
-      const pro =
-        teacherAllowance(teacher.plan, teacher.plan_until ?? null, now()) > teacherAllowance("free", null, now());
+      const pro = teacherIsPro(teacher.plan, teacher.plan_until ?? null, now());
       if (!pro && !teacher.institution_id) return [text(to, t(lang, "logo_need_pro"))];
       const logo = await deps.media.saveWhatsAppMedia(msg.mediaId, `logos/${teacher.id}`);
       if (teacher.institution_id) await deps.accounts.updateInstitution(teacher.institution_id, { logo_path: logo });
@@ -443,7 +450,13 @@ async function teacherFlow(
     }
     return [text(to, readyText(contact, teacher.referral_code, teacher.consent_link_code, deps))];
   }
-  if (lower === "dashboard") return [await dashboardLink("teacher", teacher.id, contact, deps)];
+  if (lower === "dashboard") {
+    // The private dashboard (and its Monday email) is for Teacher Pro and for school and college teachers.
+    if (!teacher.institution_id && !teacherIsPro(teacher.plan, teacher.plan_until ?? null, now())) {
+      return [text(to, t(lang, "dashboard_need_pro"))];
+    }
+    return [await dashboardLink("teacher", teacher.id, contact, deps)];
+  }
   if (/^(paper ?maker|make (a )?paper|papers)$/.test(lower)) return await paperMakerCommand(contact, teacher, deps);
   if (lower === "buy paper maker" && !teacher.institution_id) {
     await repo.enqueue("send_teacher_pro", { teacher_id: teacher.id, contact_id: contact.id, plan: "paper_maker" });

@@ -559,11 +559,14 @@ Deno.test("dashboards: teacher numbers and saved suggestions, parent page locked
   assertEquals(w.ai.calls.filter((c) => c.system.includes("re-teach")).length, 0); // no AI when viewing
 });
 
-Deno.test("weekly digest saves institution analysis and emails dashboard links", async () => {
+Deno.test("weekly digest emails dashboard links to Teacher Pro only", async () => {
   const w = await world();
   const emails: string[] = [];
   w.deps.email = async (to, _s, html) => void emails.push(`${to} ${html.includes("dashboard.html#t=")}`);
   w.accounts.emails.set(w.teacher.contact_id, "t@example.com");
+  await runJob("weekly_digest", {}, w.deps);
+  assertEquals(emails, []); // free tuition teacher: no dashboard email
+  await w.repo.updateTeacher(w.teacher.id, { plan: "pro", plan_until: "2027-12-01T00:00:00Z" });
   await runJob("weekly_digest", {}, w.deps);
   assertEquals(emails, ["t@example.com true"]);
 });

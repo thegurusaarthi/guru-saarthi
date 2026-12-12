@@ -369,10 +369,12 @@ Deno.test("same child in tuition and school: second class is offered as a half-p
   assertEquals(env.repo.jobs.at(-1)?.payload.plan, "addon");
 });
 
-Deno.test("dashboard and email commands", async () => {
+Deno.test("dashboard and email commands (Teacher Pro)", async () => {
   const env = setup();
   await signUpTeacher(env);
   const wa = "919800000001";
+  const teacher = [...env.repo.teachers.values()][0];
+  await env.repo.updateTeacher(teacher.id, { plan: "pro", plan_until: "2027-01-07T00:00:00Z" });
   let out = await env.send(wa, { text: "dashboard" });
   const m = bodyOf(out).match(/dashboard\.html#t=([0-9a-f]{48})&api=/);
   assert(m, bodyOf(out));
@@ -463,4 +465,19 @@ Deno.test("Principal asks for the institution report", async () => {
   const out = await env.send("919877777777", { text: "report" });
   assertEquals(out.length, 0);
   assertEquals(env.repo.jobs.at(-1)?.kind, "institution_report");
+});
+
+Deno.test("dashboard and Monday email are for Teacher Pro: a free tuition teacher is told how to upgrade", async () => {
+  const env = setup();
+  await signUpTeacher(env);
+  const wa = "919800000001";
+  const free = bodyOf(await env.send(wa, { text: "dashboard" }));
+  assert(free.includes("Teacher Pro") && !free.includes("dashboard.html"));
+  const mail = bodyOf(await env.send(wa, { text: "email sunita@example.com" }));
+  assert(mail.includes("Teacher Pro"));
+  const teacher = [...env.repo.teachers.values()][0];
+  await env.repo.updateTeacher(teacher.id, { plan: "pro", plan_until: "2027-01-07T00:00:00Z" });
+  const pro = bodyOf(await env.send(wa, { text: "dashboard" }));
+  assert(pro.includes("dashboard.html"));
+  assert(bodyOf(await env.send(wa, { text: "email sunita@example.com" })).includes("sunita@example.com"));
 });

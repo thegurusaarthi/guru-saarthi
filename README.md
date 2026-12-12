@@ -4,7 +4,25 @@ AI answer-copy checking on WhatsApp for tuition classes, schools, junior college
 (State Board, CBSE, ICSE; Std 5–12; degree courses). Teachers send photos of answer copies; parents and students get
 reports, voice notes, progress tracking and a study helper in the language they choose.
 
-Plans and prices (12 Dec 2026) are in `supabase/functions/_shared/billing.ts` and on the website (`website/build.py`).
+Plans and prices (12 Dec 2026) are in `supabase/functions/_shared/billing.ts`; parent prices are on the website
+(`website/pages.py`). Teacher, school and college prices and commission rates are not shown on the website: those pages say
+"Contact for pricing" and invite partners to ask about commissions.
+
+## Plans at a glance
+
+| | Free parent | Any 4 subjects | All subjects | Yearly |
+|---|---|---|---|---|
+| Every copy checked | yes | yes | yes | yes |
+| Marks and weak topic | 6 pm next day | within minutes | within minutes | within minutes |
+| Full report | first one | every test | every test | every test |
+| Voice notes, study helper, practice questions, progress page | – | yes | yes | yes |
+| Subjects | – | any 4 | all | all |
+| Upload school test copies | – | – | yes | yes |
+| Copies kept for the school year | – | yes | yes | yes |
+
+Teachers: free (150 copies a month for students without a plan, class result sheet) or Teacher Pro (1,000 copies, logo,
+detailed sheet with suggestions, private dashboard and its Monday email; Paper Maker as an add-on). The dashboard and the
+weekly email are for Teacher Pro, school and college teachers, Principals / Heads of Department and paid parents only.
 
 **Setup:** see [docs/SETUP.md](docs/SETUP.md).
 
@@ -29,7 +47,7 @@ Teacher / parent ── WhatsApp ──▶ whatsapp-webhook ──▶ conversati
                                        analysis (saved for dashboards), monthly summary, weekly email
                         batch_tick     students without a plan: readings via Gemini batch mode (half price),
                                        then marked; falls back to instant checking if a batch fails
-dashboard function ── private link (7 days) ──▶ website/dashboard.html (teacher, Principal/HoD, paid parent)
+dashboard function ── private link (7 days) ──▶ website/dashboard.html (Teacher Pro, school/college teacher, Principal/HoD, paid parent)
 paper-maker function ── private link ──▶ website/paper-maker.html: choose standard, subject, marks, topics and
                         difficulty → AI writes new questions (patterns from checked papers, never copies) → click to
                         edit → approve → answer key + ready-to-check paper
@@ -65,6 +83,7 @@ Zoho ── payment_link.paid ──▶ zoho-webhook ──▶ payment_paid job
 - `ok 12` — accept flagged marks for roll 12
 - `fix 12 q3 2 reason` — change a mark; saved as a correction the checker learns from
 - `code` — show the parent join link
+- `dashboard`, `email you@example.com` — private dashboard and its Monday email (Teacher Pro, schools, colleges)
 - `sheet` — result sheet for the latest paper (with suggestions on Teacher Pro, schools and colleges)
 - `pro` — Teacher Pro payment link; photo + caption `logo` — logo on reports (Pro, schools, colleges)
 - School and college staff: `STAFF <code>` to join, then `class 8A` to choose the class

@@ -33,9 +33,28 @@
 </section>
 <section style="padding-top:30px">
   <div class="wrap">
+    <div class="calc reveal" id="calc">
+  <div class="calc-in">
+    <h2>Your evenings, back</h2>
+    <p class="lead">Move the sliders to match your classes.</p>
+    <label class="slide">Students you teach <b id="c-students-v">40</b>
+      <input type="range" id="c-students" min="10" max="200" step="5" value="40"></label>
+    <label class="slide">Tests a month <b id="c-tests-v">4</b>
+      <input type="range" id="c-tests" min="1" max="12" step="1" value="4"></label>
+    <p class="note">An estimate: about 3 minutes to check a 20-mark copy by hand, and about 30 seconds to photograph it and look at
+    anything flagged.</p>
+  </div>
+  <div class="calc-out" aria-live="polite">
+    <p class="muted" style="margin:0"><span id="c-copies">160</span> copies a month</p>
+    <div class="big"><span id="c-hours">7</span><small> hours</small></div>
+    <p style="margin:0 0 14px">back every month</p>
+    <div class="moons" id="c-moons" aria-hidden="true"></div>
+    <p class="muted" style="margin:10px 0 0">That is about <b id="c-evenings">3</b> free evenings of 2 hours each.</p>
+  </div>
+</div>
     <div class="fblock reveal"><div><h2>Free for every teacher</h2>
       <ul class="ticks"><li>Unlimited copies for students whose parents have a plan</li><li>150 more copies a month for everyone else</li>
-      <li>Class result sheet after every test</li><li>Private dashboard with charts</li></ul></div>
+      <li>Class result sheet after every test</li><li>Every parent gets the marks, without you typing them</li></ul></div>
       <div class="fart water" data-tilt="8"><svg viewBox="0 0 360 240" width="360" class="stroke-draw" role="img" aria-label="Result sheet with class average and weak questions">
         <rect x="10" y="10" width="340" height="220" rx="16" fill="#fff"/><text x="30" y="46" font-family="Bricolage Grotesque" font-weight="700" font-size="18" fill="#08313f">Std 8 · Maths · 32 copies</text>
         <g font-size="13" fill="#4d6670"><text x="30" y="84">75%+</text><text x="30" y="118">50–74%</text><text x="30" y="152">35–49%</text><text x="30" y="186">below 35%</text></g>
@@ -44,7 +63,7 @@
         <path d="M262 186 l8 8 l18 -20" fill="none" stroke="#de3b3b" stroke-width="3" stroke-linecap="round"/></svg></div></div>
     <div class="fblock reveal"><div><h2>Teacher Pro</h2>
       <ul class="ticks"><li>Up to 1,000 copies a month for students without a plan</li><li>Your own logo on every parent's report</li>
-      <li>Subject-wise result sheet with detailed analysis and what to re-teach</li><li>Dashboard with suggestions, on WhatsApp or by email every Monday</li></ul></div>
+      <li>Subject-wise result sheet with detailed analysis and what to re-teach</li><li>Private dashboard with charts and suggestions, and its link by email every Monday</li></ul></div>
       <div class="fart sand" data-tilt="8"><div class="report-card" style="width:100%;max-width:360px"><div class="r-title">Bright Minds Classes</div>
         <p class="muted" style="margin:0">Your logo here, on every report</p><hr style="border:0;border-top:1px solid #d6ecef">
         <p style="margin:0"><strong>Re-teach next class:</strong><br>1. Fractions with unlike denominators (Q4, 31%).<br>2. Units in answers (lost in 11 copies).</p></div></div></div>
@@ -61,6 +80,16 @@
         <ol id="pm-out" style="margin:14px 0 0;padding-left:22px;line-height:1.5"></ol>
         <p class="note" style="margin:10px 0 0">A taste of the real thing, with sample questions.</p>
       </div></div>
+    <div class="earn reveal" id="earn">
+  <div class="earn-text"><h2>Earn on every parent who takes a plan</h2><p class="lead">Your class earns a commission on every parent who takes a paid plan through your link. For commissions, please contact us.</p>
+    <a class="btn sun" href="contact.html?role=tuition&amp;topic=commission">For commissions, please contact us</a></div>
+  <div class="earn-play">
+    <p class="earn-hint">Tap the parents who take a plan</p>
+    <div class="pdots"><button class="pdot" type="button" aria-pressed="false" aria-label="Parent 1"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.2"/><path d="M4 21c0-4.4 3.6-7.5 8-7.5s8 3.1 8 7.5"/></svg></button><button class="pdot" type="button" aria-pressed="false" aria-label="Parent 2"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.2"/><path d="M4 21c0-4.4 3.6-7.5 8-7.5s8 3.1 8 7.5"/></svg></button><button class="pdot" type="button" aria-pressed="false" aria-label="Parent 3"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.2"/><path d="M4 21c0-4.4 3.6-7.5 8-7.5s8 3.1 8 7.5"/></svg></button><button class="pdot" type="button" aria-pressed="false" aria-label="Parent 4"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.2"/><path d="M4 21c0-4.4 3.6-7.5 8-7.5s8 3.1 8 7.5"/></svg></button><button class="pdot" type="button" aria-pressed="false" aria-label="Parent 5"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.2"/><path d="M4 21c0-4.4 3.6-7.5 8-7.5s8 3.1 8 7.5"/></svg></button><button class="pdot" type="button" aria-pressed="false" aria-label="Parent 6"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.2"/><path d="M4 21c0-4.4 3.6-7.5 8-7.5s8 3.1 8 7.5"/></svg></button><button class="pdot" type="button" aria-pressed="false" aria-label="Parent 7"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.2"/><path d="M4 21c0-4.4 3.6-7.5 8-7.5s8 3.1 8 7.5"/></svg></button><button class="pdot" type="button" aria-pressed="false" aria-label="Parent 8"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.2"/><path d="M4 21c0-4.4 3.6-7.5 8-7.5s8 3.1 8 7.5"/></svg></button><button class="pdot" type="button" aria-pressed="false" aria-label="Parent 9"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.2"/><path d="M4 21c0-4.4 3.6-7.5 8-7.5s8 3.1 8 7.5"/></svg></button><button class="pdot" type="button" aria-pressed="false" aria-label="Parent 10"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.2"/><path d="M4 21c0-4.4 3.6-7.5 8-7.5s8 3.1 8 7.5"/></svg></button></div>
+    <div class="jar" aria-live="polite"><div class="jar-fill"></div><span class="jar-label">Your class</span>
+      <span class="jar-count"><b id="earn-n">0</b> parents on a plan</span></div>
+  </div>
+</div>
     <div class="contact-pricing reveal"><div><h3>Pricing for your class</h3><p>Tell us how many students and subjects you teach and we will send pricing for Teacher Pro and Paper Maker.</p></div>
 <a class="btn sun" href="contact.html?role=tuition">Contact for pricing</a></div>
   </div>

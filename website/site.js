@@ -410,7 +410,10 @@
     const compose = () => {
       const f = form.elements;
       return [
-        `Hello Flairbary, I would like to know the pricing.`,
+        `Hello Flairbary, ${{
+          commission: "I would like to know about commission for my class, school or college.",
+          both: "I would like to know the pricing and the commission.",
+        }[f.topic?.value] || "I would like to know the pricing."}`,
         `Name: ${f.name.value}`,
         `I am: ${f.role.options[f.role.selectedIndex].text}`,
         f.org.value && `Institution: ${f.org.value}`,
@@ -425,7 +428,7 @@
       const via = e.submitter?.value || "wa";
       const text = compose();
       location.href = via === "mail"
-        ? `mailto:${form.dataset.email}?subject=${encodeURIComponent("Pricing enquiry – " + form.elements.name.value)}&body=${encodeURIComponent(text)}`
+        ? `mailto:${form.dataset.email}?subject=${encodeURIComponent((form.elements.topic?.value === "commission" ? "Commission enquiry – " : "Pricing enquiry – ") + form.elements.name.value)}&body=${encodeURIComponent(text)}`
         : `https://wa.me/${form.dataset.wa}?text=${encodeURIComponent(text)}`;
     });
   }
@@ -449,5 +452,404 @@
     };
     pm.addEventListener("input", draw);
     draw();
+  }
+
+  // ================================================================= interactive layer
+
+  // Reading progress, as a thin line under the header.
+  if (header) {
+    const line = document.createElement("span");
+    line.className = "progress-line";
+    header.appendChild(line);
+    const prog = () => {
+      const max = document.documentElement.scrollHeight - innerHeight;
+      line.style.transform = `scaleX(${max > 0 ? Math.min(1, scrollY / max) : 0})`;
+    };
+    addEventListener("scroll", prog, { passive: true });
+    addEventListener("resize", prog);
+    prog();
+  }
+
+  // Water ripples wherever you tap or click.
+  if (!reduce) {
+    const cv = document.createElement("canvas");
+    cv.className = "ripples";
+    cv.setAttribute("aria-hidden", "true");
+    document.body.appendChild(cv);
+    const ctx = cv.getContext("2d");
+    const rings = [];
+    let running = false;
+    const size = () => {
+      const d = Math.min(2, devicePixelRatio || 1);
+      cv.width = innerWidth * d; cv.height = innerHeight * d;
+      ctx.setTransform(d, 0, 0, d, 0, 0);
+    };
+    size();
+    addEventListener("resize", size);
+    const tick = (t) => {
+      ctx.clearRect(0, 0, innerWidth, innerHeight);
+      for (let i = rings.length - 1; i >= 0; i--) {
+        const r = rings[i], age = (t - r.t0) / 900;
+        if (age >= 1) { rings.splice(i, 1); continue; }
+        for (let k = 0; k < 3; k++) {
+          const a = age - k * 0.14;
+          if (a <= 0) continue;
+          ctx.beginPath();
+          ctx.ellipse(r.x, r.y, 8 + a * 70, (8 + a * 70) * 0.82, 0, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(${r.c},${(1 - a) * 0.55})`;
+          ctx.lineWidth = 2.2 * (1 - a) + 0.4;
+          ctx.stroke();
+        }
+      }
+      if (rings.length) requestAnimationFrame(tick); else running = false;
+    };
+    addEventListener("pointerdown", (e) => {
+      if (e.button > 0) return;
+      const dark = e.target.closest?.(".band-sea, footer.site, .earn, .calc-out, .plan.best");
+      rings.push({ x: e.clientX, y: e.clientY, t0: performance.now(), c: dark ? "201,241,245" : "7,123,144" });
+      if (!running) { running = true; requestAnimationFrame(tick); }
+    }, { passive: true });
+  }
+
+  // Headline words rise towards the cursor.
+  if (!reduce && finePointer) {
+    $$(".hero h1").forEach((h1) => {
+      const wrap = (node) => {
+        if (node.nodeType === 3) {
+          const frag = document.createDocumentFragment();
+          node.textContent.split(/(\s+)/).forEach((part) => {
+            if (!part) return;
+            if (/^\s+$/.test(part)) frag.appendChild(document.createTextNode(part));
+            else { const w = document.createElement("span"); w.className = "w"; w.textContent = part; frag.appendChild(w); }
+          });
+          node.replaceWith(frag);
+        } else if (node.nodeType === 1 && !node.classList.contains("w")) {
+          const w = document.createElement("span");
+          w.className = "w";
+          node.replaceWith(w);
+          w.appendChild(node);
+        }
+      };
+      [...h1.childNodes].forEach(wrap);
+      h1.classList.add("lift");
+      const words = $$(".w", h1);
+      const zone = h1.closest(".hero") || h1;
+      let raf = 0, mx = -1e4, my = -1e4;
+      const paint = () => {
+        raf = 0;
+        for (const w of words) {
+          const b = w.getBoundingClientRect();
+          const d = Math.hypot(mx - (b.left + b.width / 2), my - (b.top + b.height / 2));
+          const k = Math.max(0, 1 - d / 260);
+          w.style.transform = k ? `translateY(${-k * 10}px) rotateX(${k * 18}deg) scale(${1 + k * 0.04})` : "";
+          w.style.color = k > 0.55 ? "var(--lagoon-ink)" : "";
+        }
+      };
+      zone.addEventListener("pointermove", (e) => { mx = e.clientX; my = e.clientY; if (!raf) raf = requestAnimationFrame(paint); });
+      zone.addEventListener("pointerleave", () => { mx = my = -1e4; if (!raf) raf = requestAnimationFrame(paint); });
+    });
+  }
+
+  // Footer lagoon: a water surface that the cursor stirs.
+  const foot = $("footer.site");
+  if (foot && !reduce) {
+    const cv = document.createElement("canvas");
+    cv.className = "lagoon";
+    cv.setAttribute("aria-hidden", "true");
+    foot.prepend(cv);
+    foot.classList.add("live");
+    const ctx = cv.getContext("2d");
+    const N = 90, h = new Float32Array(N), v = new Float32Array(N);
+    let W = 0, H = 60, visible = false, raf = 0, t = 0, px = -1, lastPx = -1;
+    const size = () => {
+      const d = Math.min(2, devicePixelRatio || 1);
+      W = cv.clientWidth; cv.width = W * d; cv.height = H * d;
+      ctx.setTransform(d, 0, 0, d, 0, 0);
+    };
+    size();
+    addEventListener("resize", size);
+    const step = () => {
+      t += 0.016;
+      for (let i = 0; i < N; i++) {
+        const target = Math.sin(t * 1.3 + i * 0.22) * 3 + Math.sin(t * 0.7 + i * 0.09) * 4;
+        v[i] += (target - h[i]) * 0.02;
+      }
+      for (let pass = 0; pass < 2; pass++) {
+        for (let i = 0; i < N; i++) {
+          const l = h[i - 1] ?? h[i], r = h[i + 1] ?? h[i];
+          v[i] += (l + r - 2 * h[i]) * 0.12;
+        }
+      }
+      for (let i = 0; i < N; i++) { v[i] *= 0.975; h[i] += v[i]; }
+      ctx.clearRect(0, 0, W, H);
+      const y = (i) => 30 + h[i];
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, "#0d4a5c"); g.addColorStop(0.55, "#08313f");
+      ctx.beginPath(); ctx.moveTo(0, H);
+      for (let i = 0; i < N; i++) ctx.lineTo((i / (N - 1)) * W, y(i));
+      ctx.lineTo(W, H); ctx.closePath(); ctx.fillStyle = g; ctx.fill();
+      ctx.beginPath();
+      for (let i = 0; i < N; i++) ctx[i ? "lineTo" : "moveTo"]((i / (N - 1)) * W, y(i));
+      ctx.strokeStyle = "rgba(28,198,216,.85)"; ctx.lineWidth = 2; ctx.stroke();
+      raf = visible ? requestAnimationFrame(step) : 0;
+    };
+    const stir = (x, force) => {
+      const i = Math.round((x / W) * (N - 1));
+      for (let k = -3; k <= 3; k++) if (h[i + k] !== undefined) v[i + k] += force * (1 - Math.abs(k) / 4);
+    };
+    foot.addEventListener("pointermove", (e) => {
+      const b = cv.getBoundingClientRect();
+      px = e.clientX - b.left;
+      if (lastPx >= 0) stir(px, Math.max(-6, Math.min(6, (px - lastPx) * 0.12)) + 1.2);
+      lastPx = px;
+    });
+    foot.addEventListener("pointerleave", () => { lastPx = -1; });
+    foot.addEventListener("pointerdown", (e) => stir(e.clientX - cv.getBoundingClientRect().left, 14));
+    new IntersectionObserver((es) => {
+      visible = es[0].isIntersecting;
+      if (visible && !raf) raf = requestAnimationFrame(step);
+    }).observe(foot);
+  }
+
+  // Parents: help me choose.
+  const finder = $("#finder");
+  if (finder && window.FLAIRBARY_PLANS) {
+    const ans = {};
+    let track = "school";
+    const decide = () => {
+      if (!ans.subjects || !ans.upload || !ans.pay) return;
+      const key = ans.pay === "year" ? "year" : (ans.subjects === "many" || ans.upload === "yes") ? "all" : "four";
+      const p = window.FLAIRBARY_PLANS[track][key];
+      const why = key === "year" ? "every subject, paid once for the whole year"
+        : key === "all" ? (ans.upload === "yes" ? "it covers every subject and the school test copies you send" : "it covers every subject")
+        : "it covers the 4 subjects you choose";
+      $("#finder-out").textContent = `Our suggestion: ${p.name}, because ${why}. Tap it to see what you get.`;
+      $$(".plan").forEach((c) => c.classList.remove("picked"));
+      const card = $(`.plan[data-plan="${key}"]`);
+      void card.offsetWidth;
+      card.classList.add("picked");
+      if (card.getBoundingClientRect().top > innerHeight - 120) card.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+    };
+    $$(".chips", finder).forEach((g) => g.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      $$("button", g).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      ans[g.dataset.q] = b.dataset.v;
+      decide();
+    }));
+    $("#track-tabs")?.addEventListener("tab", (e) => { track = e.detail; decide(); });
+  }
+
+  // Teachers: how much time comes back.
+  const calc = $("#calc");
+  if (calc) {
+    const st = $("#c-students"), te = $("#c-tests"), moons = $("#c-moons");
+    let shown = -1;
+    const draw = () => {
+      const copies = Number(st.value) * Number(te.value);
+      const hours = Math.round((copies * 2.5) / 60);
+      const evenings = Math.round(hours / 2);
+      $("#c-students-v").textContent = st.value;
+      $("#c-tests-v").textContent = te.value;
+      $("#c-copies").textContent = copies.toLocaleString("en-IN");
+      $("#c-hours").textContent = hours;
+      $("#c-evenings").textContent = evenings;
+      const n = Math.min(30, evenings);
+      if (n !== shown) {
+        while (moons.children.length > n) moons.lastChild.remove();
+        while (moons.children.length < n) {
+          const m = document.createElement("i");
+          m.style.animationDelay = `${(moons.children.length - Math.max(0, shown)) * 30}ms`;
+          moons.appendChild(m);
+        }
+        shown = n;
+      }
+    };
+    calc.addEventListener("input", draw);
+    draw();
+  }
+
+  // Teachers and schools: tap the parents who take a plan.
+  const earn = $("#earn");
+  if (earn) {
+    const fill = $(".jar-fill", earn), count = $("#earn-n"), jar = $(".jar", earn);
+    const dots = $$(".pdot", earn);
+    earn.addEventListener("click", (e) => {
+      const d = e.target.closest(".pdot");
+      if (!d) return;
+      const on = d.getAttribute("aria-pressed") !== "true";
+      d.setAttribute("aria-pressed", String(on));
+      const n = dots.filter((x) => x.getAttribute("aria-pressed") === "true").length;
+      count.textContent = n;
+      fill.style.width = `${(n / dots.length) * 100}%`;
+      if (on && !reduce) {
+        const a = d.getBoundingClientRect(), b = jar.getBoundingClientRect();
+        const c = document.createElement("span");
+        c.className = "coin";
+        c.style.left = `${a.left + a.width / 2 - 9}px`;
+        c.style.top = `${a.top + a.height / 2 - 9}px`;
+        document.body.appendChild(c);
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          c.style.transform = `translate(${b.left + 40 + (n / dots.length) * (b.width - 80) - a.left - a.width / 2}px, ${b.top + b.height / 2 - a.top - a.height / 2}px) scale(.6)`;
+          c.style.opacity = "0";
+        }));
+        setTimeout(() => c.remove(), 900);
+      }
+    });
+  }
+
+  // Sample report: wipe the red pen across Riya's copy; tap an answer for the reason.
+  const wipe = $("#copywipe");
+  if (wipe) {
+    const range = $(".wipe-range", wipe);
+    const set = (x) => { wipe.style.setProperty("--x", `${x}%`); range.value = x; };
+    range.addEventListener("input", () => set(range.value));
+    const notes = window.FLAIRBARY_NOTES || {};
+    const show = (q) => {
+      const n = notes[q];
+      if (!n) return;
+      $("#qnote h3").textContent = n[0];
+      $("#qnote p").textContent = n[1];
+      $$(".copysheet .ans", wipe).forEach((a) => a.classList.toggle("on", a.dataset.q === q));
+    };
+    // The range covers the copy; a short tap (not a drag) picks the answer under the finger.
+    let down = null;
+    range.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; });
+    range.addEventListener("pointerup", (e) => {
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
+      range.style.pointerEvents = "none";
+      const a = document.elementFromPoint(e.clientX, e.clientY)?.closest(".ans");
+      range.style.pointerEvents = "";
+      if (a) show(a.dataset.q);
+    });
+    if ("IntersectionObserver" in window) {
+      const io = new IntersectionObserver((es) => {
+        if (!es[0].isIntersecting) return;
+        io.disconnect();
+        if (reduce) return set(35);
+        const t0 = performance.now();
+        const go = (t) => {
+          const k = Math.min(1, (t - t0) / 1600);
+          set(Math.round(100 - 65 * (1 - Math.pow(1 - k, 3))));
+          if (k < 1) requestAnimationFrame(go);
+        };
+        requestAnimationFrame(go);
+      }, { threshold: 0.5 });
+      io.observe(wipe);
+    } else set(35);
+    show("3");
+  }
+
+  // How it works: tap a step to watch it in the chat.
+  const sim = $("#sim");
+  if (sim && window.FLAIRBARY_SIM) {
+    const chat = $("#sim-chat"), label = $("#sim-step");
+    let who = "teacher", run = 0;
+    const bubble = (m) => {
+      const [kind, text] = m;
+      const b = document.createElement("div");
+      if (kind === "photo") {
+        b.className = "bubble me";
+        b.innerHTML = `<span class="photo"></span>${text ? `“${text}”` : ""}`;
+      } else if (kind === "voice") {
+        b.className = "bubble";
+        b.innerHTML = `<span class="vn"><b></b><span></span>${text}</span>`;
+      } else {
+        b.className = kind === "me" ? "bubble me" : "bubble";
+        b.textContent = text;
+      }
+      return b;
+    };
+    const play = (i) => {
+      const id = ++run;
+      const steps = window.FLAIRBARY_SIM[who];
+      const list = $(`.timeline[data-panel="${who}"]`);
+      $$("li", list).forEach((li, j) => li.classList.toggle("on", j === i));
+      label.textContent = `Step ${i + 1} of ${steps.length}`;
+      chat.innerHTML = "";
+      const msgs = steps[i] || [];
+      let k = 0;
+      const next = () => {
+        if (id !== run || k >= msgs.length) return;
+        const m = msgs[k++];
+        if (m[0] !== "me" && m[0] !== "photo" && !reduce) {
+          const ty = document.createElement("div");
+          ty.className = "bubble";
+          ty.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
+          chat.appendChild(ty);
+          chat.scrollTop = chat.scrollHeight;
+          setTimeout(() => { if (id !== run) return; ty.replaceWith(bubble(m)); chat.scrollTop = chat.scrollHeight; setTimeout(next, 450); }, 650);
+        } else {
+          chat.appendChild(bubble(m));
+          chat.scrollTop = chat.scrollHeight;
+          setTimeout(next, reduce ? 0 : 500);
+        }
+      };
+      next();
+    };
+    $$(".timeline").forEach((list) => {
+      list.classList.add("sim-on");
+      $$("li", list).forEach((li, i) => {
+        li.tabIndex = 0;
+        li.setAttribute("aria-label", `${li.querySelector("h3")?.textContent || ""}: show in the chat`);
+        li.addEventListener("click", () => play(i));
+        li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); play(i); } });
+      });
+    });
+    $('[role=tablist][data-group="who"]')?.addEventListener("tab", (e) => { who = e.detail; play(0); });
+    // Scrolling down the steps plays each one as it reaches the middle of the screen (wide screens).
+    if ("IntersectionObserver" in window && matchMedia("(min-width: 861px)").matches) {
+      const seen = new IntersectionObserver((es) => {
+        for (const en of es) {
+          if (!en.isIntersecting) continue;
+          const li = en.target, list = li.closest(".timeline");
+          if (list.hidden || li.classList.contains("on")) continue;
+          play($$("li", list).indexOf(li));
+        }
+      }, { rootMargin: "-45% 0px -45% 0px" });
+      $$(".timeline li").forEach((li) => seen.observe(li));
+    }
+    play(0);
+  }
+
+  // Schools: tap a class to see what the Principal sees.
+  $$(".bar-row").forEach((row, _, rows) => row.addEventListener("click", () => {
+    rows.forEach((r) => r.setAttribute("aria-pressed", String(r === row)));
+    $("#bd-weak").textContent = row.dataset.weak;
+    $("#bd-do").textContent = row.dataset.do;
+    const d = $("#bar-detail");
+    if (!reduce) d.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 300, easing: "ease-out" });
+  }));
+
+  // Trust: the life of one photo.
+  const lf = $("#lf-range");
+  if (lf) {
+    const keep = $("#lf-keep"), photo = $("#lf-photo");
+    const stages = (k) => [
+      ["Sent", "The photo goes to Flairbary's private storage. Nothing is checked unless the parent has given consent."],
+      ["Within minutes", "The page is read twice, separately, and marked. Anything uncertain waits for the teacher. Parents on a plan get the full report."],
+      ["Next day, 6 pm", "Parents without a plan get the marks and the weak topic."],
+      k ? ["Day 30", "The photo is kept, because the parent chose to keep copies for the school year. Only that family and the teacher can see it."]
+        : ["Day 30", "The photo is deleted. The marks and the report stay while the account is active, so the progress page still works."],
+      k ? ["End of the school year", "The kept photos are deleted at the end of the academic year. If the plan ends earlier, the 30-day rule applies again."]
+        : ["End of the school year", "The photo was already deleted on day 30. Marks and reports stay while the account is active."],
+    ];
+    const draw = () => {
+      const i = Number(lf.value), [title, text] = stages(keep.checked)[i];
+      $("#lf-title").textContent = title;
+      $("#lf-text").textContent = text;
+      photo.classList.toggle("checked", i >= 1);
+      photo.classList.toggle("gone", (i >= 3 && !keep.checked) || i >= 4);
+    };
+    lf.addEventListener("input", draw);
+    keep.addEventListener("change", draw);
+    draw();
+  }
+
+  // Contact: the topic (pricing or commission) from the link.
+  const cform = $("form.contact");
+  if (cform?.topic) {
+    const tp = new URLSearchParams(location.search).get("topic");
+    if (tp) cform.topic.value = tp;
   }
 })();
