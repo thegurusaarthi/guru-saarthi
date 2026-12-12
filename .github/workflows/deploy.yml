@@ -94,3 +94,30 @@ jobs:
           else
             echo "Vault values set."
           fi
+      - name: WhatsApp webhook with Meta
+        # Points the Meta app's WhatsApp webhook at our function and subscribes the app to the WhatsApp account.
+        # Needs WHATSAPP_APP_SECRET and WHATSAPP_TOKEN; app and account IDs are not secret (repo variables override).
+        env:
+          WHATSAPP_APP_SECRET: ${{ secrets.WHATSAPP_APP_SECRET }}
+          WHATSAPP_TOKEN: ${{ secrets.WHATSAPP_TOKEN }}
+          WHATSAPP_VERIFY_TOKEN: ${{ secrets.WHATSAPP_VERIFY_TOKEN }}
+          WHATSAPP_APP_ID: ${{ vars.WHATSAPP_APP_ID || '1053926987023913' }}
+          WHATSAPP_WABA_ID: ${{ vars.WHATSAPP_WABA_ID || '2262288724710717' }}
+        run: |
+          if [ -z "$WHATSAPP_APP_SECRET" ] || [ -z "$WHATSAPP_TOKEN" ] || [ -z "$WHATSAPP_VERIFY_TOKEN" ]; then
+            echo "::warning::WhatsApp secrets missing: webhook not set with Meta."; exit 0; fi
+          g=https://graph.facebook.com/v25.0
+          sleep 20   # let the new function version start before Meta checks it
+          code=$(curl -sS -o "$RUNNER_TEMP/wh.json" -w '%{http_code}' -X POST "$g/$WHATSAPP_APP_ID/subscriptions" \
+            --data-urlencode "access_token=$WHATSAPP_APP_ID|$WHATSAPP_APP_SECRET" \
+            --data-urlencode "object=whatsapp_business_account" \
+            --data-urlencode "callback_url=https://$SUPABASE_PROJECT_REF.supabase.co/functions/v1/whatsapp-webhook" \
+            --data-urlencode "verify_token=$WHATSAPP_VERIFY_TOKEN" \
+            --data-urlencode "fields=messages")
+          if [ "$code" -ge 300 ]; then echo "::error::Meta refused the webhook (HTTP $code):"; python3 -c "import json,sys;e=json.load(open(sys.argv[1])).get('error',{});print(e.get('message'),e.get('code'))" "$RUNNER_TEMP/wh.json"; rm -f "$RUNNER_TEMP/wh.json"; exit 1; fi
+          echo "Webhook set with Meta."
+          code=$(curl -sS -o "$RUNNER_TEMP/wh.json" -w '%{http_code}' -X POST "$g/$WHATSAPP_WABA_ID/subscribed_apps" \
+            -H "Authorization: Bearer $WHATSAPP_TOKEN")
+          if [ "$code" -ge 300 ]; then echo "::error::Could not subscribe the app to the WhatsApp account (HTTP $code):"; python3 -c "import json,sys;e=json.load(open(sys.argv[1])).get('error',{});print(e.get('message'),e.get('code'))" "$RUNNER_TEMP/wh.json"; rm -f "$RUNNER_TEMP/wh.json"; exit 1; fi
+          rm -f "$RUNNER_TEMP/wh.json"
+          echo "App subscribed to the WhatsApp account."
