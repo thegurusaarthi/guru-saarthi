@@ -24,9 +24,9 @@ jobs:
           if [ -n "$missing" ]; then echo "::error::Add these GitHub secrets first:$missing"; exit 1; fi
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.6.0 # pinned: version 3 changed the flags used below
       - run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
-      - run: supabase db push --password "$SUPABASE_DB_PASSWORD"
+      - run: supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --yes
       - name: Function secrets from GitHub secrets
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -62,10 +62,10 @@ jobs:
             printf '%s="%s"\n' "$k" "$v" >> "$f"
             set_names="$set_names $k"
           done
-          if [ -s "$f" ]; then supabase secrets set --env-file "$f" --project-ref "$SUPABASE_PROJECT_REF" > /dev/null; fi
+          if [ -s "$f" ]; then supabase secrets set --env-file "$f" --yes > /dev/null; fi
           rm -f "$f"
           echo "Function secrets set:$set_names"
-      - run: supabase functions deploy --project-ref "$SUPABASE_PROJECT_REF"
+      - run: supabase functions deploy --use-api --yes
       - name: Worker settings in the database vault
         env:
           WORKER_SECRET: ${{ secrets.WORKER_SECRET }}
