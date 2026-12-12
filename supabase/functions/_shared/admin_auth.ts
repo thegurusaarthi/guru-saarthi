@@ -27,7 +27,9 @@ export interface AdminStore {
   byEmail(email: string): Promise<AdminUser | null>;
   byId(id: string): Promise<AdminUser | null>;
   list(): Promise<AdminUser[]>;
-  create(a: { email: string; name: string | null; password_hash: string; created_by: string | null }): Promise<AdminUser>;
+  create(
+    a: { email: string; name: string | null; password_hash: string; created_by: string | null },
+  ): Promise<AdminUser>;
   update(id: string, patch: Partial<AdminUser>): Promise<void>;
   saveSession(tokenHash: string, adminId: string, expiresAt: string): Promise<void>;
   findSession(tokenHash: string): Promise<{ admin_id: string; expires_at: string } | null>;
@@ -166,7 +168,11 @@ export async function changePassword(
   // Sign out other devices, keep this one.
   await store.dropSessionsOf(me.id);
   if (/^[0-9a-f]{48}$/.test(keepToken)) {
-    await store.saveSession(await hashToken(keepToken), me.id, new Date(now.getTime() + SESSION_HOURS * 3600e3).toISOString());
+    await store.saveSession(
+      await hashToken(keepToken),
+      me.id,
+      new Date(now.getTime() + SESSION_HOURS * 3600e3).toISOString(),
+    );
   }
 }
 

@@ -215,14 +215,18 @@ Deno.test("trial: admin creates it, teacher uses the class page, copies are chec
   const d: TrialDeps = { repo, trials, scans, now: NOW, siteUrl: "https://flairbary.in", apiBase: "https://api" };
 
   await assertRejects(() => createTrial({ class_name: "Std 8" }, "admin1", d), AdminError);
-  const made = await createTrial({
-    teacher_name: "Sunita Patil",
-    class_name: "Patil Classes Std 8",
-    phone: "98200 11111",
-    board: "STATE",
-    standard: "8",
-    roll_list: "1-3\n4 Riya",
-  }, "admin1", d);
+  const made = await createTrial(
+    {
+      teacher_name: "Sunita Patil",
+      class_name: "Patil Classes Std 8",
+      phone: "98200 11111",
+      board: "STATE",
+      standard: "8",
+      roll_list: "1-3\n4 Riya",
+    },
+    "admin1",
+    d,
+  );
   assertEquals(made.trial.days_left, 7);
   assertEquals(made.trial.students, 4);
   assert(made.link.startsWith("https://flairbary.in/class.html#t="));
@@ -232,7 +236,10 @@ Deno.test("trial: admin creates it, teacher uses the class page, copies are chec
   const teacher = [...repo.teachers.values()][0];
   assertEquals(teacher.plan, "pro");
 
-  const info = await classAction(token, "info", {}, d) as { students: { roll: string }[]; trial: { class_name: string } };
+  const info = await classAction(token, "info", {}, d) as {
+    students: { roll: string }[];
+    trial: { class_name: string };
+  };
   assertEquals(info.students.map((s) => s.roll), ["1", "2", "3", "4"]);
   await assertRejects(() => classAction("0".repeat(48), "info", {}, d));
 
@@ -267,7 +274,11 @@ Deno.test("trial: admin creates it, teacher uses the class page, copies are chec
     student_id: student.id,
     page_paths: ["a.jpg"],
   });
-  const blocked = await checkCopyLimit((await repo.getTeacher(teacher.id))!, copy.id, "4", { repo, accounts, now: () => NOW });
+  const blocked = await checkCopyLimit((await repo.getTeacher(teacher.id))!, copy.id, "4", {
+    repo,
+    accounts,
+    now: () => NOW,
+  });
   assertEquals(blocked, null);
   assertEquals((await repo.getCopy(copy.id))!.priority, "instant");
 
@@ -279,7 +290,16 @@ Deno.test("trial: admin creates it, teacher uses the class page, copies are chec
     result: {
       marks: [
         { q: "1", awarded: 2, max: 2, confidence: 0.9, lost: "", good: "ok", needs_teacher: false },
-        { q: "2", awarded: 1, max: 4, confidence: 0.4, lost: "units", good: "", needs_teacher: true, reason_for_flag: "unclear" },
+        {
+          q: "2",
+          awarded: 1,
+          max: 4,
+          confidence: 0.4,
+          lost: "units",
+          good: "",
+          needs_teacher: true,
+          reason_for_flag: "unclear",
+        },
       ],
       total: 3,
       max_total: 6,
@@ -295,7 +315,12 @@ Deno.test("trial: admin creates it, teacher uses the class page, copies are chec
   };
   assertEquals(res.rows.map((r) => [r.roll, r.to_confirm]), [["4", true]]);
   assertEquals(res.missing, ["1", "2", "3"]);
-  const fixed = await classAction(token, "copy_fix", { copy_id: copy.id, q: "2", mark: 3, reason: "units given" }, d) as {
+  const fixed = await classAction(
+    token,
+    "copy_fix",
+    { copy_id: copy.id, q: "2", mark: 3, reason: "units given" },
+    d,
+  ) as {
     total: number;
     to_confirm: boolean;
   };

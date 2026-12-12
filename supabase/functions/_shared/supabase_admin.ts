@@ -34,7 +34,9 @@ export class SupabaseAdmins implements AdminStore {
     must(await this.db.from("admin_users").update(patch).eq("id", id));
   }
   async saveSession(tokenHash: string, adminId: string, expiresAt: string) {
-    must(await this.db.from("admin_sessions").insert({ token_hash: tokenHash, admin_id: adminId, expires_at: expiresAt }));
+    must(
+      await this.db.from("admin_sessions").insert({ token_hash: tokenHash, admin_id: adminId, expires_at: expiresAt }),
+    );
   }
   async findSession(tokenHash: string) {
     return must(

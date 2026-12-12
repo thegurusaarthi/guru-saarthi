@@ -1,6 +1,6 @@
 // Class page API for website/class.html (free web trials): POST {t: class link token, action, ...}.
 
-import { ClassError, classAction } from "../_shared/trials.ts";
+import { classAction, ClassError } from "../_shared/trials.ts";
 import { services } from "../_shared/env.ts";
 
 const ALLOWED = (Deno.env.get("DASHBOARD_ORIGINS") ?? "https://flairbary.in,https://www.flairbary.in").split(",");

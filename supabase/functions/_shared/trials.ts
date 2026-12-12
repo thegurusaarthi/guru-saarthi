@@ -106,7 +106,9 @@ export function parseRollList(text: string): { roll: string; name: string | null
     if (range) {
       const a = Number(range[1]);
       const b = Number(range[2]);
-      if (b >= a && b - a < MAX_STUDENTS) for (let i = a; i <= b; i++) if (!out.has(String(i))) out.set(String(i), null);
+      if (b >= a && b - a < MAX_STUDENTS) {
+        for (let i = a; i <= b; i++) if (!out.has(String(i))) out.set(String(i), null);
+      }
       continue;
     }
     const m = line.match(/^([A-Za-z]{0,3}\d{1,5}[A-Za-z]?)[\s.,:\t)-]*(.*)$/);
@@ -118,7 +120,8 @@ export function parseRollList(text: string): { roll: string; name: string | null
   return [...out.entries()].slice(0, MAX_STUDENTS).map(([roll, name]) => ({ roll, name }));
 }
 
-const daysLeft = (t: Trial, now: Date) => Math.max(0, Math.ceil((new Date(t.ends_at).getTime() - now.getTime()) / 864e5));
+const daysLeft = (t: Trial, now: Date) =>
+  Math.max(0, Math.ceil((new Date(t.ends_at).getTime() - now.getTime()) / 864e5));
 
 export function trialActive(t: Trial, now: Date): boolean {
   return !t.ended_at && new Date(t.ends_at) > now;
