@@ -1,0 +1,22 @@
+name: Database check
+# Read-only look at the background worker's recent responses and a few row counts (no secrets printed).
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          q() {
+            python3 -c "import json,sys; print(json.dumps({'query': sys.argv[1]}))" "$1" > "$RUNNER_TEMP/q.json"
+            curl -sS -X POST "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/database/query" \
+              -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data @"$RUNNER_TEMP/q.json" \
+              | python3 -c "import json,sys; d=json.load(sys.stdin); [print(str(r)[:300]) for r in (d if isinstance(d,list) else [d])]"
+          }
+          echo "== worker responses"; q "select created, status_code, left(content::text, 200) as content from net._http_response order by id desc limit 6"
+          echo "== jobs"; q "select status, count(*) from jobs group by status"
+          echo "== failed jobs"; q "select kind, left(coalesce(last_error, ''), 200) as err from jobs where status = 'failed' order by id desc limit 5"
+          echo "== admin and trials"; q "select (select count(*) from admin_users) admins, (select count(*) from trials) trials"
