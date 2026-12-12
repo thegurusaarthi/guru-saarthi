@@ -146,7 +146,9 @@ export class SupabaseAccounts implements Accounts {
     );
   }
   async recentResults(studentId: string, limit: number, excludeCopyId?: string) {
-    let q = this.db.from("copies").select("id, subject, subject_name, total, max_total, result, created_at")
+    let q = this.db.from("copies").select(
+      "id, subject, subject_name, total, max_total, result, created_at, drive_file_id, drive_name",
+    )
       .eq("student_id", studentId).not("result", "is", null).order("created_at", { ascending: false }).limit(
         limit + 1,
       );
@@ -158,8 +160,12 @@ export class SupabaseAccounts implements Accounts {
       max_total: number;
       result: MarkingResult;
       created_at: string;
+      drive_file_id: string | null;
+      drive_name: string | null;
     }[];
     return rows.slice(0, limit).map((r): ResultSummary => ({
+      drive_file_id: r.drive_file_id,
+      drive_name: r.drive_name,
       subject: r.subject_name ?? r.subject,
       total: Number(r.total),
       max_total: Number(r.max_total),
@@ -246,7 +252,7 @@ export class SupabaseAccounts implements Accounts {
   }
 
   async createDashboardToken(
-    kind: "teacher" | "institution" | "parent",
+    kind: "teacher" | "institution" | "parent" | "admin_login" | "admin",
     subjectId: string,
     contactId: string,
     expiresAt: string,

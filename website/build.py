@@ -146,13 +146,16 @@ checking accuracy. Corrected answers are stored without names to improve accurac
 
 <h2>4. Who we share it with</h2>
 <p>Only with service providers that help us run the service, under contract: Meta (WhatsApp messaging), Google (AI processing on paid
-services that do not use your data to train their models), Supabase (secure database and storage), and Zoho (payments and accounting).
+services that do not use your data to train their models, and Google Drive storage for copies that a parent on a paid plan keeps),
+Supabase (secure database and storage), Cloudflare (our website and download links) and Zoho (payments and accounting).
 We share data with authorities only when the law requires it.</p>
 
 <h2>5. How long we keep it</h2>
-<p>Photos of answer copies are deleted 30 days after upload. If a parent or student on a paid plan chooses to keep their copies for
-the school or college year, the photos are kept until the end of that academic year (31 May, or the academic year end set by the school or college) and then
-deleted. If the plan ends, the 30-day rule applies again. When a teacher scans a class, small previews of the pages are made for the
+<p>Photos of answer copies are deleted about a day after the copy is marked; the marks and the report are kept. For a student whose
+parent or student account has a paid plan, the copy is kept as one PDF in Flairbary's Google Drive, which only Flairbary can open, for
+30 days after upload, or until the end of the academic year (31 May, or the academic year end set by the school or college) if the
+parent chose to keep copies for the year, and then deleted. If the plan ends, the 30-day rule applies again. Parents, students and
+their teachers get download links that work for 7 days. When a teacher scans a class, small previews of the pages are made for the
 teacher's check-and-fix page; they, and any scanned photo that was not an answer page, are deleted within 30 days. A copy of the photos
 can be requested by email before deletion.
 This choice can be changed at any time by sending “storage” on WhatsApp. Marks and reports are kept while the account is active. Payment records

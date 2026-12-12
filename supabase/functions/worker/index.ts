@@ -3,6 +3,9 @@
 
 import { env, services } from "../_shared/env.ts";
 import { runJob } from "../_shared/jobs.ts";
+import { archiveCopies, copyFileName } from "../_shared/archive.ts";
+import { subjectName } from "../_shared/i18n.ts";
+import type { Subject } from "../_shared/types.ts";
 
 const BATCH = 3;
 const MAX_ATTEMPTS = 5;
@@ -19,9 +22,18 @@ Deno.serve(async (req) => {
     // chose to keep them (privacy promise in the consent notice and Privacy Policy).
     const { data, error: purgeError } = await s.db.rpc("copies_to_purge", { p_limit: 200 });
     if (purgeError) return new Response(purgeError.message, { status: 500 });
-    for (const c of (data ?? []) as { id: string; page_paths: string[] }[]) {
+    for (const c of (data ?? []) as { id: string; page_paths: string[]; drive_file_id: string | null }[]) {
       if (c.page_paths.length) await s.db.storage.from("copies").remove(c.page_paths);
-      await s.db.from("copies").update({ page_paths: [] }).eq("id", c.id);
+      if (c.drive_file_id) {
+        if (!s.drive) continue; // Drive switched off: try again when it is back
+        try {
+          await s.drive.remove(c.drive_file_id);
+        } catch (e) {
+          console.error("drive delete", c.id, e);
+          continue;
+        }
+      }
+      await s.db.from("copies").update({ page_paths: [], drive_file_id: null }).eq("id", c.id);
     }
     // Scans older than 30 days: files of pages that never became part of a copy, and every preview.
     const { data: scans, error: scanError } = await s.db.rpc("scan_files_to_purge", { p_limit: 50 });
@@ -33,6 +45,25 @@ Deno.serve(async (req) => {
       await s.db.from("scan_sessions").delete().eq("id", sc.session_id);
     }
     return Response.json({ cleaned: data?.length ?? 0, scans: scans?.length ?? 0 });
+  }
+
+  if (url.searchParams.get("task") === "archive") {
+    // A day after marking: paid students' copies go to Google Drive as a PDF; other photos are deleted.
+    const { data, error: archiveError } = await s.db.rpc("copies_to_archive", { p_limit: 8 });
+    if (archiveError) return new Response(archiveError.message, { status: 500 });
+    const out = await archiveCopies(data ?? [], {
+      read: (p) => s.media.read(p),
+      removeFiles: async (paths) => {
+        if (paths.length) await s.db.storage.from("copies").remove(paths);
+      },
+      drive: s.drive,
+      nameOf: (id) => copyFileName(s.repo, id, (x) => subjectName("en", x as Subject)),
+      update: async (id, patch) => {
+        const { error: e } = await s.db.from("copies").update(patch).eq("id", id);
+        if (e) throw new Error(e.message);
+      },
+    }, new Date());
+    return Response.json(out);
   }
 
   const { data: jobs, error } = await s.db.rpc("claim_jobs", { n: BATCH });

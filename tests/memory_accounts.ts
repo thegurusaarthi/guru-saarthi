@@ -222,7 +222,7 @@ export class MemoryAccounts implements Accounts {
     return [...this.repo.teachers.keys()];
   }
   async createDashboardToken(
-    kind: "teacher" | "institution" | "parent",
+    kind: "teacher" | "institution" | "parent" | "admin_login" | "admin",
     subjectId: string,
     contactId: string,
     expiresAt: string,

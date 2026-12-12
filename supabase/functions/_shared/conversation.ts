@@ -33,6 +33,15 @@ export interface EngineDeps {
   now?: () => Date;
   /** Flairbary Scan sessions (scan link and check-and-fix link). */
   scans?: ScanStore;
+  /** WhatsApp numbers allowed to open the admin page (digits only). */
+  adminWaIds?: string[];
+  /** Download link for a copy kept in Google Drive. */
+  fileLink?: (fileId: string, name: string) => Promise<string>;
+  /** Copies kept in Drive for a student (newest first). */
+  keptCopies?: (
+    studentId: string,
+    limit: number,
+  ) => Promise<{ drive_file_id: string; drive_name: string | null; created_at: string }[]>;
 }
 
 const SITE = "https://flairbary.in";
@@ -190,6 +199,23 @@ async function scanCommand(contact: Contact, teacher: Teacher, deps: EngineDeps)
   return [text(contact.wa_id, t(lang, "scan_link", { label, link }))];
 }
 
+/** Download links for copies kept in Google Drive (parents on a plan who chose to keep copies). */
+async function keptCopyLinks(studentIds: string[], lang: Lang, deps: EngineDeps): Promise<string> {
+  if (!deps.keptCopies || !deps.fileLink || !studentIds.length) return t(lang, "copies_none");
+  const lines: string[] = [];
+  for (const sid of studentIds) {
+    for (const c of await deps.keptCopies(sid, 5)) {
+      lines.push(
+        `• ${c.drive_name ?? c.created_at.slice(0, 10)}\n${await deps.fileLink(
+          c.drive_file_id,
+          c.drive_name ?? "copy.pdf",
+        )}`,
+      );
+    }
+  }
+  return lines.length ? t(lang, "copies_list", { list: lines.join("\n") }) : t(lang, "copies_none");
+}
+
 /** Paper Maker: a private link to the paper editor, or how to get access. */
 async function paperMakerCommand(contact: Contact, teacher: Teacher, deps: EngineDeps): Promise<OutMsg[]> {
   const lang = contact.ui_lang;
@@ -257,6 +283,19 @@ export async function handleMessage(msg: InMsg, deps: EngineDeps): Promise<OutMs
   // A parent join link can arrive at any point and always starts the parent flow.
   const join = body.match(/^join\s+([a-z0-9]{6,12})(?:\s+ref\s+([a-z0-9]{4,10}))?$/i);
   if (join) return await startParentJoin(contact, join[1].toLowerCase(), deps, join[2]?.toUpperCase());
+
+  // The owner's admin page: a one-time login link, only for admin numbers. Anyone else falls through.
+  if (lower === "admin" && deps.adminWaIds?.includes(contact.wa_id)) {
+    const now = (deps.now ?? (() => new Date()))();
+    const token = await deps.accounts.createDashboardToken(
+      "admin_login",
+      contact.id,
+      contact.id,
+      new Date(now.getTime() + 10 * 60e3).toISOString(),
+    );
+    const url = `${deps.siteUrl ?? SITE}/admin.html#t=${token}&api=${encodeURIComponent(deps.apiBase ?? "")}`;
+    return [text(contact.wa_id, `🔐 Admin login (works once, for 10 minutes):\n${url}`)];
+  }
 
   // School and college staff join with the staff code we give the institution.
   const staff = body.match(/^staff\s+([a-z0-9]{6})$/i);
@@ -490,6 +529,11 @@ async function teacherFlow(
   }
   if (/^(paper ?maker|make (a )?paper|papers)$/.test(lower)) return await paperMakerCommand(contact, teacher, deps);
   if (/^(scan|scan cop(y|ies)|scanner)$/.test(lower)) return await scanCommand(contact, teacher, deps);
+  const copyCmd = lower.match(/^copy\s+(\S+)$/);
+  if (copyCmd) {
+    const st = await findStudent(teacher, copyCmd[1], deps);
+    return [text(to, await keptCopyLinks(st ? [st.id] : [], lang, deps))];
+  }
   if (lower === "buy paper maker" && !teacher.institution_id) {
     await repo.enqueue("send_teacher_pro", { teacher_id: teacher.id, contact_id: contact.id, plan: "paper_maker" });
     return [];
@@ -1015,6 +1059,10 @@ async function parentFlow(
   if (lower === "dashboard" || lower === "progress") {
     if (!subscribed) return [text(to, t(lang, "need_plan"))];
     return [await dashboardLink("parent", parent.id, contact, deps)];
+  }
+  if (lower === "copies" || lower === "my copies") {
+    const links = await repo.getParentLinks(parent.id);
+    return [text(to, await keptCopyLinks(links.map((l) => l.student.id), lang, deps))];
   }
   if (msg.replyId?.startsWith("plan:")) {
     await repo.enqueue("send_plans", { contact_id: contact.id, parent_id: parent.id, plan: msg.replyId.slice(5) });

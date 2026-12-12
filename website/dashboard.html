@@ -413,6 +413,15 @@ details summary {
         el("h3", {}, "Recent tests"),
         bars(recent.map((r) => ({ label: `${r.date} ${r.subject || ""} ${r.total}/${r.max}`, value: r.pct }))),
       );
+      const kept = recent.filter((r) => r.download);
+      if (kept.length) {
+        const list = el("ul", { class: "downloads" });
+        kept.forEach((r) => {
+          const a = el("a", { href: r.download, rel: "noopener" }, `Download the copy · ${r.date} ${r.subject || ""}`);
+          list.append(el("li", {}, a));
+        });
+        box.append(el("h3", {}, "Kept copies"), list);
+      }
       app.append(box);
     }
   }

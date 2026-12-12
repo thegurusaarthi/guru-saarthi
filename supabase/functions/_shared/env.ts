@@ -1,6 +1,8 @@
 // Wiring from environment variables (Supabase function secrets) to real services.
 
 import { SupabaseScans } from "./supabase_scan.ts";
+import { GoogleDrive, SupabaseDriveSettings } from "./drive.ts";
+import { signFileLink } from "./files.ts";
 import { GeminiProvider } from "./ai.ts";
 import type { JobDeps, Sender } from "./jobs.ts";
 import { type PaymentGateway, StaticLinks, ZohoPayments } from "./payments.ts";
@@ -199,6 +201,16 @@ export function services() {
   const apiBase = `${env("SUPABASE_URL")}/functions/v1`;
 
   const scans = new SupabaseScans(db);
+  // Google Drive for copies parents chose to keep; off until the OAuth client is set and the owner connects Drive.
+  const driveClientId = Deno.env.get("GOOGLE_OAUTH_CLIENT_ID") ?? "";
+  const driveClientSecret = Deno.env.get("GOOGLE_OAUTH_CLIENT_SECRET") ?? "";
+  const driveSettings = new SupabaseDriveSettings(db);
+  const drive = driveClientId ? new GoogleDrive(driveSettings, driveClientId, driveClientSecret) : null;
+  // Download links (https://flairbary.in/files/...) checked by the Cloudflare worker with the same key.
+  const filesKey = Deno.env.get("FILES_SIGNING_KEY") ?? "";
+  const fileLink = filesKey
+    ? (fileId: string, name: string) => signFileLink(filesKey, siteUrl, fileId, name, new Date())
+    : undefined;
   const businessNumber = Deno.env.get("WHATSAPP_DISPLAY_NUMBER") ?? undefined;
   return {
     db,
@@ -217,5 +229,8 @@ export function services() {
     apiBase,
     scans,
     businessNumber,
+    drive,
+    driveSettings,
+    fileLink,
   };
 }

@@ -1,0 +1,40 @@
+name: Deploy website to Cloudflare
+# Builds flairbary.in and deploys it with the /files download worker (free Workers plan).
+on:
+  push:
+    branches: [main]
+    paths: ["website/**", "cloudflare/**", "supabase/functions/_shared/files.ts", ".github/workflows/site.yml"]
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the deploy secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          FILES_SIGNING_KEY: ${{ secrets.FILES_SIGNING_KEY }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          missing=""
+          for k in CLOUDFLARE_API_TOKEN FILES_SIGNING_KEY SUPABASE_PROJECT_REF; do [ -n "${!k}" ] || missing="$missing $k"; done
+          if [ -n "$missing" ]; then echo "::error::Add these GitHub secrets first:$missing"; exit 1; fi
+      - name: Build the site
+        run: |
+          python3 website/build.py
+          mkdir -p dist
+          cd website
+          cp $(ls *.html | grep -v _body) style.css *.js ../dist/
+          for d in audio video; do [ -d "$d" ] && cp -r "$d" ../dist/; done
+          ls ../dist | head -50
+      - uses: cloudflare/wrangler-action@v3
+        env:
+          FILES_SIGNING_KEY: ${{ secrets.FILES_SIGNING_KEY }}
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: efdfacbc1b0fb1568b438b45ce5a49dd
+          wranglerVersion: "4"
+          workingDirectory: cloudflare
+          secrets: |
+            FILES_SIGNING_KEY
+          command: deploy --var FILES_API:https://${{ secrets.SUPABASE_PROJECT_REF }}.supabase.co/functions/v1

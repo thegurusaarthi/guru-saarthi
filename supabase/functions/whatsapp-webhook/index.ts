@@ -3,6 +3,7 @@
 
 import { handleMessage } from "../_shared/conversation.ts";
 import { env, services } from "../_shared/env.ts";
+import { adminNumbers } from "../_shared/admin_api.ts";
 import { parseWebhook, verifySignature } from "../_shared/whatsapp.ts";
 
 Deno.serve(async (req) => {
@@ -43,6 +44,14 @@ Deno.serve(async (req) => {
           siteUrl: Deno.env.get("SITE_URL") ?? "https://flairbary.in",
           apiBase: `${env("SUPABASE_URL")}/functions/v1`,
           scans: s.scans,
+          adminWaIds: adminNumbers(),
+          fileLink: s.fileLink,
+          keptCopies: async (studentId, limit) => {
+            const { data } = await s.db.from("copies").select("drive_file_id, drive_name, created_at")
+              .eq("student_id", studentId).not("drive_file_id", "is", null)
+              .order("created_at", { ascending: false }).limit(limit);
+            return (data ?? []) as { drive_file_id: string; drive_name: string | null; created_at: string }[];
+          },
         });
         for (const o of out) await s.wa.send(o);
       } catch (e) {

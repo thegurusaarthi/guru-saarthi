@@ -79,6 +79,9 @@ const en: Dict = {
     "✅ Teacher Pro is active until {date}. Send your logo as a photo with the caption *logo* to show it on reports.",
   logo_saved: "Logo saved ✅ It will appear on parents' reports.",
   logo_need_pro: "Your own logo on reports is part of Teacher Pro. Type *pro* to upgrade.",
+  copies_none:
+    "No kept copies yet. Copies are kept in Flairbary's Google Drive for parents on a plan, for 30 days or the whole school year (send *storage* to choose).",
+  copies_list: "📄 Kept copies (each link works for 7 days):\n{list}",
   scan_link:
     "📷 Scan the copies of *{label}*:\n{link}\n\nOpen it on a phone, put the phone on a stand (or a steel glass) looking down at the desk, and turn the pages. Every page is captured by itself, and the roll numbers are read from the copies. No captions needed.\n\nYou can forward this link to anyone helping you: it only scans this test and stops working in 3 days. When the scan is done, I'll send you the sorted list here.",
   scan_sorted: "✅ *{label}*: {pages} pages sorted into {copies} copies. {sent} sent for marking.",
@@ -211,6 +214,9 @@ const mr: Dict = {
   pro_active: "✅ Teacher Pro {date} पर्यंत सुरू आहे. अहवालावर लोगो दाखवण्यासाठी लोगोचा फोटो *logo* कॅप्शनसह पाठवा.",
   logo_saved: "लोगो जतन केला ✅ तो पालकांच्या अहवालावर दिसेल.",
   logo_need_pro: "अहवालावर स्वतःचा लोगो Teacher Pro मध्ये आहे. अपग्रेडसाठी *pro* लिहा.",
+  copies_none:
+    "अजून जपून ठेवलेल्या उत्तरपत्रिका नाहीत. प्लॅन असलेल्या पालकांसाठी उत्तरपत्रिका Flairbary च्या Google Drive मध्ये 30 दिवस किंवा संपूर्ण शैक्षणिक वर्ष ठेवल्या जातात (निवडण्यासाठी *storage* पाठवा).",
+  copies_list: "📄 जपून ठेवलेल्या उत्तरपत्रिका (प्रत्येक लिंक 7 दिवस चालते):\n{list}",
   scan_link:
     "📷 *{label}* च्या उत्तरपत्रिका स्कॅन करा:\n{link}\n\nही लिंक फोनवर उघडा, फोन स्टँडवर (किंवा स्टीलच्या ग्लासवर) टेबलाकडे पाहत ठेवा आणि पाने उलटत राहा. प्रत्येक पान आपोआप टिपले जाते आणि रोल नंबर उत्तरपत्रिकेवरूनच वाचले जातात. कॅप्शनची गरज नाही.\n\nमदत करणाऱ्या कोणालाही ही लिंक पाठवू शकता: ती फक्त या चाचणीसाठी स्कॅन करते आणि 3 दिवसांनी बंद होते. स्कॅन पूर्ण झाल्यावर मी इथेच क्रमवार यादी पाठवेन.",
   scan_sorted: "✅ *{label}*: {pages} पाने {copies} उत्तरपत्रिकांमध्ये लावली. {sent} तपासणीसाठी पाठवल्या.",
@@ -340,6 +346,9 @@ const hi: Dict = {
   pro_active: "✅ Teacher Pro {date} तक चालू है। रिपोर्ट पर लोगो दिखाने के लिए लोगो का फ़ोटो *logo* कैप्शन के साथ भेजें।",
   logo_saved: "लोगो सेव हो गया ✅ यह अभिभावकों की रिपोर्ट पर दिखेगा।",
   logo_need_pro: "रिपोर्ट पर अपना लोगो Teacher Pro में है। अपग्रेड के लिए *pro* लिखें।",
+  copies_none:
+    "अभी कोई सँभाली हुई पुस्तिका नहीं है। प्लान वाले अभिभावकों के लिए पुस्तिकाएँ Flairbary के Google Drive में 30 दिन या पूरे शैक्षणिक वर्ष तक रखी जाती हैं (चुनने के लिए *storage* भेजें)।",
+  copies_list: "📄 सँभाली हुई पुस्तिकाएँ (हर लिंक 7 दिन चलती है):\n{list}",
   scan_link:
     "📷 *{label}* की उत्तर पुस्तिकाएँ स्कैन करें:\n{link}\n\nयह लिंक फ़ोन पर खोलें, फ़ोन को स्टैंड (या स्टील के गिलास) पर मेज़ की ओर देखते हुए रखें और पन्ने पलटते जाएँ। हर पन्ना अपने आप कैद होता है और रोल नंबर पुस्तिका से ही पढ़े जाते हैं। कैप्शन की ज़रूरत नहीं।\n\nमदद करने वाले किसी को भी यह लिंक भेज सकते हैं: यह सिर्फ़ इस टेस्ट के लिए स्कैन करती है और 3 दिन बाद बंद हो जाती है। स्कैन पूरा होने पर मैं यहीं छँटी हुई सूची भेजूँगा।",
   scan_sorted: "✅ *{label}*: {pages} पन्ने {copies} पुस्तिकाओं में छाँटे गए। {sent} जाँच के लिए भेजी गईं।",

@@ -30,6 +30,8 @@ export interface DashboardDeps {
   repo: Repo;
   accounts: Accounts;
   now: Date;
+  /** Download link for a copy kept in Google Drive. */
+  fileLink?: (fileId: string, name: string) => Promise<string>;
 }
 
 export async function teacherDashboard(teacherId: string, d: DashboardDeps) {
@@ -102,14 +104,15 @@ export async function parentDashboard(parentId: string, d: DashboardDeps) {
     const entry = {
       name: l.student.display_name ?? `Roll ${l.student.roll_no}`,
       class: l.student.standard_label ?? (l.student.standard ? `Std ${l.student.standard}` : ""),
-      results: results.map((r) => ({
+      results: (await Promise.all(results.map(async (r) => ({
         date: r.created_at.slice(0, 10),
         subject: r.subject,
         total: r.total,
         max: r.max_total,
         pct: pct(r.total, r.max_total),
         weakest_topic: r.weakest_topic,
-      })).reverse(),
+        download: r.drive_file_id && d.fileLink ? await d.fileLink(r.drive_file_id, r.drive_name ?? "copy.pdf") : null,
+      })))).reverse(),
       repeated_weak_topics: [...topics.entries()].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1])
         .map(([topic, times]) => ({ topic, times })),
     };

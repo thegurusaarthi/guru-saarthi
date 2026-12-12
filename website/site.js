@@ -828,11 +828,11 @@
     const stages = (k) => [
       ["Sent", "The photo goes to Flairbary's private storage. Nothing is checked unless the parent has given consent."],
       ["Within minutes", "The page is read twice, separately, and marked. Anything uncertain waits for the teacher. Parents on a plan get the full report."],
-      ["Next day, 6 pm", "Parents without a plan get the marks and the weak topic."],
-      k ? ["Day 30", "The photo is kept, because the parent chose to keep copies for the school year. Only that family and the teacher can see it."]
-        : ["Day 30", "The photo is deleted. The marks and the report stay while the account is active, so the progress page still works."],
-      k ? ["End of the school year", "The kept photos are deleted at the end of the academic year. If the plan ends earlier, the 30-day rule applies again."]
-        : ["End of the school year", "The photo was already deleted on day 30. Marks and reports stay while the account is active."],
+      ["Next day", "Parents without a plan get the marks and the weak topic at 6 pm. About a day after marking, photos of students without a plan are deleted; the marks and report stay."],
+      k ? ["Day 30", "For a student on a plan, the copy is kept as a PDF in Flairbary's Google Drive. The parent chose the school year, so it stays; download links work for 7 days."]
+        : ["Day 30", "For a student on a plan, the copy was kept as a PDF in Flairbary's Google Drive for 30 days. It is deleted now. Marks and reports stay while the account is active."],
+      k ? ["End of the school year", "The kept copies are deleted at the end of the academic year. If the plan ends earlier, the 30-day rule applies again."]
+        : ["End of the school year", "Nothing left to delete: photos went after marking, kept copies after 30 days. Marks and reports stay while the account is active."],
     ];
     const draw = () => {
       const i = Number(lf.value), [title, text] = stages(keep.checked)[i];

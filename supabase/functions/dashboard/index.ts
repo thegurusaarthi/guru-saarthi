@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
   if (!row || new Date(row.expires_at) < new Date()) {
     return new Response('{"error":"expired"}', { status: 401, headers });
   }
-  const d = { repo: s.repo, accounts: s.accounts, now: new Date() };
+  const d = { repo: s.repo, accounts: s.accounts, now: new Date(), fileLink: s.fileLink };
   const data = row.kind === "teacher"
     ? await teacherDashboard(row.subject_id, d)
     : row.kind === "institution"

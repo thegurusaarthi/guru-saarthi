@@ -5,3 +5,4 @@ node_modules/
 supabase/.temp/
 eval/data/
 __pycache__/
+dist/

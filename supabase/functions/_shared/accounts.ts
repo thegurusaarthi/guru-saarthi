@@ -29,6 +29,9 @@ export interface ResultSummary {
   weakest_topic: string | null;
   lost: string[];
   created_at: string;
+  /** Set when the copy is kept in Google Drive (parent chose to keep copies). */
+  drive_file_id?: string | null;
+  drive_name?: string | null;
 }
 
 export interface CopyStat {
@@ -113,7 +116,7 @@ export interface Accounts {
   // dashboards and email
   /** Stores only a hash; returns the token for the link. */
   createDashboardToken(
-    kind: "teacher" | "institution" | "parent",
+    kind: "teacher" | "institution" | "parent" | "admin_login" | "admin",
     subjectId: string,
     contactId: string,
     expiresAt: string,
