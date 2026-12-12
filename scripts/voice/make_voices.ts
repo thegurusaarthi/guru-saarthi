@@ -9,7 +9,10 @@ const list = await (await fetch(`${base}/models?pageSize=200`, { headers: h })).
 const names: string[] = (list.models ?? []).map((m: { name: string }) => m.name)
   .filter((n: string) => /tts/i.test(n));
 console.log("TTS models:", names.join(", "));
-const model = Deno.env.get("TTS_MODEL") ?? names.find((n) => /flash/i.test(n)) ?? names[0];
+const model = Deno.env.get("TTS_MODEL") ?? names.find((n) => /3\.8-flash-tts/.test(n)) ??
+  names.find((n) => /flash/i.test(n)) ?? names[0];
+console.log("using", model);
+await Deno.mkdir("website/audio", { recursive: true });
 if (!model) throw new Error("no TTS model available for this key");
 
 const texts: Record<string, string> = JSON.parse(await Deno.readTextFile("scripts/voice/sample.json"));
