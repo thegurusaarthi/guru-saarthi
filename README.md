@@ -5,24 +5,25 @@ AI answer-copy checking on WhatsApp for tuition classes, schools, junior college
 reports, voice notes, progress tracking and a study helper in the language they choose.
 
 Plans and prices (12 Dec 2026) are in `supabase/functions/_shared/billing.ts`; parent prices are on the website
-(`website/pages.py`). Teacher, school and college prices and commission rates are not shown on the website: those pages say
-"Contact for pricing" and invite partners to ask about commissions.
+(`website/pages.py`). Teacher, school and college prices and commission rates are not shown on the website: those pages
+say "Contact for pricing" and invite partners to ask about commissions.
 
 ## Plans at a glance
 
-| | Free parent | Any 4 subjects | All subjects | Yearly |
-|---|---|---|---|---|
-| Every copy checked | yes | yes | yes | yes |
-| Marks and weak topic | 6 pm next day | within minutes | within minutes | within minutes |
-| Full report | first one | every test | every test | every test |
-| Voice notes, study helper, practice questions, progress page | – | yes | yes | yes |
-| Subjects | – | any 4 | all | all |
-| Upload school test copies | – | – | yes | yes |
-| Copies kept for the school year | – | yes | yes | yes |
+|                                                              | Free parent   | Any 4 subjects | All subjects   | Yearly         |
+| ------------------------------------------------------------ | ------------- | -------------- | -------------- | -------------- |
+| Every copy checked                                           | yes           | yes            | yes            | yes            |
+| Marks and weak topic                                         | 6 pm next day | within minutes | within minutes | within minutes |
+| Full report                                                  | first one     | every test     | every test     | every test     |
+| Voice notes, study helper, practice questions, progress page | –             | yes            | yes            | yes            |
+| Subjects                                                     | –             | any 4          | all            | all            |
+| Upload school test copies                                    | –             | –              | yes            | yes            |
+| Copies kept for the school year                              | –             | yes            | yes            | yes            |
 
 Teachers: free (150 copies a month for students without a plan, class result sheet) or Teacher Pro (1,000 copies, logo,
-detailed sheet with suggestions, private dashboard and its Monday email; Paper Maker as an add-on). The dashboard and the
-weekly email are for Teacher Pro, school and college teachers, Principals / Heads of Department and paid parents only.
+detailed sheet with suggestions, private dashboard and its Monday email; Paper Maker as an add-on). The dashboard and
+the weekly email are for Teacher Pro, school and college teachers, Principals / Heads of Department and paid parents
+only.
 
 **Setup:** see [docs/SETUP.md](docs/SETUP.md).
 
