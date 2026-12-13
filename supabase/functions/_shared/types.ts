@@ -86,7 +86,9 @@ export interface SchemeItem {
   max: number; // maximum marks
   type: string; // short | long | numerical | diagram | map | essay | grammar | translation | mcq
   question?: string; // question text if known
-  points: string[]; // what earns marks, in order
+  points: string[]; // the ideas that earn marks, in order (not wording the student must copy)
+  topic?: string; // chapter or topic, e.g. "Fractions"; used for "taught so far" and practice
+  exact?: boolean; // teacher asked for exact wording (definitions, terms the board wants word for word)
 }
 
 /** What the AI read for one question. */
@@ -132,6 +134,15 @@ export type OutMsg =
     body: string;
     button: string;
     rows: { id: string; title: string; description?: string }[];
+  }
+  | {
+    /** An approved message template (needed outside the 24-hour window), body parameters in order. */
+    kind: "template";
+    to: string;
+    name: string;
+    lang: string; // template language code, e.g. "en", "mr", "hi"
+    params: string[];
+    body: string; // the same content as plain text, for logs (not sent)
   };
 
 /** Inbound WhatsApp message, normalised. */

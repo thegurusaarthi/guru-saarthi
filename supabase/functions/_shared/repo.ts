@@ -26,6 +26,7 @@ export interface Paper {
   scheme_approved: boolean;
   division_id?: string | null;
   subject_name?: string | null; // degree subjects are free text
+  title?: string | null;
 }
 
 export interface Copy {
@@ -48,6 +49,7 @@ export interface Copy {
   keep_until?: string | null;
   created_at?: string;
   priority?: "instant" | "batch";
+  mini_test_id?: string | null; // a weekly home mini-test (its scheme lives on mini_tests)
 }
 
 export interface Correction {

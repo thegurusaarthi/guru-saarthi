@@ -238,7 +238,7 @@ export async function answerKey(ai: AIProvider, spec: PaperSpec, questions: Pape
         /^\d+$/.test(spec.standard) ? `Std ${spec.standard}` : spec.standard
       } ${spec.subject}, ${spec.language}.`,
       questions.map((q) => `${q.id} (${q.marks} marks, ${q.type}): ${q.question}`).join("\n"),
-      "For each question give the model answer and the marking points in order, each point worth a whole or half mark, adding up to the question's marks.",
+      "For each question give the model answer and the marking points in order, each point worth a whole or half mark, adding up to the question's marks. Write each point as the idea that earns the mark, not a sentence the student must copy: students answer in their own words.",
       'Return JSON {"items": [{"q": "Q1", "answer": "...", "points": ["... (1)", "... (1)"]}]}.',
     ].join("\n\n"),
     temperature: 0,
@@ -251,6 +251,7 @@ export async function answerKey(ai: AIProvider, spec: PaperSpec, questions: Pape
       max: q.marks,
       type: q.type,
       question: q.question,
+      topic: q.topic,
       points: k ? [String(k.answer ?? ""), ...(k.points ?? []).map(String)].filter(Boolean) : ["(answer missing)"],
     };
   });

@@ -98,6 +98,24 @@ const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…"
 export function toPayload(msg: OutMsg): Record<string, unknown> {
   const base = { messaging_product: "whatsapp", recipient_type: "individual", to: msg.to };
   if (msg.kind === "text") return { ...base, type: "text", text: { body: clip(msg.body, 4096), preview_url: true } };
+  if (msg.kind === "template") {
+    return {
+      ...base,
+      type: "template",
+      template: {
+        name: msg.name,
+        language: { code: msg.lang },
+        components: [{
+          type: "body",
+          // Template parameters may not contain line breaks, tabs or more than 4 spaces in a row.
+          parameters: msg.params.map((p) => ({
+            type: "text",
+            text: clip(p.replace(/[\n\t]+/g, " ").replace(/ {4,}/g, "   ").trim() || "–", 1024),
+          })),
+        }],
+      },
+    };
+  }
   if (msg.kind === "buttons") {
     return {
       ...base,

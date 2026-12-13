@@ -44,6 +44,7 @@ Deno.serve(async (req) => {
       store: new SupabasePapers(s.db),
       ai: s.ai,
       now: new Date(),
+      practice: s.practice,
     });
     return new Response(JSON.stringify(out), { headers: h });
   } catch (e) {

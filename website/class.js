@@ -103,8 +103,9 @@
     $("#scheme").innerHTML = !p ? "" : !p.scheme
       ? `<div class="wait"><span class="spin"></span><span>Reading your question paper and making the marking scheme. This takes about a minute.</span></div>`
       : `<p class="muted">${p.scheme_approved ? "This is the marking scheme. You can still change the marks for a question." : "Check the marks for each question, then approve. Copies are marked with this scheme."}</p>
-         <table><tr><th>Q</th><th>Marks</th><th>What earns the marks</th></tr>${
-           p.scheme.map((s) => `<tr><td><b>${esc(s.q)}</b></td><td><input type="number" min="0.5" max="100" step="0.5" value="${s.max}" data-q="${esc(s.q)}" aria-label="Marks for question ${esc(s.q)}"></td><td class="muted">${esc(s.points.join("; "))}</td></tr>`).join("")
+         <p class="muted">Students answer in their own words: an answer gets full marks when the idea is right. Tick <b>Exact</b> for questions that need the exact words (definitions, terms).</p>
+         <table><tr><th>Q</th><th>Marks</th><th>Exact</th><th>What earns the marks</th></tr>${
+           p.scheme.map((s) => `<tr><td><b>${esc(s.q)}</b></td><td><input type="number" min="0.5" max="100" step="0.5" value="${s.max}" data-q="${esc(s.q)}" aria-label="Marks for question ${esc(s.q)}"></td><td><input type="checkbox" class="ex" data-exact="${esc(s.q)}"${s.exact ? " checked" : ""} aria-label="Question ${esc(s.q)} needs exact wording"></td><td class="muted">${s.topic ? `<b>${esc(s.topic)}</b> · ` : ""}${esc(s.points.join("; "))}</td></tr>`).join("")
          }</table>
          <p class="row"><button class="btn${p.scheme_approved ? " alt" : " go"}" id="schemeOk">${p.scheme_approved ? "Save changes" : "Approve the scheme"}</button>
          <button class="btn alt small" id="reread">Read the paper again</button></p>`;
@@ -265,8 +266,10 @@
   $("#scheme").addEventListener("click", async (e) => {
     if (e.target.id === "schemeOk") {
       const max = {};
+      const exact = {};
       $("#scheme").querySelectorAll("input[data-q]").forEach((i) => (max[i.dataset.q] = Number(i.value)));
-      const r = await act("scheme_save", { paper_id: paperId, max }, null);
+      $("#scheme").querySelectorAll("input[data-exact]").forEach((i) => (exact[i.dataset.exact] = i.checked));
+      const r = await act("scheme_save", { paper_id: paperId, max, exact }, null);
       toast(`Scheme approved · ${r.total} marks`);
       load();
     } else if (e.target.id === "reread") {
@@ -329,6 +332,78 @@
     }
   });
 
+  // ---------- chapters taught and the next test ----------
+  let taughtData = null;
+  const syllabusCache = {};
+  async function loadTaught() {
+    taughtData = await call("taught");
+    const opts = taughtData.subjects.map((k) => `<option value="${k}">${esc(SUBJECTS[k] || k)}</option>`).join("");
+    for (const id of ["#tSubject", "#xSubject"]) {
+      const sel = $(id);
+      const keep = sel.value;
+      sel.innerHTML = opts;
+      const p = info && info.papers.find((x) => x.id === paperId);
+      sel.value = keep || (p && SUBJECTS[p.subject] ? p.subject : "maths");
+    }
+    $("#xDate").min = new Date().toISOString().slice(0, 10);
+    renderTests();
+    await renderTicks();
+  }
+  async function renderTicks() {
+    const subject = $("#tSubject").value;
+    if (!(subject in syllabusCache)) {
+      syllabusCache[subject] = [];
+      try {
+        syllabusCache[subject] = (await call("syllabus", { subject })).topics || [];
+      } catch { /* no syllabus: free text only */ }
+    }
+    const taught = taughtData.taught.filter((x) => x.subject_key === subject);
+    const isTaught = (topic) => taught.some((x) => x.topic.toLowerCase() === topic.toLowerCase());
+    const all = [...syllabusCache[subject]];
+    for (const x of taught) if (!all.some((a) => a.toLowerCase() === x.topic.toLowerCase())) all.push(x.topic);
+    $("#tList").innerHTML = all.length
+      ? all.map((topic) => `<label><input type="checkbox" data-topic="${esc(topic)}"${isTaught(topic) ? " checked" : ""}>${esc(topic)}</label>`).join("")
+      : `<p class="muted">No chapters yet. Add the ones your class has done.</p>`;
+  }
+  function renderTests() {
+    const rows = taughtData.tests;
+    $("#tests").innerHTML = rows.length
+      ? `<table>${rows.map((x) => `<tr><td><b>${esc(SUBJECTS[x.subject_key] || x.subject_key)}</b></td><td>${esc(new Date(x.test_on + "T12:00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }))}</td><td>${esc(x.chapters.join(", "))}</td><td><button class="btn alt small" data-test="${x.id}" aria-label="Remove this test">Remove</button></td></tr>`).join("")}</table>`
+      : "No test logged.";
+  }
+  $("#tSubject").addEventListener("change", () => renderTicks());
+  $("#tList").addEventListener("change", async (e) => {
+    const box = e.target.closest("input[data-topic]");
+    if (!box) return;
+    try {
+      await act("taught_set", { subject: $("#tSubject").value, topic: box.dataset.topic, taught: box.checked }, box.checked ? "Marked as taught" : "Removed");
+      taughtData = await call("taught");
+    } catch {
+      box.checked = !box.checked;
+    }
+  });
+  $("#tAdd").addEventListener("click", async () => {
+    const topic = $("#tNew").value.trim();
+    if (!topic) return toast("Type the chapter name.", true);
+    await act("taught_set", { subject: $("#tSubject").value, topic, taught: true }, "Marked as taught");
+    $("#tNew").value = "";
+    taughtData = await call("taught");
+    renderTicks();
+  });
+  $("#xAdd").addEventListener("click", async () => {
+    const date = $("#xDate").value;
+    if (!date) return toast("Choose the test date.", true);
+    await act("test_add", { subject: $("#xSubject").value, date, chapters: $("#xChapters").value }, "Test added");
+    $("#xChapters").value = "";
+    await loadTaught();
+  });
+  $("#tests").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-test]");
+    if (!b) return;
+    await act("test_remove", { id: b.dataset.test }, "Test removed");
+    await loadTaught();
+  });
+
   // ---------- start ----------
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.get("t")) {
@@ -338,7 +413,7 @@
   } else token = store.get();
   if (!token) return ended(false);
   $("#app").hidden = false;
-  load().catch((e) => {
+  load().then(() => loadTaught()).catch((e) => {
     if (e.message !== "ended") toast(e.message, true);
   });
   document.addEventListener("visibilitychange", () => {

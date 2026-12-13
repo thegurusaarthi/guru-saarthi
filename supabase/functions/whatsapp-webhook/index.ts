@@ -43,6 +43,7 @@ Deno.serve(async (req) => {
           siteUrl: Deno.env.get("SITE_URL") ?? "https://flairbary.in",
           apiBase: `${env("SUPABASE_URL")}/functions/v1`,
           scans: s.scans,
+          practice: s.practice,
           fileLink: s.fileLink,
           keptCopies: async (studentId, limit) => {
             const { data } = await s.db.from("copies").select("drive_file_id, drive_name, created_at")

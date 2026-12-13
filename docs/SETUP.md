@@ -63,6 +63,46 @@ save → subscribe to `messages`.
 
 **Test**: send `Hi` to +1 555 653 2287 from your phone. You should get the language menu.
 
+### 3a. The 9 pm practice message (WhatsApp template)
+
+Parents on a paid plan get one message a day at 9 pm IST: a question to ask their child, the child's 2-minute fix (3
+short questions from 3 subjects, only from chapters already taught), a countdown before logged tests, and on Sundays a
+"what improved" line and the weekly mini-test. Messages outside WhatsApp's 24-hour window must be an approved template,
+so until the template below is approved the 9 pm message only reaches parents who wrote to the bot in the last 24 hours.
+
+1. In WhatsApp Manager → Message templates → Create template: category **Utility**, name `nightly_practice`, language
+   English. Body (keep the wording about the child's checked papers, so Meta treats it as an account update and not
+   marketing):
+
+   ```
+   Today's practice for {{1}}, from papers checked so far.
+
+   Ask tonight: {{2}}
+
+   2-minute fix (reply with the answers): {{3}}
+
+   {{4}}
+
+   Reply PRACTICE OFF to stop these messages.
+   ```
+
+   Sample values: `Riya` · `Riya (Maths): Why is 3/4 bigger than 2/3?` · `1. Maths: Which is bigger, 0.5 or 0.45? Why?`
+   · `Stuck on homework? Send a photo or a voice note and ask.`
+2. Add the same template name in Marathi (`mr`) and Hindi (`hi`) with the body translated (parents get their report
+   language).
+3. When approved: GitHub → Settings → Secrets and variables → Actions → **Variables** → `WA_TEMPLATE_NIGHTLY` =
+   `nightly_practice`, then run "Deploy to Supabase". (Optional: `WA_TEMPLATE_NIGHTLY_SUNDAY` for a separate Sunday
+   template with the same four parameters.)
+4. If Meta later moves the template to **Marketing**, it costs about ₹0.86 per message instead of about ₹0.115; reword
+   it as an update about the child's checked papers and submit it again.
+
+Teachers tell Flairbary what has been taught: checked papers and approved Paper Maker papers count by themselves;
+teachers can add chapters on WhatsApp (`taught maths Fractions, Decimals`, add `std 8` if they teach several standards),
+log a test (`test maths 20 dec Fractions`), and on the trial class page tick chapters and add the next test. Parents:
+`mini test` (one per child per week; the week starts Sunday 12:00 am IST), `practice off` / `practice on`. A teacher can
+mark a question as needing exact wording with `exact 3` (or the Exact tick on the class page); all other answers are
+marked for the idea, in the student's own words.
+
 ## 4. Admin page
 
 Open flairbary.in/admin.html and sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD` (the first deploy after adding them

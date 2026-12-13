@@ -2,6 +2,7 @@
 
 import { SupabaseScans } from "./supabase_scan.ts";
 import { SupabaseAdmins, SupabaseTrials } from "./supabase_admin.ts";
+import { SupabasePractice } from "./supabase_practice.ts";
 import { GoogleDrive, SupabaseDriveSettings } from "./drive.ts";
 import { signFileLink } from "./files.ts";
 import { GeminiProvider } from "./ai.ts";
@@ -230,9 +231,17 @@ export function services() {
   const businessNumber = Deno.env.get("WHATSAPP_DISPLAY_NUMBER") ?? undefined;
   const admins = new SupabaseAdmins(db);
   const trials = new SupabaseTrials(db);
+  const practice = new SupabasePractice(db);
+  // Approved WhatsApp templates for the 9 pm message; until set, it goes as free text (24-hour window only).
+  const templates = {
+    nightly: Deno.env.get("WA_TEMPLATE_NIGHTLY") || undefined,
+    nightlySunday: Deno.env.get("WA_TEMPLATE_NIGHTLY_SUNDAY") || undefined,
+  };
   return {
     admins,
     trials,
+    practice,
+    templates,
     db,
     wa,
     repo,

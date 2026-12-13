@@ -3,7 +3,26 @@
 
 import { type Accounts, type Division, hashToken, newToken } from "./accounts.ts";
 import { SCAN_LINK_DAYS, type ScanStore } from "./scan_api.ts";
-import { academicYearEnd, divisionAllowance, monthStartIST, teacherAllowance, teacherIsPro } from "./billing.ts";
+import {
+  academicYearEnd,
+  dayIST,
+  divisionAllowance,
+  monthStartIST,
+  teacherAllowance,
+  teacherIsPro,
+} from "./billing.ts";
+import {
+  countdownDate,
+  looksLikeAnswers,
+  parseDay,
+  type PracticeStore,
+  type Scope,
+  splitTopics,
+  subjectLabel,
+  takeStandard,
+  weekStartIST,
+} from "./practice.ts";
+import { coveredSubjects } from "./practice_jobs.ts";
 import { LANG_NAMES, subjectName, t } from "./i18n.ts";
 import type { MediaStore, Repo } from "./repo.ts";
 import {
@@ -35,6 +54,8 @@ export interface EngineDeps {
   scans?: ScanStore;
   /** Download link for a copy kept in Google Drive. */
   fileLink?: (fileId: string, name: string) => Promise<string>;
+  /** Value between tests: taught topics, tests, the 9 pm practice and mini-tests. */
+  practice?: PracticeStore;
   /** Copies kept in Drive for a student (newest first). */
   keptCopies?: (
     studentId: string,
@@ -527,6 +548,9 @@ async function teacherFlow(
     await repo.enqueue("send_teacher_pro", { teacher_id: teacher.id, contact_id: contact.id });
     return [];
   }
+  if (deps.practice && /^(taught|test|exact)\b/.test(lower)) {
+    return await teacherPracticeCommand(teacher, body, lang, to, now(), deps);
+  }
   if (lower === "sheet") {
     const paper = await repo.latestPaper(teacher.id);
     if (!paper) return [text(to, t(lang, "need_paper"))];
@@ -977,6 +1001,27 @@ async function parentFlow(
     const courseSubject = degree && caption
       ? (link.course_subjects ?? []).find((c) => c.toLowerCase() === caption.toLowerCase()) ?? null
       : null;
+    const mini = sd.mini as { id: string } | undefined;
+    if (!subject && !courseSubject && mini && !open && deps.practice) {
+      // Photos of this week's mini-test answers.
+      const mt = await deps.practice.getMiniTest(mini.id);
+      if (mt && mt.status === "sent") {
+        const school = (SUBJECTS as string[]).includes(mt.subject_key);
+        const copy = await repo.createCopy({
+          uploaded_by: contact.id,
+          source: "parent",
+          student_id: mt.student_id,
+          subject: school ? mt.subject_key as Subject : null,
+          subject_name: school ? null : mt.subject_key,
+          page_paths: [path],
+          mini_test_id: mt.id,
+        });
+        await deps.practice.updateMiniTest(mt.id, { status: "submitted", copy_id: copy.id });
+        await repo.updateContact(contact.id, { state_data: { open: { id: copy.id, pages: 1 } } });
+        const st = await repo.getStudentById(mt.student_id);
+        return [text(to, t(lang, "copy_started", { roll: st?.roll_no ?? "", n: 1 }))];
+      }
+    }
     if (subject || courseSubject) {
       if (subject && !link.subjects.includes(subject)) return [subjectsPrompt(to, lang, "school", [])];
       const copy = await repo.createCopy({
@@ -1097,6 +1142,10 @@ async function parentFlow(
     await repo.enqueue("delete_request", { contact_id: contact.id });
     return [text(to, t(lang, "delete_requested"))];
   }
+  if (deps.practice) {
+    const out = await parentPracticeCommand(parent.id, contact, links, subscribed, msg, body, lower, lang, now, deps);
+    if (out) return out;
+  }
   // Anything else from a parent on a paid plan is a question for the study helper.
   if (subscribed && body.length >= 2) {
     await repo.enqueue("assistant_reply", {
@@ -1108,4 +1157,200 @@ async function parentFlow(
     return [];
   }
   return [text(to, t(lang, "help_parent"))];
+}
+
+// ---------- value between tests: parent and teacher commands ----------
+
+async function parentPracticeCommand(
+  parentId: string,
+  contact: Contact,
+  links: Awaited<ReturnType<Repo["getParentLinks"]>>,
+  subscribed: boolean,
+  msg: InMsg,
+  body: string,
+  lower: string,
+  lang: Lang,
+  now: Date,
+  deps: EngineDeps,
+): Promise<OutMsg[] | null> {
+  const store = deps.practice!;
+  const to = contact.wa_id;
+  if (lower === "practice off" || lower === "stop practice") {
+    await store.setNightlyOff(parentId, true);
+    return [text(to, t(lang, "practice_off"))];
+  }
+  if (lower === "practice on" || lower === "start practice") {
+    await store.setNightlyOff(parentId, false);
+    return [text(to, t(lang, "practice_on"))];
+  }
+  const wantsMini = ["mini test", "minitest", "mini-test", "mini", "मिनी टेस्ट", "छोटी चाचणी"].includes(lower) ||
+    Boolean(msg.replyId?.startsWith("mini:"));
+  if (wantsMini) {
+    if (!subscribed) return [text(to, t(lang, "need_plan"))];
+    // The first child with a plan.
+    let child: (typeof links)[number] | undefined;
+    for (const l of links) {
+      if (await deps.repo.hasActiveSubscription(parentId, l.student.id)) {
+        child = l;
+        break;
+      }
+    }
+    if (!child) return [text(to, t(lang, "need_plan"))];
+    const student = child.student;
+    const name = student.display_name ?? `Roll ${student.roll_no}`;
+    const week = weekStartIST(now);
+    const existing = await store.miniTest(student.id, week);
+    if (existing && existing.status !== "failed") return [text(to, t(lang, "mini_used"))];
+    const plan = (await store.planOf(parentId, student.id)) ?? "s_all";
+    const subjects = await coveredSubjects(parentId, student, plan, deps);
+    const taught = await store.taught(student.id);
+    const ready = subjects.filter((s) => taught.some((x) => x.subject_key.toLowerCase() === s.toLowerCase()));
+    if (!ready.length) return [text(to, t(lang, "mini_none"))];
+    const picked = msg.replyId?.startsWith("mini:")
+      ? ready.find((s) => s === msg.replyId!.slice(5)) ?? null
+      : ready.length === 1
+      ? ready[0]
+      : null;
+    if (!picked) {
+      return [{
+        kind: "list",
+        to,
+        body: t(lang, "mini_pick", { child: name }),
+        button: "Choose subject",
+        rows: ready.slice(0, 10).map((s) => ({ id: `mini:${s}`, title: subjectLabel(lang, s) })),
+      }];
+    }
+    let mt = existing;
+    if (mt) await store.updateMiniTest(mt.id, { subject_key: picked, status: "making", questions: [], scheme: null });
+    else {mt = await store.createMiniTest({
+        student_id: student.id,
+        parent_id: parentId,
+        week_start: week,
+        subject_key: picked,
+      });}
+    if (!mt) return [text(to, t(lang, "mini_used"))];
+    await deps.repo.enqueue("mini_test_make", { mini_test_id: mt.id, contact_id: contact.id });
+    return [text(to, t(lang, "mini_making", { child: name, subject: subjectLabel(lang, picked) }))];
+  }
+  // A reply to tonight's 2-minute fix.
+  if (subscribed && body && !msg.replyId && looksLikeAnswers(body)) {
+    const set = await store.openSet(parentId, new Date(now.getTime() - 26 * 3600e3).toISOString());
+    if (set) {
+      await deps.repo.enqueue("practice_check", {
+        parent_id: parentId,
+        sent_on: set.sent_on,
+        contact_id: contact.id,
+        text: body.slice(0, 2000),
+      });
+      return [];
+    }
+  }
+  return null;
+}
+
+/** First word(s) as a subject: a degree course subject of the teacher's class, or a school subject. */
+async function subjectPrefix(
+  teacher: Teacher,
+  text: string,
+  deps: EngineDeps,
+): Promise<{ key: string; rest: string } | null> {
+  if (teacher.current_division_id) {
+    const d = await deps.accounts.getDivision(teacher.current_division_id);
+    const course = d ? await deps.accounts.courseSubjects(d.institution_id, d.standard_label) : [];
+    const hit = course.sort((a, b) => b.length - a.length).find((c) => text.toLowerCase().startsWith(c.toLowerCase()));
+    if (hit) return { key: hit, rest: text.slice(hit.length).trim() };
+  }
+  const [first, ...more] = text.split(/\s+/);
+  const subject = first ? subjectFromText(first) : null;
+  return subject ? { key: subject, rest: more.join(" ").trim() } : null;
+}
+
+async function teacherPracticeCommand(
+  teacher: Teacher,
+  body: string,
+  lang: Lang,
+  to: string,
+  now: Date,
+  deps: EngineDeps,
+): Promise<OutMsg[]> {
+  const store = deps.practice!;
+  const m = body.trim().match(/^(taught|test|exact)\b\s*([\s\S]*)$/i)!;
+  const cmd = m[1].toLowerCase();
+  const rest = m[2].trim();
+
+  if (cmd === "exact") {
+    const q = rest.replace(/^q\.?\s*/i, "").trim().toLowerCase();
+    if (!q) return [text(to, t(lang, "exact_usage"))];
+    const paper = await deps.repo.latestPaper(teacher.id);
+    if (!paper?.scheme) return [text(to, t(lang, "need_paper"))];
+    const item = paper.scheme.find((i) => i.q.toLowerCase().replace(/^q\.?\s*/, "") === q);
+    if (!item) return [text(to, t(lang, "exact_usage"))];
+    item.exact = !item.exact;
+    await deps.repo.updatePaper(paper.id, { scheme: paper.scheme });
+    return [text(to, t(lang, "exact_set", { q: item.q.replace(/^q\.?\s*/i, ""), state: item.exact ? "ON" : "OFF" }))];
+  }
+
+  const { std, rest: text2 } = takeStandard(rest);
+  let scope: Scope;
+  let where: string;
+  if (teacher.institution_id) {
+    if (!teacher.current_division_id) return [text(to, t(lang, "need_class"))];
+    const d = await deps.accounts.getDivision(teacher.current_division_id);
+    scope = { division_id: teacher.current_division_id };
+    where = d ? `${d.standard_label}${d.name}` : "class";
+  } else {
+    const s = std ?? (teacher.standards.length === 1 ? String(teacher.standards[0]) : null);
+    scope = { teacher_id: teacher.id, standard: s };
+    where = s ? `Std ${s}` : "all standards";
+  }
+
+  if (cmd === "taught") {
+    if (!text2) {
+      const rows = await store.listTaught(scope);
+      if (!rows.length) return [text(to, t(lang, "taught_none", { scope: where }))];
+      const by = new Map<string, string[]>();
+      for (const r of rows) by.set(r.subject_key, [...(by.get(r.subject_key) ?? []), r.topic]);
+      const list = [...by.entries()].map(([k, v]) => `• ${subjectLabel(lang, k)}: ${v.join(", ")}`).join("\n");
+      return [text(to, t(lang, "taught_list", { scope: where, list }).slice(0, 3900))];
+    }
+    const subj = await subjectPrefix(teacher, text2, deps);
+    const topics = subj ? splitTopics(subj.rest) : [];
+    if (!subj || !topics.length) return [text(to, t(lang, "taught_usage"))];
+    await store.addTaught(scope, subj.key, topics, "teacher");
+    return [
+      text(
+        to,
+        t(lang, "taught_added", { scope: where, subject: subjectLabel(lang, subj.key), topics: topics.join(", ") }),
+      ),
+    ];
+  }
+
+  // test <subject> <date> <chapters>
+  const subj = await subjectPrefix(teacher, text2, deps);
+  if (!subj) return [text(to, t(lang, "test_usage"))];
+  const today = dayIST(now);
+  const words = subj.rest.split(/\s+/).filter(Boolean);
+  let day: string | null = null;
+  let used = 0;
+  for (const n of [2, 1]) {
+    if (words.length >= n) {
+      day = parseDay(words.slice(0, n).join(" "), today);
+      if (day) {
+        used = n;
+        break;
+      }
+    }
+  }
+  if (!day || day < today) return [text(to, t(lang, "test_usage"))];
+  const chapters = splitTopics(words.slice(used).join(" "));
+  await store.addTest(scope, subj.key, day, chapters);
+  if (chapters.length) await store.addTaught(scope, subj.key, chapters, "test");
+  return [text(
+    to,
+    t(lang, "test_added", {
+      subject: subjectLabel(lang, subj.key),
+      date: countdownDate(lang, day),
+      chapters: chapters.length ? ` (${chapters.join(", ")})` : "",
+    }),
+  )];
 }

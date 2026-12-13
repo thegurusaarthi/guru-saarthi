@@ -8,6 +8,8 @@ import type { Copy, Paper, Repo } from "./repo.ts";
 import { SCAN_LINK_DAYS, type ScanStore } from "./scan_api.ts";
 import type { ScanSession } from "./scan.ts";
 import { type Board, BOARDS, type MarkingResult, type Subject, SUBJECTS } from "./types.ts";
+import { dayIST } from "./billing.ts";
+import type { PracticeStore } from "./practice.ts";
 
 export const TRIAL_DAYS = 7;
 export const MAX_STUDENTS = 150;
@@ -75,6 +77,10 @@ export interface TrialDeps {
   siteUrl: string;
   /** Supabase functions base, for scan and check-and-fix links. */
   apiBase: string;
+  /** Taught topics and logged tests (value between tests). */
+  practice?: PracticeStore;
+  /** Syllabus chapters for the tick-list (cached; written once by the AI). */
+  syllabus?: (board: Board | null, standard: string, subject: string) => Promise<string[]>;
 }
 
 // ---------- helpers ----------
@@ -281,7 +287,14 @@ function paperView(p: PaperRow, copies: CopyRow[]) {
     board: p.board,
     question_pages: p.question_image_paths.length,
     key_pages: p.key_image_paths.length,
-    scheme: scheme?.map((s) => ({ q: s.q, max: s.max, type: s.type, points: s.points.slice(0, 4) })) ?? null,
+    scheme: scheme?.map((s) => ({
+      q: s.q,
+      max: s.max,
+      type: s.type,
+      points: s.points.slice(0, 4),
+      topic: s.topic ?? null,
+      exact: Boolean(s.exact),
+    })) ?? null,
     scheme_total: scheme ? scheme.reduce((n, s) => n + s.max, 0) : null,
     scheme_approved: p.scheme_approved,
     copies: {
@@ -387,9 +400,12 @@ export async function classAction(token: string, action: string, b: Record<strin
       const p = await ownPaper(t, b.paper_id, d);
       if (!p.scheme) throw new ClassError(409, "The marking scheme is not ready yet.");
       const maxes = (b.max ?? {}) as Record<string, unknown>;
+      const exact = (b.exact ?? {}) as Record<string, unknown>;
       const scheme = p.scheme.map((s) => {
         const v = Number(maxes[s.q]);
-        return Number.isFinite(v) && v > 0 && v <= 100 ? { ...s, max: Math.round(v * 2) / 2 } : s;
+        const item = Number.isFinite(v) && v > 0 && v <= 100 ? { ...s, max: Math.round(v * 2) / 2 } : { ...s };
+        if (s.q in exact) item.exact = exact[s.q] === true;
+        return item;
       });
       await repo.updatePaper(p.id, { scheme, scheme_approved: true });
       return { ok: true, total: scheme.reduce((n, s) => n + s.max, 0) };
@@ -520,6 +536,69 @@ export async function classAction(token: string, action: string, b: Record<strin
       await repo.enqueue("send_report", { copy_id: copy.id });
       return { ok: true };
     }
+
+    // ---------- what the class has been taught, and the next test ----------
+    case "taught": {
+      if (!d.practice) return { taught: [], tests: [], subjects: SUBJECTS };
+      const scope = classScope(t);
+      const [taught, tests] = await Promise.all([
+        d.practice.listTaught(scope),
+        d.practice.listTests(scope, dayIST(d.now)),
+      ]);
+      return { taught, tests, subjects: SUBJECTS, standard: t.standard, board: t.board };
+    }
+    case "syllabus": {
+      const subject = String(b.subject ?? "");
+      if (!SUBJECTS.includes(subject as Subject)) throw new ClassError(400, "Choose a subject.");
+      if (!d.syllabus || !t.standard) return { topics: [] };
+      return { topics: await d.syllabus(t.board, String(t.standard), subjectLabelEn(subject as Subject)) };
+    }
+    case "taught_set": {
+      if (!d.practice) throw new ClassError(400, "not available");
+      const subject = String(b.subject ?? "");
+      if (!SUBJECTS.includes(subject as Subject)) throw new ClassError(400, "Choose a subject.");
+      const topic = str(b.topic, 60);
+      if (!topic) throw new ClassError(400, "Type the chapter.");
+      if (b.taught === false) await d.practice.removeTaught(classScope(t), subject, topic);
+      else await d.practice.addTaught(classScope(t), subject, [topic], "teacher");
+      return { ok: true };
+    }
+    case "test_add": {
+      if (!d.practice) throw new ClassError(400, "not available");
+      const subject = String(b.subject ?? "");
+      if (!SUBJECTS.includes(subject as Subject)) throw new ClassError(400, "Choose a subject.");
+      const day = String(b.date ?? "");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < dayIST(d.now)) {
+        throw new ClassError(400, "Choose a date from today on.");
+      }
+      const chapters = String(b.chapters ?? "").split(/[,;\n]/).map((x) => x.trim()).filter(Boolean).slice(0, 12);
+      const test = await d.practice.addTest(classScope(t), subject, day, chapters);
+      if (chapters.length) await d.practice.addTaught(classScope(t), subject, chapters, "test");
+      return test;
+    }
+    case "test_remove": {
+      if (!d.practice) throw new ClassError(400, "not available");
+      await d.practice.removeTest(classScope(t), String(b.id ?? ""));
+      return { ok: true };
+    }
   }
   throw new ClassError(400, "unknown action");
 }
+
+/** Taught topics and tests of a trial class: the teacher's standard (or every standard). */
+function classScope(t: Trial) {
+  return { teacher_id: t.teacher_id, standard: t.standard ? String(t.standard) : null };
+}
+
+/** Subject names as Paper Maker uses them, so both share the cached syllabus. */
+const PM_NAMES: Record<Subject, string> = {
+  english: "English",
+  hindi: "Hindi",
+  marathi: "Marathi",
+  sanskrit: "Sanskrit",
+  science: "Science",
+  maths: "Mathematics",
+  history: "History",
+  geography: "Geography",
+};
+const subjectLabelEn = (s: Subject) => PM_NAMES[s];

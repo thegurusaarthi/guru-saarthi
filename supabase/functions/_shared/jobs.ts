@@ -35,6 +35,15 @@ import { type Lang, type OutMsg, type SchemeItem, SUBJECTS } from "./types.ts";
 import type { PlanCode } from "./billing.ts";
 import type { ScanStore } from "./scan_api.ts";
 import { jobScanSort } from "./scan_jobs.ts";
+import type { PracticeStore } from "./practice.ts";
+import {
+  jobMiniTestMake,
+  jobNightlyFanout,
+  jobNightlyParent,
+  jobPracticeCheck,
+  miniTestScheme,
+  recordCopyTopics,
+} from "./practice_jobs.ts";
 
 export interface Sender {
   send(msg: OutMsg): Promise<void>;
@@ -80,6 +89,10 @@ export interface JobDeps {
   businessNumber?: string;
   /** Flairbary Scan sessions. */
   scans?: ScanStore;
+  /** Value between tests: taught topics, the 9 pm practice, mini-tests (practice.ts). */
+  practice?: PracticeStore;
+  /** Approved WhatsApp template names for the 9 pm message (free text is used until they exist). */
+  templates?: { nightly?: string; nightlySunday?: string };
   /** Extra DB operations the Repo interface does not cover. */
   ops: {
     createSubscription(s: {
@@ -192,6 +205,14 @@ export async function runJob(kind: string, payload: Record<string, unknown>, dep
       return await jobScanSort(payload.session_id as string, Boolean(payload.final), deps);
     case "delete_request":
       return await deps.ops.deleteParentData(payload.contact_id as string);
+    case "nightly_fanout":
+      return await jobNightlyFanout(deps);
+    case "nightly_parent":
+      return await jobNightlyParent(payload, deps);
+    case "practice_check":
+      return await jobPracticeCheck(payload, deps);
+    case "mini_test_make":
+      return await jobMiniTestMake(payload, deps);
     default:
       throw new Error(`unknown job ${kind}`);
   }
@@ -210,6 +231,7 @@ async function jobDraftScheme(paperId: string, deps: JobDeps) {
   );
   await repo.updatePaper(paperId, {
     scheme: drafted.items,
+    title: drafted.title || null,
     board: drafted.board,
     standard: drafted.standard,
     subject: drafted.subject,
@@ -219,14 +241,16 @@ async function jobDraftScheme(paperId: string, deps: JobDeps) {
   const { wa } = await waOf(repo, teacher.contact_id);
   const total = drafted.items.reduce((s, i) => s + i.max, 0);
   const lines = drafted.items.slice(0, 25).map((i) =>
-    `${i.q} (${i.max}) ${i.type}: ${i.points.join("; ").slice(0, 90)}`
+    `${i.q} (${i.max}) ${i.type}${i.exact ? ", exact wording" : ""}: ${i.points.join("; ").slice(0, 90)}`
   );
   await sender.send({
     kind: "buttons",
     to: wa,
-    body: `${drafted.title || "Paper"} · ${drafted.board ?? ""} Std ${drafted.standard ?? ""} ${
-      drafted.subject ?? ""
-    } · ${total} marks\n\n${lines.join("\n")}`.slice(0, 1000),
+    body:
+      `${drafted.title || "Paper"} · ${drafted.board ?? ""} Std ${drafted.standard ?? ""} ${
+        drafted.subject ?? ""
+      } · ${total} marks\n\n${lines.join("\n")}`.slice(0, 860) +
+      "\n\nAnswers in the student's own words get full marks when the idea is right. To need exact wording for a question (definitions), send *exact 3*.",
     buttons: [{ id: `scheme_ok:${paperId}`, title: "Approve ✅" }],
   });
 }
@@ -275,7 +299,7 @@ async function jobMarkCopy(
   const teacherId = paper?.teacher_id ?? student?.teacher_id ?? null;
   const teacher = teacherId ? await repo.getTeacher(teacherId) : null;
 
-  let scheme: SchemeItem[] | null = paper?.scheme ?? null;
+  let scheme: SchemeItem[] | null = paper?.scheme ?? (await miniTestScheme(copy, deps));
   let board = paper?.board ?? student?.board ?? null;
   let standard = paper?.standard ?? student?.standard ?? null;
   let subject = paper?.subject ?? copy.subject ?? null;
@@ -354,6 +378,9 @@ async function jobMarkCopy(
     total: out.result.total,
     max_total: out.result.max_total,
   });
+
+  if (copy.mini_test_id) await deps.practice?.updateMiniTest(copy.mini_test_id, { status: "marked", copy_id: copyId });
+  else await recordCopyTopics(copy, paper, scheme, deps);
 
   if (copy.source === "teacher" && student) {
     await sender.send({ kind: "text", to: uploader.wa, body: teacherSummary(student.roll_no, out.result) });

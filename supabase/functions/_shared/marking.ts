@@ -124,6 +124,17 @@ interface RawMarking {
   practice_questions: string[];
 }
 
+/** How answers are judged: the concept, not the wording (see the "between tests" plan). Exported for tests. */
+export const MARKING_RULES = `How to judge answers:
+- Give full marks when the idea is right and complete, whatever the wording, order or sentence length. Synonyms, the student's own examples and simpler language all count.
+- Mark by points: give the marks for each idea in "points" that the answer shows, so a half-right answer gets part marks.
+- Do not take marks off for wording that differs from the key, for extra correct information, or (outside language subjects) for spelling and grammar, as long as the meaning is clear.
+- Do take marks off for a wrong or missing idea, cause and effect mixed up, or a statement that contradicts the key.
+- These must still be exact: dates, names, numbers, units, formulas, chemical equations, map work, and any question marked "exact": true (definitions or terms the board expects word for word).
+- Maths and numericals: give marks for the method as well as the answer; accept any correct method, not only the key's; if an early slip carries forward, later steps done correctly on the wrong number still earn their method marks.
+- Language subjects (English, Hindi, Marathi, Sanskrit): grammar, spelling and expression count where the question tests them; comprehension and writing tasks are judged on meaning and quality, not on matching a sample answer.
+- If you are not sure whether the student's wording shows the idea, give your best mark with confidence below 0.7 so the teacher checks it. Do not guess with high confidence.`;
+
 export function roundHalf(n: number): number {
   return Math.round(n * 2) / 2;
 }
@@ -146,13 +157,16 @@ export async function markCopy(ai: AIProvider, ctx: MarkContext): Promise<Markin
     purpose: "mark",
     system: `You are an experienced ${board} examiner for Std ${ctx.standard ?? "5-12"} ${
       ctx.subject ?? ""
-    }. You mark strictly by the marking scheme, give step marks the way board examiners do, use only whole or half marks, and never give more than the maximum. You mark only what the student wrote (the transcription), never what they probably meant. Write feedback in simple English for a parent.`,
+    }. You mark for understanding: students write answers in their own words, so the marking scheme lists the ideas each answer needs, not words to match. You give step marks the way board examiners do, use only whole or half marks, and never give more than the maximum. You mark only what the student wrote (the transcription), never what they probably meant. Write feedback in simple English for a parent.`,
     prompt: [
-      `Marking scheme (JSON):\n${JSON.stringify(ctx.scheme)}`,
+      `Marking scheme (JSON). "points" are the ideas that earn marks; "exact": true means the teacher wants exact wording for that question:\n${
+        JSON.stringify(ctx.scheme)
+      }`,
+      MARKING_RULES,
       `Student's answers as transcribed (JSON; [?] = unreadable word):\n${JSON.stringify(ctx.readings)}`,
       `Past corrections by teachers for similar questions. Follow them where they apply:\n${memoryText}`,
       `This teacher's marking preferences:\n${rules}`,
-      'For every scheme question return {"q", "awarded", "confidence" (0-1, how sure you are of the mark), "lost" (one short sentence: where marks were lost, empty if full marks), "good" (one short sentence)}. If an answer is missing, award 0 with confidence 1.',
+      'For every scheme question return {"q", "awarded", "confidence" (0-1, how sure you are of the mark), "lost" (one short sentence saying what was missing or wrong, e.g. "Explained what photosynthesis makes, but not that it needs sunlight"; empty if full marks), "good" (one short sentence)}. If an answer is missing, award 0 with confidence 1.',
       'Also return "handwriting_score" (1-5, legibility and presentation), "weakest_topic" (a few words) and "practice_questions" (3 short questions on the weakest topic, at the same level).',
       'Return JSON {"marks": [...], "handwriting_score": n, "weakest_topic": "...", "practice_questions": [...]}.',
     ].join("\n\n"),
@@ -279,7 +293,7 @@ export async function draftScheme(
   questionPages: ImagePart[],
   keyPages: ImagePart[],
 ): Promise<DraftedScheme> {
-  return await ai.json<DraftedScheme>({
+  const d = await ai.json<DraftedScheme>({
     role: "mark",
     purpose: "scheme",
     system:
@@ -287,12 +301,26 @@ export async function draftScheme(
     prompt: [
       `The first ${questionPages.length} image(s) are the question paper.`,
       keyPages.length
-        ? `The next ${keyPages.length} image(s) are the teacher's answer key; follow it exactly.`
+        ? `The next ${keyPages.length} image(s) are the teacher's answer key. Use it for the ideas and facts each answer needs and for the marks; students will write in their own words, so turn each model answer into its points rather than copying its sentences.`
         : "There is no answer key; write the expected points yourself.",
       'Identify board ("STATE", "CBSE" or "ICSE", or null), standard (5-12 or null), subject (one of english, hindi, marathi, sanskrit, science, maths, history, geography; or null) and a short title.',
-      'For every question return {"q": label as printed, "max": marks, "type": one of mcq, short, long, numerical, diagram, map, construction, essay, grammar, translation, "question": question text, "points": ordered list of what earns marks, each ending with its marks like "(1)"}.',
+      'For every question return {"q": label as printed, "max": marks, "type": one of mcq, short, long, numerical, diagram, map, construction, essay, grammar, translation, "question": question text, "topic": the chapter or topic it tests in 2 to 5 words, "exact": true only for definitions or terms the board expects word for word (otherwise false), "points": ordered list of the ideas that earn marks, each written as the idea (not a sentence to copy) and ending with its marks like "(1)"}.',
       'Return JSON {"board", "standard", "subject", "title", "items": [...]}.',
     ].join("\n"),
     images: [...questionPages, ...keyPages],
   });
+  return { ...d, items: cleanScheme(d.items ?? []) };
+}
+
+/** Tidies AI scheme items: whole or half marks, a short topic, and "exact" only when explicitly true. */
+export function cleanScheme(items: SchemeItem[]): SchemeItem[] {
+  return items.map((i) => ({
+    q: String(i.q),
+    max: roundHalf(Number(i.max) || 0),
+    type: String(i.type ?? "short"),
+    ...(i.question ? { question: String(i.question) } : {}),
+    points: (i.points ?? []).map(String),
+    ...(i.topic ? { topic: String(i.topic).trim().slice(0, 60) } : {}),
+    exact: i.exact === true,
+  }));
 }

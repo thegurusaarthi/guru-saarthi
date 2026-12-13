@@ -83,6 +83,10 @@
   .edit { display: block; margin-top: 4px; border: 0; background: none; color: var(--lagoon-ink); font-weight: 700; padding: 2px 0; cursor: pointer; text-decoration: underline; }
   .pages { display: flex; gap: 8px; overflow-x: auto; padding: 8px 0; }
   .pages img { height: 260px; border-radius: 10px; border: 1px solid var(--line); }
+  .ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 12px; margin: 10px 0; }
+  .ticks label { display: flex; gap: 8px; align-items: center; font-weight: 400; }
+  .ticks input { width: 20px; height: 20px; flex: none; }
+  .ex { width: 20px; height: 20px; }
   .ended { max-width: 520px; margin: 70px auto; text-align: center; padding: 18px; }
   .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--sea); color: #fff; padding: 10px 18px; border-radius: 999px; font-weight: 600; z-index: 9; max-width: 92vw; text-align: center; }
   .toast.bad { background: #a32121; }
@@ -145,6 +149,22 @@
   <section class="step" id="s4">
     <header><span class="num"><span>4</span></span><h2>Marks</h2><span class="state" id="s4state"></span></header>
     <div id="results"><p class="muted">Marks appear here as copies are checked, usually within a few minutes of scanning.</p></div>
+  </section>
+
+  <section class="step" id="taughtCard">
+    <header><h2>Chapters taught and the next test</h2></header>
+    <p class="muted">Parents on a paid plan get a short practice every evening, only from chapters your class has already done. Chapters in checked papers count by themselves; tick the others here.</p>
+    <div class="row"><label>Subject <select id="tSubject"></select></label></div>
+    <div id="tList" class="ticks"></div>
+    <div class="row" style="margin-top:8px"><input id="tNew" maxlength="60" placeholder="Another chapter, e.g. Fractions" aria-label="Chapter name"><button class="btn alt small" id="tAdd">Add</button></div>
+    <h3 style="margin:18px 0 6px">Next test</h3>
+    <div id="tests" class="muted"></div>
+    <div class="grid2">
+      <label>Subject<select id="xSubject"></select></label>
+      <label>Date<input id="xDate" type="date"></label>
+      <label style="grid-column:1/-1">Chapters <small>separated by commas</small><input id="xChapters" maxlength="300" placeholder="Fractions, Decimals"></label>
+    </div>
+    <p><button class="btn alt" id="xAdd">Add the test</button> <span class="muted" style="font-size:14px">Parents get a short revision plan in the 5 days before.</span></p>
   </section>
 
   <p class="muted" style="text-align:center;font-size:14px">Questions? Write to help@flairbary.in or call +91 98205 43299.</p>

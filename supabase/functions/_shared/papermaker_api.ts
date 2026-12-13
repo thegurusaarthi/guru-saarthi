@@ -18,6 +18,7 @@ import {
   tuitionAccess,
   validateSpec,
 } from "./papermaker.ts";
+import type { PracticeStore } from "./practice.ts";
 import type { Repo } from "./repo.ts";
 import { type Board, type SchemeItem, SUBJECTS } from "./types.ts";
 
@@ -60,6 +61,8 @@ export interface ApiDeps {
   store: PaperStore;
   ai: AIProvider;
   now: Date;
+  /** Taught topics: a paper the teacher approves counts its topics as taught for that class. */
+  practice?: PracticeStore;
 }
 
 export class ApiError extends Error {
@@ -241,6 +244,16 @@ export async function paperMakerAction(
       });
       await d.repo.updatePaper(paper.id, { scheme: key, scheme_approved: true });
       await d.store.updateDraft(draft.id, { questions, answer_key: key, status: "approved", paper_id: paper.id });
+      if (d.practice) {
+        const scope = teacher.current_division_id
+          ? { division_id: teacher.current_division_id }
+          : teacher.institution_id
+          ? { institution_id: teacher.institution_id, standard: draft.standard }
+          : { teacher_id: teacherId, standard: draft.standard };
+        const topics = [...new Set(questions.map((q) => q.topic).filter(Boolean))];
+        await d.practice.addTaught(scope, subjectKey ?? draft.subject, topics, "papermaker", paper.id)
+          .catch((e) => console.error("taught topics", e));
+      }
       return { ...draft, questions, answer_key: key, status: "approved", paper_id: paper.id };
     }
     case "list":

@@ -225,6 +225,7 @@ export class MemoryRepo implements Repo {
       scheme_approved: false,
       division_id: f.division_id ?? null,
       subject_name: f.subject_name ?? null,
+      title: f.title ?? null,
     };
     this.papers.set(p.id, p);
     return structuredClone(p);
@@ -259,6 +260,7 @@ export class MemoryRepo implements Repo {
       subject_name: f.subject_name ?? null,
       quota_scope: null,
       priority: "instant",
+      mini_test_id: f.mini_test_id ?? null,
       created: ++counter,
       created_at: f.created_at ?? new Date(Date.UTC(2026, 11, 1) + counter * 60_000).toISOString(),
     } as Copy & { created: number; created_at: string };

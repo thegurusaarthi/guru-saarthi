@@ -2,6 +2,8 @@
 
 import { classAction, ClassError } from "../_shared/trials.ts";
 import { services } from "../_shared/env.ts";
+import { syllabusTopics } from "../_shared/papermaker.ts";
+import { SupabasePapers } from "../_shared/supabase_papers.ts";
 
 const ALLOWED = (Deno.env.get("DASHBOARD_ORIGINS") ?? "https://flairbary.in,https://www.flairbary.in").split(",");
 
@@ -35,6 +37,15 @@ Deno.serve(async (req) => {
       now: new Date(),
       siteUrl: s.siteUrl,
       apiBase: s.apiBase,
+      practice: s.practice,
+      syllabus: async (board, standard, subject) => {
+        const papers = new SupabasePapers(s.db);
+        const cached = await papers.cachedTopics(board, standard, subject);
+        if (cached) return cached;
+        const topics = await syllabusTopics(s.ai, board, standard, subject);
+        if (topics.length) await papers.saveTopics(board, standard, subject, topics);
+        return topics;
+      },
     });
     return new Response(JSON.stringify(out), { headers: h });
   } catch (e) {
