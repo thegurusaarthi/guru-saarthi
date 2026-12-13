@@ -22,3 +22,4 @@ jobs:
           echo "== admin and trials"; q "select (select count(*) from admin_users) admins, (select count(*) from trials) trials"
           echo "== schedules"; q "select jobname, schedule from cron.job order by jobname"
           echo "== between tests"; q "select (select count(*) from taught_topics) taught, (select count(*) from practice_items) items, (select count(*) from mini_tests) mini_tests, (select count(*) from nightly_targets()) nightly_targets"
+          echo "== lesson plans"; q "select proname from pg_proc where proname in ('class_question_rows', 'class_subjects') order by 1"
