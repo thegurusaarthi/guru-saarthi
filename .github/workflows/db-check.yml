@@ -20,3 +20,5 @@ jobs:
           echo "== jobs"; q "select status, count(*) from jobs group by status"
           echo "== failed jobs"; q "select kind, left(coalesce(last_error, ''), 200) as err from jobs where status = 'failed' order by id desc limit 5"
           echo "== admin and trials"; q "select (select count(*) from admin_users) admins, (select count(*) from trials) trials"
+          echo "== schedules"; q "select jobname, schedule from cron.job order by jobname"
+          echo "== between tests"; q "select (select count(*) from taught_topics) taught, (select count(*) from practice_items) items, (select count(*) from mini_tests) mini_tests, (select count(*) from nightly_targets()) nightly_targets"
