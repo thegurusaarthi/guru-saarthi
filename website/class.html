@@ -167,8 +167,17 @@
     <p><button class="btn alt" id="xAdd">Add the test</button> <span class="muted" style="font-size:14px">Parents get a short revision plan in the 5 days before.</span></p>
   </section>
 
+  <section class="step" id="lessonCard">
+    <header><h2>Lesson plan for the next class</h2></header>
+    <p class="muted">Made from this class's checked copies: the topics to teach again, the mistakes your students made, questions from your own papers, groups and homework. Part of the Teaching kit; free during your trial.</p>
+    <div class="row"><label>Subject <select id="lSubject"></select></label><button class="btn" id="lMake">Make the lesson plan</button></div>
+    <p class="muted" id="lHint" hidden>Lesson plans start after the first checked test.</p>
+    <div id="lOut"></div>
+  </section>
+
   <p class="muted" style="text-align:center;font-size:14px">Questions? Write to help@flairbary.in or call +91 98205 43299.</p>
 </main>
+<script src="lessonplan.js"></script>
 <script src="class.js"></script>
 </body>
 </html>

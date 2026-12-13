@@ -615,3 +615,19 @@ footer.site.live .wave-top { visibility: hidden; }
 .vplay.paused .i-play { display: block; }
 .vplay.paused .i-pause { display: none; }
 @media (max-width: 860px) { .demo-grid { grid-template-columns: 1fr; gap: 18px; } }
+
+/* Lesson plan sample (teachers and schools pages) */
+.lp-demo { font-size: 16px; line-height: 1.45; }
+.lp-demo p { margin: 0 0 8px; }
+.lp-demo-tabs { display: flex; gap: 6px; margin: 10px 0 12px; flex-wrap: wrap; }
+.lp-demo-tabs button { font: inherit; font-size: 15px; font-weight: 600; border: 2px solid var(--line); background: #fff; color: var(--sea);
+  border-radius: 999px; padding: 3px 14px; cursor: pointer; }
+.lp-demo-tabs button[aria-pressed="true"] { background: var(--sea); border-color: var(--sea); color: #fff; }
+.lp-demo-tabs button:focus-visible { outline: 3px solid var(--mango); outline-offset: 2px; }
+.lp-demo-time { display: flex; gap: 3px; margin: 0 0 4px; font-size: 12px; font-weight: 600; }
+.lp-demo-time span { background: var(--shallows); color: var(--sea); border-radius: 6px; padding: 5px 4px; text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.lp-demo-time span.hot { background: var(--mango); }
+.lp-demo-topic { border-left: 4px solid var(--redpen); padding-left: 10px; }
+.lp-demo-topic small { color: var(--muted); font-size: 14px; }
+.lp-demo .lp-demo-legend { font-size: 14px; color: var(--muted); margin: 0 0 12px; }

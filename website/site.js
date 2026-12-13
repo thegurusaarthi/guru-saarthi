@@ -455,6 +455,16 @@
     draw();
   }
 
+  // Lesson plan sample on the teachers and schools pages: one plan per subject.
+  for (const demo of document.querySelectorAll(".lp-demo")) {
+    demo.addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-subject]");
+      if (!b) return;
+      for (const x of demo.querySelectorAll("button[data-subject]")) x.setAttribute("aria-pressed", String(x === b));
+      for (const x of demo.querySelectorAll(".lp-demo-body")) x.hidden = x.dataset.subject !== b.dataset.subject;
+    });
+  }
+
   // ================================================================= interactive layer
 
   // Reading progress, as a thin line under the header.

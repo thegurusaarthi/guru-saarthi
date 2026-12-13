@@ -1,10 +1,16 @@
 <main class="wrap pm">
-<h1>Paper Maker</h1>
+<h1>Teaching kit</h1>
+<div class="tabs noprint" role="tablist" aria-label="Teaching kit" style="margin:10px 0 14px">
+  <button type="button" role="tab" id="tabPapers" aria-selected="true">Question papers</button>
+  <button type="button" role="tab" id="tabLessons" aria-selected="false">Lesson plans</button>
+</div>
 <p class="muted" id="status">Loading…</p>
 <div id="app"></div>
-<p class="note noprint">Private page for you, valid for 7 days. Send “paper maker” to Flairbary on WhatsApp for a new link.
-Questions are newly written for you; check every question and the answer key before you use them.</p>
+<p class="note noprint">Private page for you, valid for 7 days. Send “paper maker” or “lesson” to Flairbary on WhatsApp for a new link.
+Questions are newly written for you; check every question and the answer key before you use them. Lesson plans are made
+from your class's checked copies.</p>
 </main>
+<script src="lessonplan.js"></script>
 <style>
   .pm { padding: 32px 24px 56px; }
   .pm h1 { font-size: 28px; margin: 0 0 4px; }
@@ -53,9 +59,9 @@ Questions are newly written for you; check every question and the answer key bef
     return;
   }
   const REASONS = {
-    need_pro: "Paper Maker is an add-on for Teacher Pro. Send pro on WhatsApp first.",
-    need_addon: "Paper Maker is not on yet. Send buy paper maker on WhatsApp (₹99/month for 30 papers).",
-    standard_not_enabled: "Paper Maker is not switched on for this standard. Please ask your school office.",
+    need_pro: "The Teaching kit is an add-on for Teacher Pro. Send pro on WhatsApp first.",
+    need_addon: "The Teaching kit is not on yet. Send buy paper maker on WhatsApp (₹149/month: 30 papers a month and lesson plans).",
+    standard_not_enabled: "The Teaching kit is not switched on for this standard. Please ask your school office.",
     limit: "You have made 30 papers this month. More can be made from the 1st of next month.",
   };
   async function call(action, body = {}) {
@@ -286,6 +292,75 @@ Questions are newly written for you; check every question and the answer key bef
     }
   }
 
-  call("init").then((r) => { init = r; chooser(); }).catch((e) => { status.textContent = e.message; });
+  // ---------- lesson plans ----------
+  let lessonData = null;
+  async function lessons(auto) {
+    app.replaceChildren();
+    status.textContent = "Loading your classes…";
+    try { lessonData = lessonData || await call("lesson_classes"); } catch (e) { status.textContent = e.message; return; }
+    if (!lessonData.allowed) {
+      status.textContent = "";
+      app.append(el("div", { class: "panel" }, el("p", { class: "err" }, REASONS[lessonData.reason] || "Not available.")));
+      return;
+    }
+    status.textContent = "Made from your class's checked copies. Lesson plans don't count against your 30 papers.";
+    const classes = lessonData.classes;
+    const panel = el("div", { class: "panel noprint" }, el("h2", {}, "Class and subject"));
+    const ordered = [...classes].sort((a, b) => (b.subjects.length ? 1 : 0) - (a.subjects.length ? 1 : 0));
+    const clsSel = select(ordered.map((c) => [c.id, c.subjects.length ? c.label : `${c.label} (no checked copies yet)`]),
+      h.get("class") || ordered[0]?.id);
+    const subjSel = el("select");
+    const make = el("button", { class: "btnp", type: "button" }, "Make the lesson plan");
+    const err = el("p", { class: "err" });
+    const out = el("div");
+    const fill = () => {
+      const c = classes.find((x) => x.id === clsSel.value);
+      const subs = c ? c.subjects : [];
+      subjSel.replaceChildren(...subs.map((x) =>
+        el("option", { value: x.key }, `${x.label} (${x.copies} ${x.copies === 1 ? "copy" : "copies"})`)));
+      const want = (h.get("subject") || "").toLowerCase();
+      const hit = subs.find((x) => x.key.toLowerCase() === want || x.label.toLowerCase() === want);
+      if (hit) subjSel.value = hit.key;
+      make.disabled = !subs.length;
+      err.textContent = subs.length ? "" : "No checked copies for this class in the last four months. Plans start after the first checked test.";
+    };
+    clsSel.addEventListener("change", () => { h.delete("subject"); fill(); });
+    fill();
+    const run = async () => {
+      err.textContent = "";
+      busy(make, true, "Make the lesson plan");
+      try {
+        const plan = await call("lesson_plan", { class: clsSel.value, subject: subjSel.value });
+        const sheet = FlairbaryLesson.render(plan);
+        const actions = el("div", { class: "row noprint" },
+          el("button", { class: "btnp", type: "button", onclick: () => FlairbaryLesson.print(sheet) }, "Print / PDF"));
+        out.replaceChildren(sheet, plan.empty_reason ? "" : actions);
+        sheet.scrollIntoView({ behavior: "smooth", block: "start" });
+      } catch (e) { err.textContent = e.message; }
+      busy(make, false, "Make the lesson plan");
+    };
+    make.addEventListener("click", run);
+    if (!classes.length) {
+      panel.append(el("p", { class: "err" }, "No classes with the Teaching kit yet."));
+    } else {
+      panel.append(el("div", { class: "row" }, el("label", {}, "Class", clsSel), el("label", {}, "Subject", subjSel), make), err);
+    }
+    app.append(panel, out);
+    if (auto && !make.disabled && h.get("subject")) run();
+  }
+
+  const tabPapers = document.getElementById("tabPapers");
+  const tabLessons = document.getElementById("tabLessons");
+  function show(which, auto) {
+    tabPapers.setAttribute("aria-selected", String(which === "papers"));
+    tabLessons.setAttribute("aria-selected", String(which === "lessons"));
+    if (which === "lessons") return lessons(auto);
+    status.textContent = "Loading…";
+    (init ? Promise.resolve(init) : call("init")).then((r) => { init = r; chooser(); })
+      .catch((e) => { status.textContent = e.message; });
+  }
+  tabPapers.addEventListener("click", () => show("papers"));
+  tabLessons.addEventListener("click", () => show("lessons"));
+  show(h.get("view") === "lesson" ? "lessons" : "papers", true);
 })();
 </script>

@@ -32,6 +32,8 @@ import { checkCopyLimit } from "../supabase/functions/_shared/conversation.ts";
 import { MemoryRepo } from "./memory_repo.ts";
 import { MemoryAccounts } from "./memory_accounts.ts";
 import { MemoryScans } from "./memory_scan.ts";
+import { MemoryPractice } from "./memory_practice.ts";
+import type { LessonPlan } from "../supabase/functions/_shared/lessonplan.ts";
 
 const NOW = new Date("2026-12-13T10:00:00Z");
 
@@ -327,6 +329,17 @@ Deno.test("trial: admin creates it, teacher uses the class page, copies are chec
   assertEquals([fixed.total, fixed.to_confirm], [5, false]);
   assertEquals((await repo.getCopy(copy.id))!.status, "done");
   assertEquals(repo.corrections.length, 1);
+
+  // Lesson plan from the class's checked copies (free during the trial; no AI call).
+  const dp = { ...d, practice: new MemoryPractice(repo) };
+  const subs = await classAction(token, "lesson_subjects", {}, dp) as { subjects: unknown[] };
+  assertEquals(subs.subjects, [{ key: "science", label: "Science", copies: 1 }]);
+  const lp = await classAction(token, "lesson_plan", { subject: "science" }, dp) as LessonPlan;
+  assertEquals([lp.class_name, lp.subject, lp.focus.map((f) => [f.topic, f.lost_pct])], [
+    "Patil Classes Std 8",
+    "Science",
+    [["Question 2", 25]],
+  ]);
 
   // Another trial's link can't open this teacher's copy.
   const other = await createTrial({ teacher_name: "B", class_name: "B" }, "admin1", d);

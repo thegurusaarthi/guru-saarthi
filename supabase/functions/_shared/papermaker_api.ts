@@ -18,9 +18,10 @@ import {
   tuitionAccess,
   validateSpec,
 } from "./papermaker.ts";
-import type { PracticeStore } from "./practice.ts";
+import { LESSON_LOOKBACK_DAYS, lessonForClass } from "./lessonplan.ts";
+import type { ClassRef, PracticeStore } from "./practice.ts";
 import type { Repo } from "./repo.ts";
-import { type Board, type SchemeItem, SUBJECTS } from "./types.ts";
+import { type Board, type SchemeItem, SUBJECTS, type Teacher } from "./types.ts";
 
 export interface Draft {
   id: string;
@@ -63,6 +64,57 @@ export interface ApiDeps {
   now: Date;
   /** Taught topics: a paper the teacher approves counts its topics as taught for that class. */
   practice?: PracticeStore;
+}
+
+export interface LessonClass {
+  id: string; // "d:<division id>" or "s:<standard>"
+  label: string;
+  ref: ClassRef;
+  subjects: { key: string; label: string; copies: number }[];
+}
+
+/** Classes a teacher can make lesson plans for: Teaching kit on (tuition), or standards with the kit (schools and
+ *  colleges). Lesson plans don't count against the 30 papers a month. */
+export async function lessonClasses(
+  teacher: Teacher,
+  d: ApiDeps,
+): Promise<{ allowed: boolean; reason?: string; classes: LessonClass[] }> {
+  if (!d.practice) return { allowed: false, reason: "unavailable", classes: [] };
+  const since = new Date(d.now.getTime() - LESSON_LOOKBACK_DAYS * 864e5).toISOString();
+  const refs: { id: string; label: string; ref: ClassRef }[] = [];
+  if (teacher.institution_id) {
+    const enabled = new Set((await d.store.enabledStandards(teacher.institution_id)).map((e) => e.standard));
+    if (!enabled.size) return { allowed: false, reason: "standard_not_enabled", classes: [] };
+    for (const div of await d.accounts.listDivisions(teacher.institution_id)) {
+      if (!enabled.has(div.standard_label)) continue;
+      refs.push({
+        id: `d:${div.id}`,
+        label: `${/^\d+$/.test(div.standard_label) ? `Std ${div.standard_label}` : div.standard_label} ${div.name}`
+          .trim(),
+        ref: { teacher_id: teacher.id, division_id: div.id },
+      });
+    }
+  } else {
+    const a = tuitionAccess(teacher, 0, d.now);
+    const onTrial = !!teacher.trial_until && new Date(teacher.trial_until) > d.now;
+    if (!a.allowed && !onTrial) return { allowed: false, reason: a.reason, classes: [] };
+    for (const n of teacher.standards.length ? teacher.standards : [5, 6, 7, 8, 9, 10, 11, 12]) {
+      refs.push({ id: `s:${n}`, label: `Std ${n}`, ref: { teacher_id: teacher.id, standard: n } });
+    }
+  }
+  const classes: LessonClass[] = [];
+  for (const r of refs) {
+    const subjects = await d.practice.classSubjects(r.ref, since);
+    classes.push({
+      ...r,
+      subjects: subjects.map((x) => ({
+        key: x.subject,
+        label: SUBJECT_NAMES[x.subject] ?? x.subject,
+        copies: x.copies,
+      })),
+    });
+  }
+  return { allowed: true, classes };
 }
 
 export class ApiError extends Error {
@@ -258,6 +310,19 @@ export async function paperMakerAction(
     }
     case "list":
       return await d.store.recentDrafts(teacherId, 20);
+    case "lesson_classes":
+      return await lessonClasses(teacher, d);
+    case "lesson_plan": {
+      if (!d.practice) throw new ApiError(503, "lesson plans are not available");
+      const classes = await lessonClasses(teacher, d);
+      if (!classes.allowed) throw new ApiError(402, classes.reason ?? "not allowed");
+      const cls = classes.classes.find((c) => c.id === String(body.class ?? ""));
+      if (!cls) throw new ApiError(404, "class not found");
+      const subject = String(body.subject ?? "");
+      if (!subject) throw new ApiError(400, "subject");
+      const label = SUBJECT_NAMES[subject] ?? subject;
+      return await lessonForClass(d.practice, cls.ref, subject, cls.label, label, d.now);
+    }
     default:
       throw new ApiError(400, "unknown action");
   }

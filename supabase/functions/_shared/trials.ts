@@ -9,7 +9,8 @@ import { SCAN_LINK_DAYS, type ScanStore } from "./scan_api.ts";
 import type { ScanSession } from "./scan.ts";
 import { type Board, BOARDS, type MarkingResult, type Subject, SUBJECTS } from "./types.ts";
 import { dayIST } from "./billing.ts";
-import type { PracticeStore } from "./practice.ts";
+import { LESSON_LOOKBACK_DAYS, lessonForClass } from "./lessonplan.ts";
+import type { ClassRef, PracticeStore } from "./practice.ts";
 
 export const TRIAL_DAYS = 7;
 export const MAX_STUDENTS = 150;
@@ -581,8 +582,35 @@ export async function classAction(token: string, action: string, b: Record<strin
       await d.practice.removeTest(classScope(t), String(b.id ?? ""));
       return { ok: true };
     }
+
+    // ---------- lesson plans from the class's checked copies (part of the Teaching kit; free in the trial) ----------
+    case "lesson_subjects": {
+      if (!d.practice) return { subjects: [] };
+      const since = new Date(d.now.getTime() - LESSON_LOOKBACK_DAYS * 864e5).toISOString();
+      const rows = await d.practice.classSubjects(lessonRef(t), since);
+      return {
+        subjects: rows.map((r) => ({
+          key: r.subject,
+          label: SUBJECTS.includes(r.subject as Subject) ? subjectLabelEn(r.subject as Subject) : r.subject,
+          copies: r.copies,
+        })),
+      };
+    }
+    case "lesson_plan": {
+      if (!d.practice) throw new ClassError(400, "not available");
+      const subject = str(b.subject, 80);
+      if (!subject) throw new ClassError(400, "Choose a subject.");
+      const label = SUBJECTS.includes(subject as Subject) ? subjectLabelEn(subject as Subject) : subject;
+      const named = t.standard && new RegExp(`\\b(std|class|standard)\\.?\\s*${t.standard}\\b`, "i").test(t.class_name);
+      const cls = t.standard && !named ? `${t.class_name} · Std ${t.standard}` : t.class_name;
+      return await lessonForClass(d.practice, lessonRef(t), subject, cls, label, d.now);
+    }
   }
   throw new ClassError(400, "unknown action");
+}
+
+function lessonRef(t: Trial): ClassRef {
+  return { teacher_id: t.teacher_id, standard: t.standard };
 }
 
 /** Taught topics and tests of a trial class: the teacher's standard (or every standard). */

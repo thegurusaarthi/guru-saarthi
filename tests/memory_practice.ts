@@ -1,6 +1,8 @@
 // In-memory PracticeStore for tests (same matching rules as the SQL functions).
 
+import type { QRow } from "../supabase/functions/_shared/lessonplan.ts";
 import type {
+  ClassRef,
   MiniTest,
   Mistake,
   NewItem,
@@ -212,5 +214,54 @@ export class MemoryPractice implements PracticeStore {
   }
   async updateMiniTest(id: string, patch: Partial<MiniTest>) {
     Object.assign(this.minis.get(id)!, patch);
+  }
+  private classCopies(c: ClassRef, sinceIso: string) {
+    const out = [];
+    for (const copy of this.repo.copies.values()) {
+      if (!copy.result || copy.created_at < sinceIso || ["cancelled", "photo_rejected"].includes(copy.status)) continue;
+      const paper = copy.paper_id ? this.repo.papers.get(copy.paper_id) : undefined;
+      const st = copy.student_id ? this.repo.students.get(copy.student_id) : undefined;
+      if (!paper || !st) continue;
+      const inClass = c.division_id
+        ? st.division_id === c.division_id
+        : paper.teacher_id === c.teacher_id && (c.standard == null || st.standard === c.standard);
+      if (inClass) out.push({ copy, paper, st, subject: paper.subject_name ?? paper.subject ?? null });
+    }
+    return out.sort((a, b) => b.copy.created_at.localeCompare(a.copy.created_at));
+  }
+  async classRows(c: ClassRef, subject: string, sinceIso: string): Promise<QRow[]> {
+    const rows: QRow[] = [];
+    for (const { copy, paper, st } of this.classCopies(c, sinceIso).filter((x) => x.subject === subject)) {
+      for (const m of copy.result!.marks) {
+        const item = paper.scheme?.find((i) => i.q === m.q);
+        rows.push({
+          copy_id: copy.id,
+          student_id: st.id,
+          roll_no: st.roll_no,
+          name: st.display_name ?? null,
+          paper_id: paper.id,
+          paper_title: paper.title ?? null,
+          at: copy.created_at,
+          q: m.q,
+          topic: item?.topic || null,
+          question: item?.question ?? null,
+          points: item?.points ?? [],
+          max: m.max,
+          awarded: m.awarded,
+          lost: m.lost || null,
+        });
+      }
+    }
+    return rows;
+  }
+  async classSubjects(c: ClassRef, sinceIso: string) {
+    const counts = new Map<string, Set<string>>();
+    for (const x of this.classCopies(c, sinceIso)) {
+      if (!x.subject) continue;
+      const s = counts.get(x.subject) ?? new Set<string>();
+      s.add(x.copy.id);
+      counts.set(x.subject, s);
+    }
+    return [...counts].map(([subject, ids]) => ({ subject, copies: ids.size }));
   }
 }

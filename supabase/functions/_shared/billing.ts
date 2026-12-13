@@ -25,24 +25,45 @@ export interface Plan {
 }
 
 export const PLANS: Record<PlanCode, Plan> = {
-  s_four: { code: "s_four", amount_paise: 14900, months: 1, track: "school", subjects: 4, label: "Any 4 subjects" },
-  s_all: { code: "s_all", amount_paise: 19900, months: 1, track: "school", subjects: "all", label: "All 8 subjects" },
+  s_four: {
+    code: "s_four",
+    amount_paise: 14900,
+    months: 1,
+    track: "school",
+    subjects: 4,
+    label: "Basic (any 4 subjects)",
+  },
+  s_all: {
+    code: "s_all",
+    amount_paise: 19900,
+    months: 1,
+    track: "school",
+    subjects: "all",
+    label: "Complete (all 8 subjects)",
+  },
   s_yearly: {
     code: "s_yearly",
     amount_paise: 149900,
     months: 12,
     track: "school",
     subjects: "all",
-    label: "All subjects, 12 months",
+    label: "Yearly (all subjects, 12 months)",
   },
-  d_four: { code: "d_four", amount_paise: 34900, months: 1, track: "degree", subjects: 4, label: "Any 4 subjects" },
+  d_four: {
+    code: "d_four",
+    amount_paise: 34900,
+    months: 1,
+    track: "degree",
+    subjects: 4,
+    label: "Basic (any 4 course subjects)",
+  },
   d_all: {
     code: "d_all",
     amount_paise: 49900,
     months: 1,
     track: "degree",
     subjects: "all",
-    label: "All course subjects",
+    label: "Complete (all course subjects)",
   },
   d_yearly: {
     code: "d_yearly",
@@ -50,7 +71,7 @@ export const PLANS: Record<PlanCode, Plan> = {
     months: 12,
     track: "degree",
     subjects: "all",
-    label: "All course subjects, 12 months",
+    label: "Yearly (all course subjects, 12 months)",
   },
   teacher_pro: {
     code: "teacher_pro",
@@ -62,16 +83,16 @@ export const PLANS: Record<PlanCode, Plan> = {
   },
   paper_maker: {
     code: "paper_maker",
-    amount_paise: 9900,
+    amount_paise: 14900,
     months: 1,
     track: "teacher",
     subjects: null,
-    label: "Paper Maker (30 papers a month)",
+    label: "Teaching kit: Paper Maker (30 papers a month) + lesson plans",
   },
 };
 
-/** Paper Maker for schools and colleges, per standard per academic year (Zoho Books invoice). */
-export const PAPER_MAKER_STANDARD_PAISE = 99900;
+/** Teaching kit (Paper Maker + lesson plans) for schools and colleges, per standard per academic year (Zoho Books invoice). */
+export const PAPER_MAKER_STANDARD_PAISE = 149900;
 
 /** Onboarding fee per standard (or year of a degree course) per academic year, invoiced through Zoho Books. */
 export const ONBOARDING_FEE_PAISE: Record<InstitutionKind, number> = {

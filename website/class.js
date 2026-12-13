@@ -404,6 +404,39 @@
     await loadTaught();
   });
 
+  // ---------- lesson plan ----------
+  async function loadLessons() {
+    const r = await call("lesson_subjects");
+    const sel = $("#lSubject");
+    const keep = sel.value;
+    sel.innerHTML = r.subjects.map((x) =>
+      `<option value="${esc(x.key)}">${esc(SUBJECTS[x.key] || x.label)} (${x.copies} ${x.copies === 1 ? "copy" : "copies"})</option>`).join("");
+    if (keep && r.subjects.some((x) => x.key === keep)) sel.value = keep;
+    $("#lMake").disabled = !r.subjects.length;
+    $("#lHint").hidden = r.subjects.length > 0;
+  }
+  $("#lMake").addEventListener("click", async () => {
+    const b = $("#lMake");
+    b.disabled = true;
+    try {
+      const plan = await call("lesson_plan", { subject: $("#lSubject").value });
+      const sheet = window.FlairbaryLesson.render(plan);
+      const out = $("#lOut");
+      out.replaceChildren(sheet);
+      if (!plan.empty_reason) {
+        const pr = document.createElement("button");
+        pr.className = "btn alt";
+        pr.textContent = "Print / PDF";
+        pr.addEventListener("click", () => window.FlairbaryLesson.print(sheet));
+        out.append(pr);
+      }
+      sheet.scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (e) {
+      if (e.message !== "ended") toast(e.message, true);
+    }
+    b.disabled = false;
+  });
+
   // ---------- start ----------
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.get("t")) {
@@ -413,10 +446,10 @@
   } else token = store.get();
   if (!token) return ended(false);
   $("#app").hidden = false;
-  load().then(() => loadTaught()).catch((e) => {
+  load().then(() => Promise.all([loadTaught(), loadLessons()])).catch((e) => {
     if (e.message !== "ended") toast(e.message, true);
   });
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && info) load().catch(() => {});
+    if (!document.hidden && info) load().then(() => loadLessons()).catch(() => {});
   });
 })();

@@ -1,7 +1,9 @@
 // Supabase implementation of PracticeStore (taught_topics, upcoming_tests, practice_*, mini_tests).
 
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
+import type { QRow } from "./lessonplan.ts";
 import type {
+  ClassRef,
   MiniTest,
   Mistake,
   NightlyTarget,
@@ -212,5 +214,33 @@ export class SupabasePractice implements PracticeStore {
   }
   async updateMiniTest(id: string, patch: Partial<MiniTest>) {
     must(await this.db.from("mini_tests").update(patch).eq("id", id));
+  }
+  async classRows(c: ClassRef, subject: string, sinceIso: string) {
+    const rows = must(
+      await this.db.rpc("class_question_rows", {
+        p_teacher: c.teacher_id,
+        p_division: c.division_id ?? null,
+        p_standard: c.standard ?? null,
+        p_subject: subject,
+        p_since: sinceIso,
+      }),
+    ) as (Omit<QRow, "points" | "max" | "awarded"> & { points: unknown; max: unknown; awarded: unknown })[];
+    return rows.map((r) => ({
+      ...r,
+      points: Array.isArray(r.points) ? r.points.map(String) : [],
+      max: Number(r.max) || 0,
+      awarded: Number(r.awarded) || 0,
+    }));
+  }
+  async classSubjects(c: ClassRef, sinceIso: string) {
+    const rows = must(
+      await this.db.rpc("class_subjects", {
+        p_teacher: c.teacher_id,
+        p_division: c.division_id ?? null,
+        p_standard: c.standard ?? null,
+        p_since: sinceIso,
+      }),
+    ) as { subject: string; copies: unknown }[];
+    return rows.map((r) => ({ subject: r.subject, copies: Number(r.copies) || 0 }));
   }
 }

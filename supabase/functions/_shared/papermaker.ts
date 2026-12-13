@@ -84,8 +84,8 @@ export interface Access {
   limit: number;
 }
 
-/** Tuition: Teacher Pro plus the ₹99 add-on, 30 papers a month. Schools and colleges: standards with Paper Maker
- *  (₹999 per standard per year), fair use 30 papers per standard a month. */
+/** Tuition: Teacher Pro plus the Teaching kit add-on (₹149 a month: 30 papers and lesson plans). Schools and colleges:
+ *  standards with the Teaching kit (₹1,499 per standard per year), fair use 30 papers per standard a month. */
 export function tuitionAccess(teacher: Teacher, usedThisMonth: number, now: Date): Access {
   const pro = teacher.plan === "pro" && (!teacher.plan_until || new Date(teacher.plan_until) > now);
   if (!pro) return { allowed: false, reason: "need_pro", used: usedThisMonth, limit: PAPERS_PER_MONTH };

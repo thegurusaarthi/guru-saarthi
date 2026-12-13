@@ -12,6 +12,7 @@ import type { AIProvider } from "./ai.ts";
 import { dayIST, PLANS } from "./billing.ts";
 import { subjectName, t } from "./i18n.ts";
 import type { PaperQuestion, PaperSpec } from "./papermaker.ts";
+import type { QRow } from "./lessonplan.ts";
 import { type Board, type Lang, type SchemeItem, type Subject, SUBJECTS } from "./types.ts";
 
 export const QUESTIONS_PER_DAY = 3;
@@ -157,6 +158,16 @@ export interface PracticeStore {
   ): Promise<MiniTest | null>;
   getMiniTest(id: string): Promise<MiniTest | null>;
   updateMiniTest(id: string, patch: Partial<MiniTest>): Promise<void>;
+  // lesson plans (Teaching kit): a class's marked questions in one subject
+  classRows(c: ClassRef, subject: string, sinceIso: string): Promise<QRow[]>;
+  classSubjects(c: ClassRef, sinceIso: string): Promise<{ subject: string; copies: number }[]>;
+}
+
+/** A class for lesson plans: a school or college division, or a tuition teacher's standard. */
+export interface ClassRef {
+  teacher_id: string;
+  division_id?: string | null;
+  standard?: number | null;
 }
 
 export type TaughtSource = "paper" | "papermaker" | "teacher" | "test";

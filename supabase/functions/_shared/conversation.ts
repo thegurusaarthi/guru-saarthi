@@ -256,6 +256,41 @@ async function paperMakerCommand(contact: Contact, teacher: Teacher, deps: Engin
   return [text(contact.wa_id, t(lang, "paper_maker_link", { url }))];
 }
 
+/** Lesson plan (Teaching kit): a private link to the plan for the class and subject, made from checked copies. */
+async function lessonCommand(contact: Contact, teacher: Teacher, body: string, deps: EngineDeps): Promise<OutMsg[]> {
+  const lang = contact.ui_lang;
+  const now = (deps.now ?? (() => new Date()))();
+  const arg = body.trim().replace(/^lessons?(\s+plan)?\b/i, "").trim();
+  const { std, rest } = takeStandard(arg);
+  let cls = "";
+  if (!teacher.institution_id) {
+    if (!teacherIsPro(teacher.plan, teacher.plan_until ?? null, now)) {
+      return [text(contact.wa_id, t(lang, "paper_maker_need_pro"))];
+    }
+    if (!teacher.paper_maker_until || new Date(teacher.paper_maker_until) <= now) {
+      return [text(contact.wa_id, t(lang, "paper_maker_offer"))];
+    }
+    const s = std ?? (teacher.standards.length === 1 ? String(teacher.standards[0]) : null);
+    if (rest && !s) return [text(contact.wa_id, t(lang, "lesson_which_std"))];
+    if (s) cls = `s:${s}`;
+  } else if (teacher.current_division_id) {
+    cls = `d:${teacher.current_division_id}`;
+  }
+  const subject = rest ? (subjectFromText(rest) ?? rest.slice(0, 80)) : "";
+  const token = await deps.accounts.createDashboardToken(
+    "teacher",
+    teacher.id,
+    contact.id,
+    new Date(now.getTime() + DASHBOARD_DAYS * 864e5).toISOString(),
+  );
+  const q = new URLSearchParams({ t: token, api: deps.apiBase ?? "", view: "lesson" });
+  if (cls) q.set("class", cls);
+  if (subject) q.set("subject", subject);
+  const url = `${deps.siteUrl ?? SITE}/paper-maker.html#${q}`;
+  const what = subject ? ` · ${subjectLabel(lang, subject)}` : "";
+  return [text(contact.wa_id, t(lang, "lesson_link", { url, what }))];
+}
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 
 async function emailCommand(contact: Contact, arg: string, deps: EngineDeps): Promise<OutMsg[]> {
@@ -548,6 +583,7 @@ async function teacherFlow(
     await repo.enqueue("send_teacher_pro", { teacher_id: teacher.id, contact_id: contact.id });
     return [];
   }
+  if (/^(lesson|lesson plan|lessons)\b/.test(lower)) return await lessonCommand(contact, teacher, body, deps);
   if (deps.practice && /^(taught|test|exact)\b/.test(lower)) {
     return await teacherPracticeCommand(teacher, body, lang, to, now(), deps);
   }

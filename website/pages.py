@@ -309,7 +309,7 @@ FEATURES = [
          what="A 1–2 minute voice note with each report, in Marathi, Hindi, English, Gujarati or Urdu, plus up to 3 study-helper voice answers a day.",
          helps="Grandparents and parents who prefer listening can follow along, and children often listen to it themselves before revising."),
     dict(icon=F_PRACTICE, title="Practice every evening", plans=["four", "all", "year"],
-         what="At 9 pm: one question to ask your child, with what a good answer contains, and 3 short practice questions from 3 different subjects, only on chapters the class has already done (on 4 subjects, your 4 subjects). Send your child's answers and they are checked; a missed question comes back after 2, 5 and 10 days.",
+         what="At 9 pm: one question to ask your child, with what a good answer contains, and 3 short practice questions from 3 different subjects, only on chapters the class has already done (on Basic, your 4 subjects). Send your child's answers and they are checked; a missed question comes back after 2, 5 and 10 days.",
          helps="A few minutes a day keeps learning going between tests, and you can take part without knowing the subject."),
     dict(icon=F_REPORT, title="Weekly home mini-test", plans=["four", "all", "year"],
          what="Once a week, a 20-minute paper on your child's weak topics, from chapters already taught. Your child writes it at home, you send photos, and the report comes back straight away. A new one opens every Sunday.",
@@ -341,6 +341,41 @@ FEATURES = [
 ]
 
 
+
+# ---------------------------------------------------------------- lesson plan sample (teachers and schools pages)
+
+LESSON_SAMPLES = {
+    "maths": dict(label="Maths", topic="Fractions with unlike denominators", lost=62, who="24 of 40 students",
+                  mistake="Added the denominators straight across (17 students)", board="Add 2/3 and 3/4. Show each step.",
+                  support="4, 9, 13, 21, 30, 36", teach=22),
+    "science": dict(label="Science", topic="Speed and units in numericals", lost=48, who="19 of 40 students",
+                    mistake="Wrote the answer without the unit (11 students)", board="A bus covers 120 km in 2 hours. Find its speed.",
+                    support="2, 9, 17, 25", teach=20),
+    "english": dict(label="English", topic="Formal letter format", lost=41, who="15 of 38 students",
+                    mistake="Left out the date and the closing line (6 students)",
+                    board="Write a letter to your Principal asking for a library card.", support="6, 14, 31", teach=18),
+}
+
+
+def lesson_art(cls: str = "Std 8") -> str:
+    def body(k: str, d: dict) -> str:
+        rest = 40 - 5 - d["teach"] - 5
+        return f"""<div class="lp-demo-body" data-subject="{k}"{"" if k == "maths" else " hidden"}>
+  <div class="lp-demo-time" aria-hidden="true"><span style="flex:5">5</span><span class="hot" style="flex:{d["teach"]}">{d["teach"]}</span><span style="flex:{rest}">{rest}</span><span style="flex:5">5</span></div>
+  <p class="lp-demo-legend">40 minutes: warm-up 5, <b>re-teach {d["teach"]}</b>, groups {rest}, exit check 5</p>
+  <p class="lp-demo-topic"><b>1. {d["topic"]}</b><br><small>{d["lost"]}% of marks lost · {d["who"]}</small></p>
+  <p><strong>Mistakes this class made:</strong> {d["mistake"]}</p>
+  <p><strong>On the board, from your own paper:</strong> {d["board"]}</p>
+  <p style="margin:0"><strong>Needs support:</strong> roll {d["support"]}</p></div>"""
+    tabs = "".join(
+        f'<button type="button" data-subject="{k}" aria-pressed="{"true" if k == "maths" else "false"}">{d["label"]}</button>'
+        for k, d in LESSON_SAMPLES.items())
+    bodies = "".join(body(k, d) for k, d in LESSON_SAMPLES.items())
+    return f"""<div class="report-card lp-demo" style="width:100%;max-width:380px"><div class="r-title">Lesson plan · {cls}</div>
+  <div class="lp-demo-tabs" role="group" aria-label="Subject">{tabs}</div>{bodies}
+  <p class="note" style="margin:10px 0 0">A sample. Yours is made from your own class's checked copies.</p></div>"""
+
+
 def plans_data(B: dict) -> dict:
     j = f"https://wa.me/{B['wa']}?text=plans"
     free_cta = "join.html"
@@ -351,20 +386,20 @@ def plans_data(B: dict) -> dict:
     return {
         "school": {
             "free": P("Free", "₹0", "Marks, next evening", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
-            "four": P("Any 4 subjects", "₹149<small> / month</small>", "Any 4 subjects", "The full Flairbary experience for the 4 subjects you choose."),
-            "all": P("All 8 subjects", "₹199<small> / month</small>", "All 8 subjects", "Everything, for every subject, including school test copies you upload."),
+            "four": P("Basic", "₹149<small> / month</small>", "Any 4 subjects", "The full Flairbary experience for the 4 subjects you choose."),
+            "all": P("Complete", "₹199<small> / month</small>", "All 8 subjects", "Everything, for every subject, including school test copies you upload."),
             "year": P("Yearly", "₹1,499<small> / year</small>", "All subjects, 12 months", "All subjects for a full year. Saves ₹889 compared with paying monthly."),
         },
         "junior": {
             "free": P("Free", "₹0", "Marks, next evening", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
-            "four": P("Any 4 subjects", "₹149<small> / month</small>", "Any 4 subjects of your stream", "The full Flairbary experience for 4 subjects of Science, Commerce or Arts."),
-            "all": P("All subjects", "₹199<small> / month</small>", "All subjects of your stream", "Everything, for every subject of your stream, including test copies you upload."),
+            "four": P("Basic", "₹149<small> / month</small>", "Any 4 subjects of your stream", "The full Flairbary experience for 4 subjects of Science, Commerce or Arts."),
+            "all": P("Complete", "₹199<small> / month</small>", "All subjects of your stream", "Everything, for every subject of your stream, including test copies you upload."),
             "year": P("Yearly", "₹1,499<small> / year</small>", "All subjects, 12 months", "All subjects of your stream for a full year. Saves ₹889 compared with paying monthly."),
         },
         "degree": {
             "free": P("Free", "₹0", "Marks, next evening", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
-            "four": P("Any 4 subjects", "₹349<small> / month</small>", "Any 4 course subjects", "The full Flairbary experience for the 4 course subjects you choose."),
-            "all": P("All course subjects", "₹499<small> / month</small>", "All course subjects", "Everything, for every subject of your course."),
+            "four": P("Basic", "₹349<small> / month</small>", "Any 4 course subjects", "The full Flairbary experience for the 4 course subjects you choose."),
+            "all": P("Complete", "₹499<small> / month</small>", "All course subjects", "Everything, for every subject of your course."),
             "year": P("Yearly", "₹2,499<small> / year</small>", "All course subjects, 12 months", "All course subjects for a full year. Saves ₹3,489 compared with paying monthly."),
         },
         "features": FEATURES,
@@ -375,8 +410,8 @@ def plan_card(key: str, ribbon: str = "", best: bool = False) -> str:
     feats = {
         "free": ["Every copy checked", "Marks and weak topic, next evening", "First full report free"],
         "four": ["Full report within minutes", "Voice notes and study helper", "Practice every evening", "Weekly home mini-test", "Live progress page"],
-        "all": ["Everything in 4 subjects", "Every subject", "Upload school test copies"],
-        "year": ["Everything in All subjects", "12 months, one payment", "Biggest saving"],
+        "all": ["Everything in Basic", "Every subject", "Upload school test copies"],
+        "year": ["Everything in Complete", "12 months, one payment", "Biggest saving"],
     }[key]
     rib = f'<span class="ribbon">{ribbon}</span>' if ribbon else ""
     li = "".join(f"<li>{f}</li>" for f in feats)
@@ -437,7 +472,7 @@ def parents(B: dict) -> str:
   <div class="wrap">
     <div class="section-head reveal"><h2>Side by side</h2><p class="lead">Move across the table to compare.</p></div>
     <div class="scroll-x reveal"><table class="compare">
-      <thead><tr><th>What you get</th><th>Free</th><th>4 subjects</th><th>All subjects</th><th>Yearly</th></tr></thead>
+      <thead><tr><th>What you get</th><th>Free</th><th>Basic</th><th>Complete</th><th>Yearly</th></tr></thead>
       <tbody>{table}</tbody></table></div>
   </div>
 </section>
@@ -585,10 +620,19 @@ def teachers(B: dict) -> str:
       <div class="fart sand" data-tilt="8"><div class="report-card" style="width:100%;max-width:360px"><div class="r-title">Bright Minds Classes</div>
         <p class="muted" style="margin:0">Your logo here, on every report</p><hr style="border:0;border-top:1px solid #d6ecef">
         <p style="margin:0"><strong>Re-teach next class:</strong><br>1. Fractions with unlike denominators (Q4, 31%).<br>2. Units in answers (lost in 11 copies).</p></div></div></div>
-    <div class="fblock reveal"><div><h2>Paper Maker</h2>
-      <p class="lead">An add-on for Teacher Pro. Choose the standard, subject, total marks, topics, questions from each topic and how hard they
+    <div class="fblock reveal"><div><h2>Lesson plans from your class's results</h2>
+      <p class="lead">Choose a class and a subject, and get a plan for your next 40-minute period, made from that class's checked copies.
+      It starts with the topics where your students lost the most marks, not with a textbook chapter.</p>
+      <ul class="ticks"><li>The 3 topics to teach again, with how many students lost marks on each</li><li>The mistakes your own students made, and how many made each</li>
+      <li>Questions from your own papers to work through on the board and to ask the class</li><li>Groups by score with roll numbers, homework and the next test</li>
+      <li>Print it, save it as a PDF, or open it on your phone in class</li></ul>
+      <p class="note">Send “lesson maths” on WhatsApp for a new plan at any time.</p></div>
+      <div class="fart sand" style="display:block">{lesson_art()}</div></div>
+    <div class="fblock reveal"><div><h2>Teaching kit: question papers and lesson plans</h2>
+      <p class="lead">An add-on for Teacher Pro. For papers, choose the standard, subject, total marks, topics, questions from each topic and how hard they
       should be. Edit any question with a click; the answer key is made for you, and copies are checked against it straight away.</p>
-      <ul class="ticks"><li>30 new question papers a month</li><li>Questions written fresh for you, never copied from another class</li><li>Marathi, Hindi or English medium</li></ul></div>
+      <ul class="ticks"><li>30 new question papers a month</li><li>Questions written fresh for you, never copied from another class</li><li>Marathi, Hindi or English medium</li>
+      <li>Lesson plans for every class and subject you teach, as often as you like</li></ul></div>
       <div class="fart water" id="pm-demo" style="display:block">
         <p style="margin:0 0 8px;font-weight:700">Try it: Std 7 Maths, fractions</p>
         <div class="row" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
@@ -599,7 +643,7 @@ def teachers(B: dict) -> str:
         <p class="note" style="margin:10px 0 0">A taste of the real thing, with sample questions.</p>
       </div></div>
     {earn_block("tuition")}
-    {contact_band("Pricing for your class", "Tell us how many students and subjects you teach and we will send pricing for Teacher Pro and Paper Maker.", "tuition")}
+    {contact_band("Pricing for your class", "Tell us how many students and subjects you teach and we will send pricing for Teacher Pro and the Teaching kit.", "tuition")}
   </div>
 </section>
 """
@@ -643,8 +687,16 @@ def schools(B: dict) -> str:
       <div class="fart water" data-tilt="8">{PHOTO}</div></div>
     <div class="fblock reveal"><div><h2>For teachers</h2>
       <ul class="ticks"><li>Division and standard result sheets, subject by subject</li><li>What to re-teach, and which students need help now</li>
-      <li>Private dashboard, and the link by email every Monday</li><li>Paper Maker for model question papers with answer keys</li></ul></div>
+      <li>Private dashboard, and the link by email every Monday</li><li>Teaching kit: question papers with answer keys, and lesson plans</li></ul></div>
       <div class="fart sand" data-tilt="8">{MARKED}</div></div>
+    <div class="fblock reveal"><div><h2>Teaching kit for each standard</h2>
+      <p class="lead">Switch it on for the standards you choose. Every teacher of that standard gets ready-to-use lesson plans for any division and
+      subject, made from that division's own checked copies, and model question papers with answer keys.</p>
+      <ul class="ticks"><li>A plan for the next 40-minute period: topics to teach again, the division's own mistakes, board questions from your papers</li>
+      <li>Groups by score with roll numbers, so the weakest students get help first</li><li>Homework, and a reminder of the next logged test</li>
+      <li>30 question papers a month per standard, in Marathi, Hindi or English medium</li></ul>
+      <p class="note">Teachers send “lesson maths” on WhatsApp, or open the Teaching kit page.</p></div>
+      <div class="fart water" style="display:block">{lesson_art("8A")}</div></div>
     <div class="fblock reveal"><div><h2>For the Principal or Head of Department</h2>
       <ul class="ticks"><li>Whole-school or department analysis every week</li><li>Classes and subjects that need attention, first</li>
       <li>Suggestions for teachers and for the management</li><li>Only you see the whole-institution view</li></ul></div>
@@ -656,7 +708,7 @@ def schools(B: dict) -> str:
       and a study helper, so practice continues at home.</p></div>
       <div class="fart sand" data-tilt="8">{REPORT_ART}</div></div>
     {earn_block("school")}
-    {contact_band("Pricing for your school or college", "Tell us your standards and divisions and we will send pricing, including Paper Maker.", "school")}
+    {contact_band("Pricing for your school or college", "Tell us your standards and divisions and we will send pricing, including the Teaching kit.", "school")}
   </div>
 </section>
 """
@@ -767,11 +819,13 @@ FAQ = [
         ("Can I change a mark?", "Yes: reply “fix 12 q3 2 reason”. Flairbary remembers the reason and applies it to similar answers next time."),
         ("Do students have to match my answer key word for word?", "No. Your key shows the points each answer needs; answers in the student's own words get the marks when the idea is right. Send “exact 3” (or tick Exact on the class page) for a question that needs exact wording, such as a definition."),
         ("What do parents' evening practice questions cover?", "Only chapters your class has done: chapters in your checked papers count by themselves, and you can add others with “taught maths Fractions”. Log a test with “test maths 20 dec Fractions” and parents on a plan get a short revision plan in the 5 days before."),
-        ("How much do Teacher Pro and Paper Maker cost?", "<a href='contact.html?role=tuition'>Contact us</a> with your class size and we will send pricing."),
+        ("What is in a lesson plan?", "A plan for one 40-minute period, for the class and subject you choose, made from that class's checked copies: the topics where most marks were lost, what students must be able to show, the mistakes your students actually made, a question from your own papers to work through on the board, quick questions to ask, groups by score with roll numbers, and homework. It comes with Paper Maker in the Teaching kit. Send “lesson maths” on WhatsApp, or open it on your free trial's class page."),
+        ("How much do Teacher Pro and the Teaching kit cost?", "<a href='contact.html?role=tuition'>Contact us</a> with your class size and we will send pricing."),
     ]),
     ("Schools and colleges", [
         ("How do we start?", "<a href='contact.html?role=school'>Contact us</a> with your standards and divisions. We set up your syllabus and send a staff code; teachers join on WhatsApp."),
         ("Who sees the whole-school analysis?", "Only the Principal or Head of Department registered with us."),
+        ("Do teachers get lesson plans?", "Yes, for standards with the Teaching kit: any division and subject, made from that division's checked copies. Teachers send “lesson maths” on WhatsApp or open the Teaching kit page."),
         ("Are these official marks?", "No. Reports are practice feedback for unit tests and internal tests, not official board or university marks."),
     ]),
     ("Privacy", [
@@ -846,7 +900,7 @@ def pages(B: dict) -> dict:
         "how-it-works.html": ("How it works – Flairbary", how(B), "How teachers, parents and schools use Flairbary on WhatsApp.", ""),
         "parents.html": ("Plans for parents and students – Flairbary", parents(B), "Free checking for every copy, and plans from ₹149 a month.", parents_script(B)),
         "sample-report.html": ("Sample report – Flairbary", sample(B), "See the report, voice note, progress page and study helper parents get.", ""),
-        "teachers.html": ("For tuition teachers – Flairbary", teachers(B), "Check answer copies on WhatsApp, with result sheets and Paper Maker.", ""),
+        "teachers.html": ("For tuition teachers – Flairbary", teachers(B), "Check answer copies on WhatsApp, with result sheets, question papers and lesson plans.", ""),
         "schools.html": ("For schools and colleges – Flairbary", schools(B), "Unit tests checked for every division, with analysis for teachers and the Principal.", ""),
         "trust.html": ("Accuracy and privacy – Flairbary", trust(B), "How Flairbary keeps marks accurate and children's data private.", ""),
         "about.html": ("About us – Flairbary", about(B), "Flairbary Industries Pvt. Ltd., Chembur, Mumbai.", ""),
