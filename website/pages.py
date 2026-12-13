@@ -182,8 +182,8 @@ def home(B: dict) -> str:
   <div class="wrap grid2">
     <div class="reveal">
       <h2>Plans for parents start at ₹149 a month</h2>
-      <p class="lead">Every copy is checked for every student, free. A plan adds the full report within minutes, voice notes, a study helper and a
-      progress page.</p>
+      <p class="lead">Every copy is checked for every student, free. A plan adds the full report within minutes, voice notes, a study helper,
+      a few minutes of practice every evening, a weekly home mini-test and a progress page.</p>
       <div class="actions"><a class="btn" href="parents.html">Compare parent plans</a><a class="btn secondary" href="join.html">Join your child's class</a></div>
     </div>
     <div class="fart water reveal" data-tilt="8">{REPORT_ART}</div>
@@ -257,6 +257,7 @@ def how(B: dict) -> str:
         <li><span class="n">4</span><h3>Scan the copies</h3><p>Send “scan” and open the link. Put the phone on a stand and turn the pages: each page is captured by itself and sorted by the name and roll number on the copy. No captions. Anyone helping you can use the link.</p></li>
         <li><span class="n">5</span><h3>Confirm what is flagged</h3><p>A page Flairbary could not place for certain waits on your check-and-fix page: one tap places it. Answers it is unsure about come to you too: reply “ok 12” or change a mark.</p></li>
         <li><span class="n">6</span><h3>Reports go out for you</h3><p>Parents get their reports. Every correction you make is remembered for similar answers next time.</p></li>
+        <li><span class="n">7</span><h3>Keep parents' practice on track</h3><p>Chapters in your checked papers count as taught by themselves. Add others with “taught maths Fractions”, and log a test with “test maths 20 dec Fractions” so parents on a plan get a short revision plan in the 5 days before.</p></li>
       </ol>
       <ol class="timeline" data-panel-group="who" data-panel="parent" hidden>
         <li><span class="n">1</span><h3>Open your teacher's link</h3><p>Or go to <a href="join.html">Join a class</a> and enter the class code.</p></li>
@@ -264,6 +265,7 @@ def how(B: dict) -> str:
         <li><span class="n">3</span><h3>Add your child</h3><p>Roll number, name, board, standard and the subjects you want reports for.</p></li>
         <li><span class="n">4</span><h3>Get marks after every test</h3><p>Free: marks and the weak topic at 6 pm the next day. On a plan: the full report and voice note within minutes of checking.</p></li>
         <li><span class="n">5</span><h3>Ask the study helper</h3><p>On a plan, ask any question about the syllabus or how to help your child, by text or voice note.</p></li>
+        <li><span class="n">6</span><h3>Keep practising between tests</h3><p>On a plan, every evening at 9 pm: one question to ask your child, and 3 short practice questions from 3 subjects, only on chapters already taught. Once a week, a 20-minute home mini-test.</p></li>
       </ol>
       <ol class="timeline" data-panel-group="who" data-panel="school" hidden>
         <li><span class="n">1</span><h3>Talk to us</h3><p><a href="contact.html?role=school">Contact us</a> with your standards and divisions. We set up your syllabus and send your staff code.</p></li>
@@ -306,9 +308,15 @@ FEATURES = [
     dict(icon=F_VOICE, title="Voice note in your language", plans=["four", "all", "year"],
          what="A 1–2 minute voice note with each report, in Marathi, Hindi, English, Gujarati or Urdu, plus up to 3 study-helper voice answers a day.",
          helps="Grandparents and parents who prefer listening can follow along, and children often listen to it themselves before revising."),
-    dict(icon=F_PRACTICE, title="Practice questions", plans=["four", "all", "year"],
-         what="Short practice questions on exactly the topics where marks were lost.",
-         helps="Ten minutes of the right practice beats an hour of re-reading the whole chapter."),
+    dict(icon=F_PRACTICE, title="Practice every evening", plans=["four", "all", "year"],
+         what="At 9 pm: one question to ask your child, with what a good answer contains, and 3 short practice questions from 3 different subjects, only on chapters the class has already done (on 4 subjects, your 4 subjects). Send your child's answers and they are checked; a missed question comes back after 2, 5 and 10 days.",
+         helps="A few minutes a day keeps learning going between tests, and you can take part without knowing the subject."),
+    dict(icon=F_REPORT, title="Weekly home mini-test", plans=["four", "all", "year"],
+         what="Once a week, a 20-minute paper on your child's weak topics, from chapters already taught. Your child writes it at home, you send photos, and the report comes back straight away. A new one opens every Sunday.",
+         helps="You get results in weeks with no school test, and weak topics are fixed before the next one."),
+    dict(icon=F_TARGET, title="Revision before tests", plans=["four", "all", "year"],
+         what="When the teacher logs a test, each of the 5 evenings before it names one chapter to revise, and practice focuses on that subject. Every Sunday you also see which repeated mistakes were fixed that week.",
+         helps="Revision starts in time and goes where your child actually loses marks."),
     dict(icon=F_CHAT, title="Study helper on WhatsApp", plans=["four", "all", "year"],
          what="Ask any question about the syllabus, or how to help your child, by text or voice note. It explains step by step and gives hints instead of handing over answers.",
          helps="Doubts get cleared the same evening, and your child learns the method instead of copying an answer."),
@@ -366,7 +374,7 @@ def plans_data(B: dict) -> dict:
 def plan_card(key: str, ribbon: str = "", best: bool = False) -> str:
     feats = {
         "free": ["Every copy checked", "Marks and weak topic, next evening", "First full report free"],
-        "four": ["Full report within minutes", "Voice notes and practice questions", "Study helper on WhatsApp", "Live progress page"],
+        "four": ["Full report within minutes", "Voice notes and study helper", "Practice every evening", "Weekly home mini-test", "Live progress page"],
         "all": ["Everything in 4 subjects", "Every subject", "Upload school test copies"],
         "year": ["Everything in All subjects", "12 months, one payment", "Biggest saving"],
     }[key]
@@ -384,7 +392,9 @@ def parents(B: dict) -> str:
         ("Full report after every test", "First one", "y", "y", "y"),
         ("Voice notes", "n", "y", "y", "y"),
         ("Study helper on WhatsApp", "n", "y", "y", "y"),
-        ("Practice questions", "n", "y", "y", "y"),
+        ("Practice every evening at 9 pm", "n", "4 subjects", "All", "All"),
+        ("Weekly home mini-test", "n", "y", "y", "y"),
+        ("Revision before logged tests", "n", "y", "y", "y"),
         ("Live progress page", "n", "y", "y", "y"),
         ("Subjects", "n", "Any 4", "All", "All"),
         ("Upload school test copies", "n", "n", "y", "y"),
@@ -401,8 +411,8 @@ def parents(B: dict) -> str:
   <div class="wrap grid2">
     <div>
       <h1>Know where every mark went</h1>
-      <p class="lead">Every answer copy is checked for every student. A plan turns those marks into a full report, a voice note, a study helper
-      and a progress page, so your child improves test after test.</p>
+      <p class="lead">Every answer copy is checked for every student. A plan turns those marks into a full report, a voice note, a study helper,
+      practice every evening and a weekly home mini-test, so your child keeps improving between tests too.</p>
     </div>
     <div class="fart water" data-tilt="8">{REPORT_ART}</div>
   </div>
@@ -740,7 +750,9 @@ def about(B: dict) -> str:
 FAQ = [
     ("Parents", [
         ("Is it really free to have my child's copies checked?", "Yes. Every copy the teacher sends is checked for every student. Without a plan you get the marks and the topic to practise on WhatsApp at 6 pm the next day, and the first full report for each child is free."),
-        ("What does a plan add?", "The full report within minutes of checking, a voice note in your language, practice questions, the study helper on WhatsApp, a live progress page and the option to keep copies for the school year. See <a href='parents.html'>parent plans</a>."),
+        ("What does a plan add?", "The full report within minutes of checking, a voice note in your language, the study helper on WhatsApp, practice every evening at 9 pm, a weekly home mini-test, revision before logged tests, a live progress page and the option to keep copies for the school year. See <a href='parents.html'>parent plans</a>."),
+        ("Does my child have to write the exact words of the answer key?", "No. Answers in your child's own words get full marks when the idea is right and complete. Facts such as dates, names, numbers, units and formulas must be correct, and a teacher can mark a question that needs exact wording, such as a definition. Where it is unclear whether an answer shows the idea, the teacher checks it."),
+        ("What do we get on days without a test?", "On a plan: at 9 pm, one question to ask your child and 3 short practice questions from chapters already taught; send your child's answers and they are checked. Once a week, send “mini test” for a 20-minute home test, checked straight away. To stop the 9 pm message, send “practice off”."),
         ("Which subjects are checked?", "Std 5 to 10: English, Hindi, Marathi, Sanskrit, Science, Maths, History and Geography. Std 11 and 12: the subjects of your stream, Science (Physics, Chemistry, Biology, Maths), Commerce (Accountancy, Economics, Organisation of Commerce, Secretarial Practice, Maths) or Arts (History, Geography, Political Science, Economics, Psychology, Sociology), plus languages. Degree colleges: the subjects of your course."),
         ("Which languages are available?", "Reports and voice notes in Marathi, Hindi, English, Gujarati and Urdu. You choose the report language and the voice-note language separately."),
         ("Will the study helper do my child's homework?", "No. It explains, gives hints and similar worked examples, and asks your child to try. It will not write out a graded answer to copy."),
@@ -753,6 +765,8 @@ FAQ = [
         ("What if a student forgets the roll number, or pages get mixed up?", "A copy or page Flairbary cannot place for certain is not guessed. It waits on your check-and-fix page with the reason, and one tap puts it with the right student. Copies already placed go for marking straight away."),
         ("What if the handwriting is hard to read?", "Each page is read twice. Where the readings disagree, or the answer is unclear, it comes to you to confirm before any report goes out."),
         ("Can I change a mark?", "Yes: reply “fix 12 q3 2 reason”. Flairbary remembers the reason and applies it to similar answers next time."),
+        ("Do students have to match my answer key word for word?", "No. Your key shows the points each answer needs; answers in the student's own words get the marks when the idea is right. Send “exact 3” (or tick Exact on the class page) for a question that needs exact wording, such as a definition."),
+        ("What do parents' evening practice questions cover?", "Only chapters your class has done: chapters in your checked papers count by themselves, and you can add others with “taught maths Fractions”. Log a test with “test maths 20 dec Fractions” and parents on a plan get a short revision plan in the 5 days before."),
         ("How much do Teacher Pro and Paper Maker cost?", "<a href='contact.html?role=tuition'>Contact us</a> with your class size and we will send pricing."),
     ]),
     ("Schools and colleges", [
