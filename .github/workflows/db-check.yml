@@ -22,5 +22,5 @@ jobs:
           echo "== admin and trials"; q "select (select count(*) from admin_users) admins, (select count(*) from trials) trials"
           echo "== schedules"; q "select jobname, schedule from cron.job order by jobname"
           echo "== between tests"; q "select (select count(*) from taught_topics) taught, (select count(*) from practice_items) items, (select count(*) from mini_tests) mini_tests, (select count(*) from nightly_targets()) nightly_targets"
-          echo "== lesson plans"; q "select proname from pg_proc where proname in ('class_question_rows', 'class_subjects') order by 1"
+          echo "== lesson plans"; q "select proname from pg_proc where proname in ('class_question_rows', 'class_subjects') order by 1; select (select count(*) from lesson_outlines) outlines, (select count(*) from information_schema.columns where column_name in ('lesson_planner_until', 'lesson_planner')) planner_columns"
           echo "== ai usage"; q "select purpose, model, count(*) calls, round(avg(input_tokens)) avg_in, round(avg(output_tokens)) avg_out, max(output_tokens) max_out from ai_usage group by 1, 2 order by 3 desc limit 20"
