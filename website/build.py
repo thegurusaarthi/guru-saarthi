@@ -72,8 +72,10 @@ forward these links: they show students' marks.</p>
 question and answer before use. It learns only patterns from checked papers (question types, marks and how students scored); it does not
 copy any school's or teacher's questions into another's paper. It is available to Teacher Pro and to schools and colleges, at the price
 quoted to them, with up to 30 papers a month (per standard for schools and colleges).</p>
-<p><strong>Lesson plans.</strong> Lesson plans in the Teaching kit are put together from a class's checked copies and the teacher's own
-question papers. They are suggestions: teachers should check and adapt them before use.</p>
+<p><strong>Lesson planner.</strong> The lesson planner makes a plan for the chapter a teacher chooses. It uses the class's checked
+copies and the teacher's own question papers where they exist, and teaching notes for the chapter that are written automatically.
+Plans are suggestions: teachers should check and adapt them before use. It is available to Teacher Pro and to schools and
+colleges, at the price quoted to them.</p>
 <p><strong>Fair use.</strong> Paid plans include up to 3 voice notes a day from the study helper, in addition to report voice notes.
 Written answers from the study helper are included within reasonable personal use. The study helper is for learning: it explains and
 gives hints, and it may decline to write out graded homework or test answers.</p>
@@ -271,7 +273,7 @@ PAGES = {
     "delivery.html": ("Service Delivery Policy – Flairbary", DELIVERY, "How Flairbary delivers its digital service."),
     "join.html": ("Join a class – Flairbary", JOIN, "Join your child's tuition class, school or college on Flairbary."),
     "dashboard.html": ("Dashboard – Flairbary", DASHBOARD, "Your private Flairbary dashboard."),
-    "paper-maker.html": ("Teaching kit – Flairbary", PAPER_MAKER, "Question papers with answer keys, and lesson plans from your class's results."),
+    "paper-maker.html": ("Paper Maker and Lesson planner – Flairbary", PAPER_MAKER, "Question papers with answer keys, and lesson plans for the chapter you choose."),
 }
 
 built = []

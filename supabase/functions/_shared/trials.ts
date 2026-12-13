@@ -9,7 +9,7 @@ import { SCAN_LINK_DAYS, type ScanStore } from "./scan_api.ts";
 import type { ScanSession } from "./scan.ts";
 import { type Board, BOARDS, type MarkingResult, type Subject, SUBJECTS } from "./types.ts";
 import { dayIST } from "./billing.ts";
-import { LESSON_LOOKBACK_DAYS, lessonForClass } from "./lessonplan.ts";
+import { LESSON_LOOKBACK_DAYS, lessonForClass, type OutlineFn, testedTopics } from "./lessonplan.ts";
 import type { ClassRef, PracticeStore } from "./practice.ts";
 
 export const TRIAL_DAYS = 7;
@@ -82,6 +82,8 @@ export interface TrialDeps {
   practice?: PracticeStore;
   /** Syllabus chapters for the tick-list (cached; written once by the AI). */
   syllabus?: (board: Board | null, standard: string, subject: string) => Promise<string[]>;
+  /** Teaching notes for a chapter (written once per chapter and shared), for the lesson planner. */
+  outline?: OutlineFn;
 }
 
 // ---------- helpers ----------
@@ -583,27 +585,40 @@ export async function classAction(token: string, action: string, b: Record<strin
       return { ok: true };
     }
 
-    // ---------- lesson plans from the class's checked copies (part of the Teaching kit; free in the trial) ----------
+    // ---------- lesson planner (free in the trial): plans for a chapter the teacher chooses ----------
     case "lesson_subjects": {
       if (!d.practice) return { subjects: [] };
       const since = new Date(d.now.getTime() - LESSON_LOOKBACK_DAYS * 864e5).toISOString();
-      const rows = await d.practice.classSubjects(lessonRef(t), since);
+      const counts = new Map((await d.practice.classSubjects(lessonRef(t), since)).map((r) => [r.subject, r.copies]));
       return {
-        subjects: rows.map((r) => ({
-          key: r.subject,
-          label: SUBJECTS.includes(r.subject as Subject) ? subjectLabelEn(r.subject as Subject) : r.subject,
-          copies: r.copies,
-        })),
+        subjects: SUBJECTS.map((k) => ({ key: k, label: subjectLabelEn(k), copies: counts.get(k) ?? 0 })),
       };
+    }
+    case "lesson_chapters": {
+      if (!d.practice) return { chapters: [], tested: [] };
+      const subject = String(b.subject ?? "");
+      if (!SUBJECTS.includes(subject as Subject)) throw new ClassError(400, "Choose a subject.");
+      const chapters = d.syllabus && t.standard
+        ? await d.syllabus(t.board, String(t.standard), subjectLabelEn(subject as Subject)).catch(() => [])
+        : [];
+      return { chapters, tested: await testedTopics(d.practice, lessonRef(t), subject, d.now) };
     }
     case "lesson_plan": {
       if (!d.practice) throw new ClassError(400, "not available");
       const subject = str(b.subject, 80);
-      if (!subject) throw new ClassError(400, "Choose a subject.");
-      const label = SUBJECTS.includes(subject as Subject) ? subjectLabelEn(subject as Subject) : subject;
+      if (!subject || !SUBJECTS.includes(subject as Subject)) throw new ClassError(400, "Choose a subject.");
+      const label = subjectLabelEn(subject as Subject);
       const named = t.standard && new RegExp(`\\b(std|class|standard)\\.?\\s*${t.standard}\\b`, "i").test(t.class_name);
       const cls = t.standard && !named ? `${t.class_name} · Std ${t.standard}` : t.class_name;
-      return await lessonForClass(d.practice, lessonRef(t), subject, cls, label, d.now);
+      const chapter = str(b.chapter, 80) ?? "";
+      const outline = chapter && d.outline && t.standard
+        ? await d.outline(t.board, String(t.standard), label, chapter)
+        : null;
+      return await lessonForClass(d.practice, lessonRef(t), subject, cls, label, d.now, {
+        chapter,
+        outline,
+        minutes: b.minutes as number,
+      });
     }
   }
   throw new ClassError(400, "unknown action");

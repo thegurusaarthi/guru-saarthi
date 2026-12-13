@@ -96,6 +96,7 @@ export function services() {
       d_yearly: Deno.env.get("ZOHO_STATIC_LINK_D_YEARLY"),
       teacher_pro: Deno.env.get("ZOHO_STATIC_LINK_PRO"),
       paper_maker: Deno.env.get("ZOHO_STATIC_LINK_PAPER_MAKER"),
+      lesson_planner: Deno.env.get("ZOHO_STATIC_LINK_LESSON_PLANNER"),
     });
   }
 
@@ -156,6 +157,13 @@ export function services() {
     },
     async setTeacherPro(teacherId, until) {
       const { error } = await db.from("teachers").update({ plan: "pro", plan_until: until.toISOString() }).eq(
+        "id",
+        teacherId,
+      );
+      if (error) throw error;
+    },
+    async setLessonPlanner(teacherId, until) {
+      const { error } = await db.from("teachers").update({ lesson_planner_until: until.toISOString() }).eq(
         "id",
         teacherId,
       );

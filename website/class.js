@@ -405,21 +405,52 @@
   });
 
   // ---------- lesson plan ----------
+  let lessonSubjects = [];
+  const lessonChapters = {};
   async function loadLessons() {
     const r = await call("lesson_subjects");
+    lessonSubjects = r.subjects;
     const sel = $("#lSubject");
     const keep = sel.value;
     sel.innerHTML = r.subjects.map((x) =>
-      `<option value="${esc(x.key)}">${esc(SUBJECTS[x.key] || x.label)} (${x.copies} ${x.copies === 1 ? "copy" : "copies"})</option>`).join("");
-    if (keep && r.subjects.some((x) => x.key === keep)) sel.value = keep;
-    $("#lMake").disabled = !r.subjects.length;
-    $("#lHint").hidden = r.subjects.length > 0;
+      `<option value="${esc(x.key)}">${esc(SUBJECTS[x.key] || x.label)}${x.copies ? ` (${x.copies} checked)` : ""}</option>`).join("");
+    const p = info && info.papers.find((x) => x.id === paperId);
+    sel.value = keep || (p && SUBJECTS[p.subject] ? p.subject : (r.subjects.find((x) => x.copies) || r.subjects[0] || {}).key || "");
+    await loadChapters();
   }
+  async function loadChapters() {
+    const subject = $("#lSubject").value;
+    const sel = $("#lChapter");
+    if (!subject) return;
+    if (!lessonChapters[subject]) {
+      sel.innerHTML = `<option value="">Loading chapters…</option>`;
+      try { lessonChapters[subject] = await call("lesson_chapters", { subject }); }
+      catch { lessonChapters[subject] = { chapters: [], tested: [] }; }
+    }
+    const { chapters, tested } = lessonChapters[subject];
+    const fresh = chapters.filter((c) => !tested.some((x) => x.topic.toLowerCase() === c.toLowerCase()));
+    const copies = (lessonSubjects.find((x) => x.key === subject) || {}).copies;
+    sel.innerHTML = `<option value="">Choose the chapter you will teach</option>` +
+      (tested.length ? `<optgroup label="Tested in this class">${tested.map((x) => `<option value="${esc(x.topic)}">${esc(x.topic)} (class scored ${x.score_pct}%)</option>`).join("")}</optgroup>` : "") +
+      (fresh.length ? `<optgroup label="Syllabus">${fresh.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}</optgroup>` : "") +
+      `<option value="__other">Another chapter (type it)</option>` +
+      (copies ? `<option value="__weak">Topics the class found hardest (from tests)</option>` : "");
+    $("#lOtherWrap").hidden = true;
+  }
+  $("#lSubject").addEventListener("change", () => loadChapters());
+  $("#lChapter").addEventListener("change", (e) => {
+    $("#lOtherWrap").hidden = e.target.value !== "__other";
+    if (e.target.value === "__other") $("#lOther").focus();
+  });
   $("#lMake").addEventListener("click", async () => {
+    const v = $("#lChapter").value;
+    const chapter = v === "__other" ? $("#lOther").value.trim() : v === "__weak" ? "" : v;
+    if (!chapter && v !== "__weak") return toast("Choose the chapter you will teach, or type it.", true);
     const b = $("#lMake");
     b.disabled = true;
+    b.textContent = "Making the plan…";
     try {
-      const plan = await call("lesson_plan", { subject: $("#lSubject").value });
+      const plan = await call("lesson_plan", { subject: $("#lSubject").value, chapter, minutes: Number($("#lMinutes").value) });
       const sheet = window.FlairbaryLesson.render(plan);
       const out = $("#lOut");
       out.replaceChildren(sheet);
@@ -435,6 +466,7 @@
       if (e.message !== "ended") toast(e.message, true);
     }
     b.disabled = false;
+    b.textContent = "Make the lesson plan";
   });
 
   // ---------- start ----------
@@ -450,6 +482,6 @@
     if (e.message !== "ended") toast(e.message, true);
   });
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && info) load().then(() => loadLessons()).catch(() => {});
+    if (!document.hidden && info) load().catch(() => {});
   });
 })();

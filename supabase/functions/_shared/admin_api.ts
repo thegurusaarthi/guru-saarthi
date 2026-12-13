@@ -225,6 +225,7 @@ export async function adminAction(token: string, action: string, b: Record<strin
       }
       if ("plan_until" in b) patch.plan_until = dateOrNull(b.plan_until);
       if ("paper_maker_until" in b) patch.paper_maker_until = dateOrNull(b.paper_maker_until);
+      if ("lesson_planner_until" in b) patch.lesson_planner_until = dateOrNull(b.lesson_planner_until);
       if ("display_name" in b) patch.display_name = text(b.display_name, 60);
       if ("town" in b) patch.town = text(b.town, 60);
       must(await db.from("teachers").update(patch).eq("id", tid));
@@ -383,6 +384,7 @@ export async function adminAction(token: string, action: string, b: Record<strin
       const patch: Record<string, unknown> = {};
       if ("paid" in b) patch.paid_at = b.paid ? now.toISOString() : null;
       if ("paper_maker" in b) patch.paper_maker = Boolean(b.paper_maker);
+      if ("lesson_planner" in b) patch.lesson_planner = Boolean(b.lesson_planner);
       const row = must(
         await db.from("institution_standards").update(patch).eq("id", sid).select("institution_id").single(),
       ) as {

@@ -139,6 +139,9 @@ async function world() {
       setPaperMaker: async (tid, until) => {
         repo.teachers.get(tid)!.paper_maker_until = until.toISOString();
       },
+      setLessonPlanner: async (tid, until) => {
+        repo.teachers.get(tid)!.lesson_planner_until = until.toISOString();
+      },
       setTeacherPro: async (tid, until) => {
         const t = repo.teachers.get(tid)!;
         t.plan = "pro";

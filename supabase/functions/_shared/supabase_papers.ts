@@ -1,6 +1,7 @@
 // Supabase implementation of the Paper Maker store.
 
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
+import type { LessonOutline } from "./lessonplan.ts";
 import type { Pattern } from "./papermaker.ts";
 import type { Draft, PaperStore } from "./papermaker_api.ts";
 import type { Board } from "./types.ts";
@@ -62,12 +63,23 @@ export class SupabasePapers implements PaperStore {
     if (error) throw new Error(error.message);
     return count ?? 0;
   }
-  async enabledStandards(institutionId: string) {
+  async enabledStandards(institutionId: string, feature: "paper_maker" | "lesson_planner" = "paper_maker") {
     const rows = must(
       await this.db.from("institution_standards").select("standard_label, board").eq("institution_id", institutionId)
-        .eq("paper_maker", true).eq("academic_year", academicYear(new Date())),
+        .eq(feature, true).eq("academic_year", academicYear(new Date())),
     ) as { standard_label: string; board: Board | null }[];
     return rows.map((r) => ({ standard: r.standard_label, board: r.board }));
+  }
+  async cachedOutline(board: Board | null, standard: string, subject: string, chapter: string) {
+    let q = this.db.from("lesson_outlines").select("outline").eq("standard", standard).ilike("subject", subject)
+      .ilike("chapter", chapter.replace(/[%_\\]/g, (c) => `\\${c}`));
+    q = board ? q.eq("board", board) : q.is("board", null);
+    const row = must(await q.limit(1).maybeSingle()) as { outline: LessonOutline } | null;
+    return row?.outline ?? null;
+  }
+  async saveOutline(board: Board | null, standard: string, subject: string, chapter: string, o: LessonOutline) {
+    const { error } = await this.db.from("lesson_outlines").insert({ board, standard, subject, chapter, outline: o });
+    if (error && error.code !== "23505") throw new Error(error.message);
   }
   async createDraft(d: Omit<Draft, "id" | "created_at" | "answer_key" | "regenerations" | "status" | "paper_id">) {
     return must(await this.db.from("paper_drafts").insert(d).select("*").single()) as Draft;

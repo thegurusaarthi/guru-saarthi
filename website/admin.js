@@ -173,6 +173,7 @@
           <label>Plan<select name="plan">${opts([["free", "Free"], ["pro", "Teacher Pro"]], t.plan)}</select></label>
           <label>Pro until<input type="date" name="plan_until" value="${day(t.plan_until)}"></label>
           <label>Paper Maker until<input type="date" name="paper_maker_until" value="${day(t.paper_maker_until)}"></label>
+          <label>Lesson planner until<input type="date" name="lesson_planner_until" value="${day(t.lesson_planner_until)}"></label>
           <label>Class name on reports<input name="display_name" value="${esc(t.display_name || "")}"></label>
           <label>Town<input name="town" value="${esc(t.town || "")}"></label>
           <button class="btn" data-save>Save</button></div>
@@ -258,12 +259,13 @@
         <button class="btn" data-save>Save</button></div></div>
       <div class="card"><h2>Standards</h2>${
       r.standards.length
-        ? `<table><tr><th>Standard</th><th>Year</th><th>Fee</th><th>Paid</th><th>Paper Maker</th></tr>${
+        ? `<table><tr><th>Standard</th><th>Year</th><th>Fee</th><th>Paid</th><th>Paper Maker</th><th>Lesson planner</th></tr>${
           r.standards.map((s) =>
             `<tr data-standard="${s.id}"><td>${esc(s.standard_label)}${s.board ? ` · ${esc(s.board)}` : ""}</td><td>${esc(s.academic_year)}</td>
              <td>₹${Math.round(s.fee_paise / 100).toLocaleString("en-IN")}</td>
              <td><input type="checkbox" data-std="paid"${s.paid_at ? " checked" : ""}> ${s.paid_at ? day(s.paid_at) : ""}</td>
-             <td><input type="checkbox" data-std="paper_maker"${s.paper_maker ? " checked" : ""}></td></tr>`
+             <td><input type="checkbox" data-std="paper_maker"${s.paper_maker ? " checked" : ""}></td>
+             <td><input type="checkbox" data-std="lesson_planner"${s.lesson_planner ? " checked" : ""}></td></tr>`
           ).join("")
         }</table>`
         : `<p class="muted">No standards yet.</p>`

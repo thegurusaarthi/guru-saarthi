@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Teaching kit – Flairbary</title>
-<meta name="description" content="Question papers with answer keys, and lesson plans from your class's results.">
+<title>Paper Maker and Lesson planner – Flairbary</title>
+<meta name="description" content="Question papers with answer keys, and lesson plans for the chapter you choose.">
 <meta name="theme-color" content="#08313f">
 <link rel="icon" href="data:image/svg+xml,<svg viewBox='0 0 32 32' aria-hidden='true'><path d='M16 2C16 2 5 14 5 20.5A11 11 0 0 0 27 20.5C27 14 16 2 16 2Z' fill='%231cc6d8'/><path d='M10.5 20l4 4 7.5-9' fill='none' stroke='%2308313f' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Caveat:wght@500;700&family=Mukta:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -20,22 +20,23 @@
 </div></header>
 <div id="main">
 <main class="wrap pm">
-<h1>Teaching kit</h1>
-<div class="tabs noprint" role="tablist" aria-label="Teaching kit" style="margin:10px 0 14px">
-  <button type="button" role="tab" id="tabPapers" aria-selected="true">Question papers</button>
-  <button type="button" role="tab" id="tabLessons" aria-selected="false">Lesson plans</button>
+<h1 id="pageTitle">Paper Maker</h1>
+<div class="tabs noprint" role="tablist" aria-label="Teacher tools" style="margin:10px 0 14px">
+  <button type="button" role="tab" id="tabPapers" aria-selected="true">Paper Maker</button>
+  <button type="button" role="tab" id="tabLessons" aria-selected="false">Lesson planner</button>
 </div>
 <p class="muted" id="status">Loading…</p>
 <div id="app"></div>
 <p class="note noprint">Private page for you, valid for 7 days. Send “paper maker” or “lesson” to Flairbary on WhatsApp for a new link.
-Questions are newly written for you; check every question and the answer key before you use them. Lesson plans are made
-from your class's checked copies.</p>
+Questions are newly written for you; check every question and the answer key before you use them. Lesson plans use your
+class's checked copies wherever it has them; check the teaching notes before you use them.</p>
 </main>
 <script src="lessonplan.js"></script>
 <style>
   .pm { padding: 32px 24px 56px; }
   .pm h1 { font-size: 28px; margin: 0 0 4px; }
   .muted { color: var(--muted, #6b6b6b); margin: 0 0 18px; }
+  .pm [hidden] { display: none !important; }
   .panel { background: #fff; border: 1px solid #e6e2da; border-radius: 12px; padding: 18px; margin: 0 0 18px; }
   .panel h2 { font-size: 18px; margin: 0 0 12px; }
   .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 0 0 10px; }
@@ -80,9 +81,10 @@ from your class's checked copies.</p>
     return;
   }
   const REASONS = {
-    need_pro: "The Teaching kit is an add-on for Teacher Pro. Send pro on WhatsApp first.",
-    need_addon: "The Teaching kit is not on yet. Send buy paper maker on WhatsApp (₹149/month: 30 papers a month and lesson plans).",
-    standard_not_enabled: "The Teaching kit is not switched on for this standard. Please ask your school office.",
+    need_pro: "This is an add-on for Teacher Pro. Send pro on WhatsApp first.",
+    need_addon: "Paper Maker is not on yet. Send buy paper maker on WhatsApp (₹99/month for 30 papers).",
+    need_lesson_planner: "The lesson planner is not on yet. Send buy lesson planner on WhatsApp (₹99/month).",
+    standard_not_enabled: "This is not switched on for your standards yet. Please ask your school office.",
     limit: "You have made 30 papers this month. More can be made from the 1st of next month.",
   };
   async function call(action, body = {}) {
@@ -313,8 +315,9 @@ from your class's checked copies.</p>
     }
   }
 
-  // ---------- lesson plans ----------
+  // ---------- lesson planner ----------
   let lessonData = null;
+  const chapterCache = {};
   async function lessons(auto) {
     app.replaceChildren();
     status.textContent = "Loading your classes…";
@@ -324,50 +327,91 @@ from your class's checked copies.</p>
       app.append(el("div", { class: "panel" }, el("p", { class: "err" }, REASONS[lessonData.reason] || "Not available.")));
       return;
     }
-    status.textContent = "Made from your class's checked copies. Lesson plans don't count against your 30 papers.";
+    status.textContent = "Choose the chapter you will teach. Plans use the class's checked copies wherever it has them.";
     const classes = lessonData.classes;
-    const panel = el("div", { class: "panel noprint" }, el("h2", {}, "Class and subject"));
-    const ordered = [...classes].sort((a, b) => (b.subjects.length ? 1 : 0) - (a.subjects.length ? 1 : 0));
-    const clsSel = select(ordered.map((c) => [c.id, c.subjects.length ? c.label : `${c.label} (no checked copies yet)`]),
-      h.get("class") || ordered[0]?.id);
+    if (!classes.length) {
+      app.append(el("div", { class: "panel" }, el("p", { class: "err" }, "No classes with the lesson planner yet.")));
+      return;
+    }
+    const panel = el("div", { class: "panel noprint" }, el("h2", {}, "Class, subject and chapter"));
+    const clsSel = select(classes.map((c) => [c.id, c.label]), h.get("class") || classes[0].id);
+    if (!classes.some((c) => c.id === clsSel.value)) clsSel.value = classes[0].id;
     const subjSel = el("select");
+    const chSel = el("select");
+    const chOther = el("input", { type: "text", maxlength: 80, placeholder: "Type the chapter, e.g. Fractions" });
+    const minSel = select([["30", "30 min"], ["35", "35 min"], ["40", "40 min"], ["45", "45 min"], ["60", "60 min"]], "40");
     const make = el("button", { class: "btnp", type: "button" }, "Make the lesson plan");
     const err = el("p", { class: "err" });
     const out = el("div");
-    const fill = () => {
-      const c = classes.find((x) => x.id === clsSel.value);
-      const subs = c ? c.subjects : [];
-      subjSel.replaceChildren(...subs.map((x) =>
-        el("option", { value: x.key }, `${x.label} (${x.copies} ${x.copies === 1 ? "copy" : "copies"})`)));
+    const otherWrap = el("label", {}, "Chapter name", chOther);
+    otherWrap.hidden = true;
+    const cls = () => classes.find((x) => x.id === clsSel.value);
+    const fillSubjects = () => {
+      const c = cls();
+      subjSel.replaceChildren(...c.subjects.map((x) =>
+        el("option", { value: x.key }, x.copies ? `${x.label} (${x.copies} checked)` : x.label)));
       const want = (h.get("subject") || "").toLowerCase();
-      const hit = subs.find((x) => x.key.toLowerCase() === want || x.label.toLowerCase() === want);
+      const hit = c.subjects.find((x) => x.key.toLowerCase() === want || x.label.toLowerCase() === want)
+        || c.subjects.find((x) => x.copies);
       if (hit) subjSel.value = hit.key;
-      make.disabled = !subs.length;
-      err.textContent = subs.length ? "" : "No checked copies for this class in the last four months. Plans start after the first checked test.";
     };
-    clsSel.addEventListener("change", () => { h.delete("subject"); fill(); });
-    fill();
+    async function fillChapters() {
+      const c = cls();
+      const subj = c.subjects.find((x) => x.key === subjSel.value);
+      const k = `${c.id}|${subjSel.value}`;
+      chSel.replaceChildren(el("option", { value: "" }, "Loading chapters…"));
+      chSel.disabled = true;
+      try { chapterCache[k] = chapterCache[k] || await call("lesson_chapters", { class: c.id, subject: subjSel.value }); }
+      catch (e) { chapterCache[k] = { chapters: [], tested: [] }; err.textContent = e.message; }
+      const { chapters, tested } = chapterCache[k];
+      const opts = [el("option", { value: "" }, "Choose the chapter you will teach")];
+      if (tested.length) {
+        opts.push(el("optgroup", { label: "Tested in this class" },
+          ...tested.map((x) => el("option", { value: x.topic }, `${x.topic} (class scored ${x.score_pct}%)`))));
+      }
+      const fresh = chapters.filter((ch) => !tested.some((x) => x.topic.toLowerCase() === ch.toLowerCase()));
+      if (fresh.length) opts.push(el("optgroup", { label: "Syllabus" }, ...fresh.map((ch) => el("option", { value: ch }, ch))));
+      opts.push(el("option", { value: "__other" }, "Another chapter (type it)"));
+      if (subj && subj.copies) opts.push(el("option", { value: "__weak" }, "Topics the class found hardest (from tests)"));
+      chSel.replaceChildren(...opts);
+      chSel.disabled = false;
+      const want = h.get("chapter");
+      if (want) {
+        const o = [...chSel.options].find((x) => x.value.toLowerCase() === want.toLowerCase());
+        if (o) chSel.value = o.value; else { chSel.value = "__other"; chOther.value = want; }
+        h.delete("chapter");
+      }
+      otherWrap.hidden = chSel.value !== "__other";
+    }
+    clsSel.addEventListener("change", () => { h.delete("subject"); fillSubjects(); fillChapters(); });
+    subjSel.addEventListener("change", fillChapters);
+    chSel.addEventListener("change", () => { otherWrap.hidden = chSel.value !== "__other"; if (!otherWrap.hidden) chOther.focus(); });
     const run = async () => {
       err.textContent = "";
+      const chapter = chSel.value === "__other" ? chOther.value.trim() : chSel.value === "__weak" ? "" : chSel.value;
+      if (!chapter && chSel.value !== "__weak") { err.textContent = "Choose the chapter you will teach, or type it."; return; }
       busy(make, true, "Make the lesson plan");
+      if (chapter) status.textContent = "Making the plan… the first plan for a chapter takes a few seconds longer.";
       try {
-        const plan = await call("lesson_plan", { class: clsSel.value, subject: subjSel.value });
+        const plan = await call("lesson_plan", { class: clsSel.value, subject: subjSel.value, chapter, minutes: Number(minSel.value) });
         const sheet = FlairbaryLesson.render(plan);
         const actions = el("div", { class: "row noprint" },
           el("button", { class: "btnp", type: "button", onclick: () => FlairbaryLesson.print(sheet) }, "Print / PDF"));
         out.replaceChildren(sheet, plan.empty_reason ? "" : actions);
         sheet.scrollIntoView({ behavior: "smooth", block: "start" });
       } catch (e) { err.textContent = e.message; }
+      status.textContent = "Choose the chapter you will teach. Plans use the class's checked copies wherever it has them.";
       busy(make, false, "Make the lesson plan");
     };
     make.addEventListener("click", run);
-    if (!classes.length) {
-      panel.append(el("p", { class: "err" }, "No classes with the Teaching kit yet."));
-    } else {
-      panel.append(el("div", { class: "row" }, el("label", {}, "Class", clsSel), el("label", {}, "Subject", subjSel), make), err);
-    }
+    panel.append(
+      el("div", { class: "row" }, el("label", {}, "Class", clsSel), el("label", {}, "Subject", subjSel),
+        el("label", {}, "Chapter", chSel), otherWrap, el("label", {}, "Period", minSel)),
+      el("div", { class: "row" }, make), err);
     app.append(panel, out);
-    if (auto && !make.disabled && h.get("subject")) run();
+    fillSubjects();
+    await fillChapters();
+    if (auto && (chSel.value && chSel.value !== "__other" || chOther.value.trim())) run();
   }
 
   const tabPapers = document.getElementById("tabPapers");
@@ -375,6 +419,7 @@ from your class's checked copies.</p>
   function show(which, auto) {
     tabPapers.setAttribute("aria-selected", String(which === "papers"));
     tabLessons.setAttribute("aria-selected", String(which === "lessons"));
+    document.getElementById("pageTitle").textContent = which === "lessons" ? "Lesson planner" : "Paper Maker";
     if (which === "lessons") return lessons(auto);
     status.textContent = "Loading…";
     (init ? Promise.resolve(init) : call("init")).then((r) => { init = r; chooser(); })

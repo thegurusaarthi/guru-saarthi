@@ -32,7 +32,7 @@ import type { PaymentGateway } from "./payments.ts";
 import type { MediaStore, Repo } from "./repo.ts";
 import { teacherSummary, writeReport } from "./report.ts";
 import { type Lang, type OutMsg, type SchemeItem, SUBJECTS } from "./types.ts";
-import type { PlanCode } from "./billing.ts";
+import type { PlanCode, TeacherAddon } from "./billing.ts";
 import type { ScanStore } from "./scan_api.ts";
 import { jobScanSort } from "./scan_jobs.ts";
 import type { PracticeStore } from "./practice.ts";
@@ -126,6 +126,7 @@ export interface JobDeps {
     }): Promise<void>;
     setTeacherPro(teacherId: string, until: Date): Promise<void>;
     setPaperMaker(teacherId: string, until: Date): Promise<void>;
+    setLessonPlanner(teacherId: string, until: Date): Promise<void>;
     markReferralQualified(subscriptionId: string, at: Date): Promise<void>;
     deleteParentData(contactId: string): Promise<void>;
     cancelSubscriptions(parentId: string): Promise<void>;
@@ -178,7 +179,7 @@ export async function runJob(kind: string, payload: Record<string, unknown>, dep
         payload.teacher_id as string,
         payload.contact_id as string,
         deps,
-        (payload.plan as "teacher_pro" | "paper_maker" | undefined) ?? "teacher_pro",
+        (payload.plan as "teacher_pro" | TeacherAddon | undefined) ?? "teacher_pro",
       );
     case "payment_paid":
       return await jobPaymentPaid(payload.subscription_id as string, deps);
@@ -674,7 +675,7 @@ async function jobSendTeacherPro(
   teacherId: string,
   contactId: string,
   deps: JobDeps,
-  code: "teacher_pro" | "paper_maker" = "teacher_pro",
+  code: "teacher_pro" | TeacherAddon = "teacher_pro",
 ) {
   const { repo, sender, payments, ops } = deps;
   const { wa, lang } = await waOf(repo, contactId);
@@ -699,7 +700,7 @@ async function jobSendTeacherPro(
   await sender.send({
     kind: "text",
     to: wa,
-    body: t(lang, code === "paper_maker" ? "paper_maker_buy_link" : "pro_link", { url: created.url }),
+    body: t(lang, code === "teacher_pro" ? "pro_link" : `${code}_buy_link`, { url: created.url }),
   });
 }
 
@@ -735,6 +736,7 @@ async function jobPaymentPaid(subscriptionId: string, deps: JobDeps) {
 
   if (sub.teacher_id) {
     if (sub.plan === "paper_maker") await ops.setPaperMaker(sub.teacher_id, end);
+    else if (sub.plan === "lesson_planner") await ops.setLessonPlanner(sub.teacher_id, end);
     else await ops.setTeacherPro(sub.teacher_id, end);
     const teacher = await repo.getTeacher(sub.teacher_id);
     if (teacher) {
@@ -742,7 +744,11 @@ async function jobPaymentPaid(subscriptionId: string, deps: JobDeps) {
       await sender.send({
         kind: "text",
         to: wa,
-        body: t(lang, sub.plan === "paper_maker" ? "paper_maker_active" : "pro_active", { date }),
+        body: t(
+          lang,
+          sub.plan === "paper_maker" || sub.plan === "lesson_planner" ? `${sub.plan}_active` : "pro_active",
+          { date },
+        ),
       });
     }
     return;

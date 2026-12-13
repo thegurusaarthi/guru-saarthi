@@ -12,7 +12,8 @@ export type PlanCode =
   | "d_all"
   | "d_yearly"
   | "teacher_pro"
-  | "paper_maker";
+  | "paper_maker"
+  | "lesson_planner";
 
 export interface Plan {
   code: PlanCode;
@@ -83,16 +84,30 @@ export const PLANS: Record<PlanCode, Plan> = {
   },
   paper_maker: {
     code: "paper_maker",
-    amount_paise: 14900,
+    amount_paise: 9900,
     months: 1,
     track: "teacher",
     subjects: null,
-    label: "Teaching kit: Paper Maker (30 papers a month) + lesson plans",
+    label: "Paper Maker (30 papers a month)",
+  },
+  lesson_planner: {
+    code: "lesson_planner",
+    amount_paise: 9900,
+    months: 1,
+    track: "teacher",
+    subjects: null,
+    label: "Lesson planner",
   },
 };
 
-/** Teaching kit (Paper Maker + lesson plans) for schools and colleges, per standard per academic year (Zoho Books invoice). */
-export const PAPER_MAKER_STANDARD_PAISE = 149900;
+/** Teacher add-ons on top of Teacher Pro. */
+export type TeacherAddon = "paper_maker" | "lesson_planner";
+export const TEACHER_ADDONS: TeacherAddon[] = ["paper_maker", "lesson_planner"];
+
+/** Paper Maker for schools and colleges, per standard per academic year (Zoho Books invoice). */
+export const PAPER_MAKER_STANDARD_PAISE = 99900;
+/** Lesson planner for schools and colleges, per standard per academic year (Zoho Books invoice). */
+export const LESSON_PLANNER_STANDARD_PAISE = 99900;
 
 /** Onboarding fee per standard (or year of a degree course) per academic year, invoiced through Zoho Books. */
 export const ONBOARDING_FEE_PAISE: Record<InstitutionKind, number> = {
@@ -119,7 +134,7 @@ export function parentPlans(
 // ---------- second enrolment of the same child ----------
 
 /** Half-price add-on when the same child is also enrolled through a second tuition class, school or college. */
-export type ParentPlanCode = Exclude<PlanCode, "teacher_pro" | "paper_maker">;
+export type ParentPlanCode = Exclude<PlanCode, "teacher_pro" | TeacherAddon>;
 
 export const ADDON_PAISE: Record<ParentPlanCode, number> = {
   s_four: 7500,
@@ -137,8 +152,10 @@ export function addonCharge(
   periodEnd: Date,
   now: Date,
 ): { full_paise: number; charge_paise: number } {
-  if (mainPlan === "teacher_pro" || mainPlan === "paper_maker") throw new Error("no add-on for teacher plans");
-  const full = ADDON_PAISE[mainPlan];
+  if (mainPlan === "teacher_pro" || TEACHER_ADDONS.includes(mainPlan as TeacherAddon)) {
+    throw new Error("no add-on for teacher plans");
+  }
+  const full = ADDON_PAISE[mainPlan as ParentPlanCode];
   const total = periodEnd.getTime() - periodStart.getTime();
   const left = Math.max(0, periodEnd.getTime() - now.getTime());
   const share = total > 0 ? Math.min(1, left / total) : 0;

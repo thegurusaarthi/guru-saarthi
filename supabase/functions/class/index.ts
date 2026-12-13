@@ -2,6 +2,7 @@
 
 import { classAction, ClassError } from "../_shared/trials.ts";
 import { services } from "../_shared/env.ts";
+import { outlineFn } from "../_shared/lessonplan.ts";
 import { syllabusTopics } from "../_shared/papermaker.ts";
 import { SupabasePapers } from "../_shared/supabase_papers.ts";
 
@@ -46,6 +47,7 @@ Deno.serve(async (req) => {
         if (topics.length) await papers.saveTopics(board, standard, subject, topics);
         return topics;
       },
+      outline: outlineFn(s.ai, new SupabasePapers(s.db)),
     });
     return new Response(JSON.stringify(out), { headers: h });
   } catch (e) {

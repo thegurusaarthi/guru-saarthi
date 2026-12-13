@@ -331,9 +331,19 @@ Deno.test("trial: admin creates it, teacher uses the class page, copies are chec
   assertEquals(repo.corrections.length, 1);
 
   // Lesson plan from the class's checked copies (free during the trial; no AI call).
-  const dp = { ...d, practice: new MemoryPractice(repo) };
-  const subs = await classAction(token, "lesson_subjects", {}, dp) as { subjects: unknown[] };
-  assertEquals(subs.subjects, [{ key: "science", label: "Science", copies: 1 }]);
+  const dp = {
+    ...d,
+    practice: new MemoryPractice(repo),
+    syllabus: async () => ["Light", "Sound"],
+    outline: async () => null, // notes could not be written: the plan is still made
+  };
+  const subs = await classAction(token, "lesson_subjects", {}, dp) as { subjects: { key: string; copies: number }[] };
+  assertEquals(subs.subjects.length, 8);
+  assertEquals(subs.subjects.find((x) => x.key === "science")?.copies, 1);
+  const chs = await classAction(token, "lesson_chapters", { subject: "science" }, dp) as { chapters: string[] };
+  assertEquals(chs.chapters, ["Light", "Sound"]);
+  const lc = await classAction(token, "lesson_plan", { subject: "science", chapter: "Light" }, dp) as LessonPlan;
+  assertEquals([lc.chapter, lc.class_name, lc.steps!.length > 0], ["Light", "Patil Classes Std 8", true]);
   const lp = await classAction(token, "lesson_plan", { subject: "science" }, dp) as LessonPlan;
   assertEquals([lp.class_name, lp.subject, lp.focus.map((f) => [f.topic, f.lost_pct])], [
     "Patil Classes Std 8",

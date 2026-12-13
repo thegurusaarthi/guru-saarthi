@@ -22,7 +22,8 @@ Deno.test("plan prices match the website", () => {
     d_all: 499,
     d_yearly: 2499,
     teacher_pro: 499,
-    paper_maker: 149,
+    paper_maker: 99,
+    lesson_planner: 99,
   });
 });
 

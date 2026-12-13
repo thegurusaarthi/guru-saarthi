@@ -1,8 +1,10 @@
 // Paper Maker API for the private web page: POST {t: token, action, ...}.
-// The token is a teacher's dashboard token (7 days). AI is used only to write topics, questions and keys.
+// The token is a teacher's dashboard token (7 days). AI is used only to write topics, questions and keys, and a
+// chapter's teaching notes for the lesson planner (once per chapter, then shared).
 
 import { hashToken } from "../_shared/accounts.ts";
 import { services } from "../_shared/env.ts";
+import { outlineFn } from "../_shared/lessonplan.ts";
 import { ApiError, paperMakerAction } from "../_shared/papermaker_api.ts";
 import { SupabasePapers } from "../_shared/supabase_papers.ts";
 
@@ -38,13 +40,15 @@ Deno.serve(async (req) => {
     return new Response('{"error":"expired"}', { status: 401, headers: h });
   }
   try {
+    const papers = new SupabasePapers(s.db);
     const out = await paperMakerAction(row.subject_id, String(body.action ?? ""), body, {
       repo: s.repo,
       accounts: s.accounts,
-      store: new SupabasePapers(s.db),
+      store: papers,
       ai: s.ai,
       now: new Date(),
       practice: s.practice,
+      outline: outlineFn(s.ai, papers),
     });
     return new Response(JSON.stringify(out), { headers: h });
   } catch (e) {

@@ -168,10 +168,15 @@
   </section>
 
   <section class="step" id="lessonCard">
-    <header><h2>Lesson plan for the next class</h2></header>
-    <p class="muted">Made from this class's checked copies: the topics to teach again, the mistakes your students made, questions from your own papers, groups and homework. Part of the Teaching kit; free during your trial.</p>
-    <div class="row"><label>Subject <select id="lSubject"></select></label><button class="btn" id="lMake">Make the lesson plan</button></div>
-    <p class="muted" id="lHint" hidden>Lesson plans start after the first checked test.</p>
+    <header><h2>Lesson plan for your next class</h2></header>
+    <p class="muted">Choose the chapter you will teach, tested or not. The plan uses this class's checked copies wherever it has them: what to revise first, how to teach it, the mistakes to watch for, questions for the board and the class, groups and homework. Free during your trial.</p>
+    <div class="grid2">
+      <label>Subject<select id="lSubject"></select></label>
+      <label>Chapter<select id="lChapter"></select></label>
+      <label id="lOtherWrap" hidden>Chapter name<input id="lOther" maxlength="80" placeholder="Type the chapter, e.g. Fractions"></label>
+      <label>Period<select id="lMinutes"><option value="30">30 min</option><option value="35">35 min</option><option value="40" selected>40 min</option><option value="45">45 min</option><option value="60">60 min</option></select></label>
+    </div>
+    <p><button class="btn" id="lMake">Make the lesson plan</button></p>
     <div id="lOut"></div>
   </section>
 

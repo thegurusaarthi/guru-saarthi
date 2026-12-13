@@ -18,7 +18,7 @@ import {
   tuitionAccess,
   validateSpec,
 } from "./papermaker.ts";
-import { LESSON_LOOKBACK_DAYS, lessonForClass } from "./lessonplan.ts";
+import { LESSON_LOOKBACK_DAYS, lessonAccess, lessonForClass, type OutlineFn, testedTopics } from "./lessonplan.ts";
 import type { ClassRef, PracticeStore } from "./practice.ts";
 import type { Repo } from "./repo.ts";
 import { type Board, type SchemeItem, SUBJECTS, type Teacher } from "./types.ts";
@@ -47,7 +47,10 @@ export interface PaperStore {
   countTeacherDrafts(teacherId: string, sinceIso: string): Promise<number>;
   countInstitutionDrafts(institutionId: string, standard: string, sinceIso: string): Promise<number>;
   /** Standards (with board) of a school or college that have Paper Maker this academic year. */
-  enabledStandards(institutionId: string): Promise<{ standard: string; board: Board | null }[]>;
+  enabledStandards(
+    institutionId: string,
+    feature?: "paper_maker" | "lesson_planner",
+  ): Promise<{ standard: string; board: Board | null }[]>;
   createDraft(
     d: Omit<Draft, "id" | "created_at" | "answer_key" | "regenerations" | "status" | "paper_id">,
   ): Promise<Draft>;
@@ -64,57 +67,89 @@ export interface ApiDeps {
   now: Date;
   /** Taught topics: a paper the teacher approves counts its topics as taught for that class. */
   practice?: PracticeStore;
+  /** Teaching notes for a chapter (written once per chapter and shared), for the lesson planner. */
+  outline?: OutlineFn;
 }
 
 export interface LessonClass {
   id: string; // "d:<division id>" or "s:<standard>"
   label: string;
   ref: ClassRef;
+  board: Board | null;
+  standard: string;
+  /** Every subject of the class; copies = checked copies in the last 120 days. */
   subjects: { key: string; label: string; copies: number }[];
 }
 
-/** Classes a teacher can make lesson plans for: Teaching kit on (tuition), or standards with the kit (schools and
- *  colleges). Lesson plans don't count against the 30 papers a month. */
+/** Classes a teacher can plan lessons for: the lesson planner add-on (tuition), or standards with the lesson
+ *  planner (schools and colleges). */
 export async function lessonClasses(
   teacher: Teacher,
   d: ApiDeps,
 ): Promise<{ allowed: boolean; reason?: string; classes: LessonClass[] }> {
   if (!d.practice) return { allowed: false, reason: "unavailable", classes: [] };
   const since = new Date(d.now.getTime() - LESSON_LOOKBACK_DAYS * 864e5).toISOString();
-  const refs: { id: string; label: string; ref: ClassRef }[] = [];
+  const refs: Omit<LessonClass, "subjects">[] = [];
+  const names = new Map<string, string[]>(); // standard -> subject names
   if (teacher.institution_id) {
-    const enabled = new Set((await d.store.enabledStandards(teacher.institution_id)).map((e) => e.standard));
+    const inst = await d.accounts.getInstitution(teacher.institution_id);
+    const enabled = new Map(
+      (await d.store.enabledStandards(teacher.institution_id, "lesson_planner")).map((e) => [e.standard, e.board]),
+    );
     if (!enabled.size) return { allowed: false, reason: "standard_not_enabled", classes: [] };
     for (const div of await d.accounts.listDivisions(teacher.institution_id)) {
       if (!enabled.has(div.standard_label)) continue;
+      if (!names.has(div.standard_label)) {
+        const course = inst?.kind === "degree" ? await d.accounts.courseSubjects(inst.id, div.standard_label) : [];
+        names.set(div.standard_label, course);
+      }
       refs.push({
         id: `d:${div.id}`,
         label: `${/^\d+$/.test(div.standard_label) ? `Std ${div.standard_label}` : div.standard_label} ${div.name}`
           .trim(),
         ref: { teacher_id: teacher.id, division_id: div.id },
+        board: enabled.get(div.standard_label) ?? null,
+        standard: div.standard_label,
       });
     }
   } else {
-    const a = tuitionAccess(teacher, 0, d.now);
-    const onTrial = !!teacher.trial_until && new Date(teacher.trial_until) > d.now;
-    if (!a.allowed && !onTrial) return { allowed: false, reason: a.reason, classes: [] };
+    const a = lessonAccess(teacher, d.now);
+    if (!a.allowed) return { allowed: false, reason: a.reason, classes: [] };
     for (const n of teacher.standards.length ? teacher.standards : [5, 6, 7, 8, 9, 10, 11, 12]) {
-      refs.push({ id: `s:${n}`, label: `Std ${n}`, ref: { teacher_id: teacher.id, standard: n } });
+      refs.push({
+        id: `s:${n}`,
+        label: `Std ${n}`,
+        ref: { teacher_id: teacher.id, standard: n },
+        board: teacher.boards?.[0] ?? null,
+        standard: String(n),
+      });
     }
   }
   const classes: LessonClass[] = [];
   for (const r of refs) {
-    const subjects = await d.practice.classSubjects(r.ref, since);
+    const counts = new Map((await d.practice.classSubjects(r.ref, since)).map((x) => [x.subject, x.copies]));
+    const course = names.get(r.standard) ?? [];
+    const keys: string[] = course.length
+      ? course
+      : (!teacher.institution_id && teacher.subjects?.length ? teacher.subjects : SUBJECTS);
+    for (const k of counts.keys()) if (!keys.includes(k)) keys.push(k);
     classes.push({
       ...r,
-      subjects: subjects.map((x) => ({
-        key: x.subject,
-        label: SUBJECT_NAMES[x.subject] ?? x.subject,
-        copies: x.copies,
-      })),
+      subjects: keys.map((k) => ({ key: k, label: SUBJECT_NAMES[k] ?? k, copies: counts.get(k) ?? 0 })),
     });
   }
   return { allowed: true, classes };
+}
+
+async function lessonClass(teacher: Teacher, body: Record<string, unknown>, d: ApiDeps) {
+  if (!d.practice) throw new ApiError(503, "lesson plans are not available");
+  const classes = await lessonClasses(teacher, d);
+  if (!classes.allowed) throw new ApiError(402, classes.reason ?? "not allowed");
+  const cls = classes.classes.find((c) => c.id === String(body.class ?? ""));
+  if (!cls) throw new ApiError(404, "class not found");
+  const subject = String(body.subject ?? "").trim();
+  if (!subject) throw new ApiError(400, "subject");
+  return { cls, subject, label: SUBJECT_NAMES[subject] ?? subject, practice: d.practice };
 }
 
 export class ApiError extends Error {
@@ -312,16 +347,25 @@ export async function paperMakerAction(
       return await d.store.recentDrafts(teacherId, 20);
     case "lesson_classes":
       return await lessonClasses(teacher, d);
+    case "lesson_chapters": {
+      // The syllabus chapters (written once per standard and subject, then cached) and the class's tested topics.
+      const { cls, subject, label, practice } = await lessonClass(teacher, body, d);
+      let chapters = await d.store.cachedTopics(cls.board, cls.standard, label);
+      if (!chapters) {
+        chapters = await syllabusTopics(d.ai, cls.board, cls.standard, label).catch(() => []);
+        if (chapters.length) await d.store.saveTopics(cls.board, cls.standard, label, chapters);
+      }
+      return { chapters, tested: await testedTopics(practice, cls.ref, subject, d.now) };
+    }
     case "lesson_plan": {
-      if (!d.practice) throw new ApiError(503, "lesson plans are not available");
-      const classes = await lessonClasses(teacher, d);
-      if (!classes.allowed) throw new ApiError(402, classes.reason ?? "not allowed");
-      const cls = classes.classes.find((c) => c.id === String(body.class ?? ""));
-      if (!cls) throw new ApiError(404, "class not found");
-      const subject = String(body.subject ?? "");
-      if (!subject) throw new ApiError(400, "subject");
-      const label = SUBJECT_NAMES[subject] ?? subject;
-      return await lessonForClass(d.practice, cls.ref, subject, cls.label, label, d.now);
+      const { cls, subject, label, practice } = await lessonClass(teacher, body, d);
+      const chapter = String(body.chapter ?? "").trim().slice(0, 80);
+      const outline = chapter && d.outline ? await d.outline(cls.board, cls.standard, label, chapter) : null;
+      return await lessonForClass(practice, cls.ref, subject, cls.label, label, d.now, {
+        chapter,
+        outline,
+        minutes: body.minutes as number,
+      });
     }
     default:
       throw new ApiError(400, "unknown action");

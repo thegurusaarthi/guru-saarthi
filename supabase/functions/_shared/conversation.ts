@@ -23,6 +23,7 @@ import {
   weekStartIST,
 } from "./practice.ts";
 import { coveredSubjects } from "./practice_jobs.ts";
+import { lessonAccess } from "./lessonplan.ts";
 import { LANG_NAMES, subjectName, t } from "./i18n.ts";
 import type { MediaStore, Repo } from "./repo.ts";
 import {
@@ -256,7 +257,7 @@ async function paperMakerCommand(contact: Contact, teacher: Teacher, deps: Engin
   return [text(contact.wa_id, t(lang, "paper_maker_link", { url }))];
 }
 
-/** Lesson plan (Teaching kit): a private link to the plan for the class and subject, made from checked copies. */
+/** Lesson planner: a private link to the plan for the class, subject and chapter ("lesson maths Fractions std 8"). */
 async function lessonCommand(contact: Contact, teacher: Teacher, body: string, deps: EngineDeps): Promise<OutMsg[]> {
   const lang = contact.ui_lang;
   const now = (deps.now ?? (() => new Date()))();
@@ -264,11 +265,11 @@ async function lessonCommand(contact: Contact, teacher: Teacher, body: string, d
   const { std, rest } = takeStandard(arg);
   let cls = "";
   if (!teacher.institution_id) {
-    if (!teacherIsPro(teacher.plan, teacher.plan_until ?? null, now)) {
-      return [text(contact.wa_id, t(lang, "paper_maker_need_pro"))];
-    }
-    if (!teacher.paper_maker_until || new Date(teacher.paper_maker_until) <= now) {
-      return [text(contact.wa_id, t(lang, "paper_maker_offer"))];
+    const a = lessonAccess(teacher, now);
+    if (!a.allowed) {
+      return [
+        text(contact.wa_id, t(lang, a.reason === "need_pro" ? "lesson_planner_need_pro" : "lesson_planner_offer")),
+      ];
     }
     const s = std ?? (teacher.standards.length === 1 ? String(teacher.standards[0]) : null);
     if (rest && !s) return [text(contact.wa_id, t(lang, "lesson_which_std"))];
@@ -276,7 +277,11 @@ async function lessonCommand(contact: Contact, teacher: Teacher, body: string, d
   } else if (teacher.current_division_id) {
     cls = `d:${teacher.current_division_id}`;
   }
-  const subject = rest ? (subjectFromText(rest) ?? rest.slice(0, 80)) : "";
+  // "maths Fractions": the first word is the subject when it is one; the rest is the chapter.
+  const words = rest.split(/\s+/).filter(Boolean);
+  const first = words.length ? subjectFromText(words[0]) : null;
+  const subject = first ?? "";
+  const chapter = (first ? words.slice(1) : words).join(" ").slice(0, 80);
   const token = await deps.accounts.createDashboardToken(
     "teacher",
     teacher.id,
@@ -286,9 +291,10 @@ async function lessonCommand(contact: Contact, teacher: Teacher, body: string, d
   const q = new URLSearchParams({ t: token, api: deps.apiBase ?? "", view: "lesson" });
   if (cls) q.set("class", cls);
   if (subject) q.set("subject", subject);
+  if (chapter) q.set("chapter", chapter);
   const url = `${deps.siteUrl ?? SITE}/paper-maker.html#${q}`;
-  const what = subject ? ` · ${subjectLabel(lang, subject)}` : "";
-  return [text(contact.wa_id, t(lang, "lesson_link", { url, what }))];
+  const what = [subject ? subjectLabel(lang, subject) : "", chapter].filter(Boolean).join(", ");
+  return [text(contact.wa_id, t(lang, "lesson_link", { url, what: what ? ` · ${what}` : "" }))];
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
@@ -577,6 +583,10 @@ async function teacherFlow(
   }
   if (lower === "buy paper maker" && !teacher.institution_id) {
     await repo.enqueue("send_teacher_pro", { teacher_id: teacher.id, contact_id: contact.id, plan: "paper_maker" });
+    return [];
+  }
+  if (/^buy (the )?lesson ?planner$/.test(lower) && !teacher.institution_id) {
+    await repo.enqueue("send_teacher_pro", { teacher_id: teacher.id, contact_id: contact.id, plan: "lesson_planner" });
     return [];
   }
   if (lower === "pro" && !teacher.institution_id) {

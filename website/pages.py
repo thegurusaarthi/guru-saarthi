@@ -345,35 +345,35 @@ FEATURES = [
 # ---------------------------------------------------------------- lesson plan sample (teachers and schools pages)
 
 LESSON_SAMPLES = {
-    "maths": dict(label="Maths", topic="Fractions with unlike denominators", lost=62, who="24 of 40 students",
-                  mistake="Added the denominators straight across (17 students)", board="Add 2/3 and 3/4. Show each step.",
-                  support="4, 9, 13, 21, 30, 36", teach=22),
-    "science": dict(label="Science", topic="Speed and units in numericals", lost=48, who="19 of 40 students",
-                    mistake="Wrote the answer without the unit (11 students)", board="A bus covers 120 km in 2 hours. Find its speed.",
-                    support="2, 9, 17, 25", teach=20),
-    "english": dict(label="English", topic="Formal letter format", lost=41, who="15 of 38 students",
-                    mistake="Left out the date and the closing line (6 students)",
-                    board="Write a letter to your Principal asking for a library card.", support="6, 14, 31", teach=18),
+    "maths": dict(label="Maths", chapter="Fractions with unlike denominators", status="Tested: the class scored 38%",
+                  recall="Equivalent fractions (class 72%)", mistake="Your class: added the denominators straight across (17 students)",
+                  board="Add 2/3 and 3/4. Show each step.", groups="Needs support: roll 4, 9, 13, 21, 30, 36"),
+    "science": dict(label="Science", chapter="Speed and motion", status="Not tested yet",
+                    recall="Units of length and time (class 64%)", mistake="Watch for: answers without units",
+                    board="A bus covers 120 km in 2 hours. Find its speed.", groups="Groups by Science scores so far"),
+    "english": dict(label="English", chapter="Formal letter", status="Tested: the class scored 59%",
+                    recall="Paragraph writing (class 70%)", mistake="Your class: left out the date and the closing line (6 students)",
+                    board="Write a letter to your Principal asking for a library card.", groups="Needs support: roll 6, 14, 31"),
 }
 
 
 def lesson_art(cls: str = "Std 8") -> str:
     def body(k: str, d: dict) -> str:
-        rest = 40 - 5 - d["teach"] - 5
         return f"""<div class="lp-demo-body" data-subject="{k}"{"" if k == "maths" else " hidden"}>
-  <div class="lp-demo-time" aria-hidden="true"><span style="flex:5">5</span><span class="hot" style="flex:{d["teach"]}">{d["teach"]}</span><span style="flex:{rest}">{rest}</span><span style="flex:5">5</span></div>
-  <p class="lp-demo-legend">40 minutes: warm-up 5, <b>re-teach {d["teach"]}</b>, groups {rest}, exit check 5</p>
-  <p class="lp-demo-topic"><b>1. {d["topic"]}</b><br><small>{d["lost"]}% of marks lost · {d["who"]}</small></p>
-  <p><strong>Mistakes this class made:</strong> {d["mistake"]}</p>
-  <p><strong>On the board, from your own paper:</strong> {d["board"]}</p>
-  <p style="margin:0"><strong>Needs support:</strong> roll {d["support"]}</p></div>"""
+  <p class="lp-demo-topic"><b>{d["chapter"]}</b><br><small>{d["status"]}</small></p>
+  <div class="lp-demo-time" aria-hidden="true"><span style="flex:5">5</span><span class="hot" style="flex:14">14</span><span style="flex:5">5</span><span style="flex:11">11</span><span style="flex:5">5</span></div>
+  <p class="lp-demo-legend">40 minutes: warm-up 5, <b>teach 14</b>, board example 5, activity 11, exit check 5</p>
+  <p><strong>Start with:</strong> {d["recall"]}</p>
+  <p><strong>{d["mistake"].split(":")[0]}:</strong>{d["mistake"].split(":", 1)[1]}</p>
+  <p><strong>On the board:</strong> {d["board"]}</p>
+  <p style="margin:0">{d["groups"]}</p></div>"""
     tabs = "".join(
         f'<button type="button" data-subject="{k}" aria-pressed="{"true" if k == "maths" else "false"}">{d["label"]}</button>'
         for k, d in LESSON_SAMPLES.items())
     bodies = "".join(body(k, d) for k, d in LESSON_SAMPLES.items())
     return f"""<div class="report-card lp-demo" style="width:100%;max-width:380px"><div class="r-title">Lesson plan · {cls}</div>
   <div class="lp-demo-tabs" role="group" aria-label="Subject">{tabs}</div>{bodies}
-  <p class="note" style="margin:10px 0 0">A sample. Yours is made from your own class's checked copies.</p></div>"""
+  <p class="note" style="margin:10px 0 0">A sample. Yours uses your own class's checked copies.</p></div>"""
 
 
 def plans_data(B: dict) -> dict:
@@ -620,19 +620,21 @@ def teachers(B: dict) -> str:
       <div class="fart sand" data-tilt="8"><div class="report-card" style="width:100%;max-width:360px"><div class="r-title">Bright Minds Classes</div>
         <p class="muted" style="margin:0">Your logo here, on every report</p><hr style="border:0;border-top:1px solid #d6ecef">
         <p style="margin:0"><strong>Re-teach next class:</strong><br>1. Fractions with unlike denominators (Q4, 31%).<br>2. Units in answers (lost in 11 copies).</p></div></div></div>
-    <div class="fblock reveal"><div><h2>Lesson plans from your class's results</h2>
-      <p class="lead">Choose a class and a subject, and get a plan for your next 40-minute period, made from that class's checked copies.
-      It starts with the topics where your students lost the most marks, not with a textbook chapter.</p>
-      <ul class="ticks"><li>The 3 topics to teach again, with how many students lost marks on each</li><li>The mistakes your own students made, and how many made each</li>
-      <li>Questions from your own papers to work through on the board and to ask the class</li><li>Groups by score with roll numbers, homework and the next test</li>
-      <li>Print it, save it as a PDF, or open it on your phone in class</li></ul>
-      <p class="note">Send “lesson maths” on WhatsApp for a new plan at any time.</p></div>
+    <div class="fblock reveal"><div><h2>Lesson planner</h2>
+      <p class="lead">An add-on for Teacher Pro. Choose the chapter you will teach next, tested or not, and get a plan for the period.
+      Once a chapter has been tested, the plan is built around what your own students got wrong.</p>
+      <ul class="ticks"><li>Pick any chapter from the syllabus list, or type your own</li>
+      <li>What to revise first, with your class's score on those earlier topics</li>
+      <li>Steps to teach it, a board example and questions to ask the class</li>
+      <li>The mistakes to watch for: your own students' mistakes once the chapter is tested</li>
+      <li>Groups by score with roll numbers, an activity and homework</li>
+      <li>Periods of 30 to 60 minutes; print it, save it as a PDF or open it on your phone</li></ul>
+      <p class="note">Send “lesson maths Fractions” on WhatsApp for a plan at any time.</p></div>
       <div class="fart sand" style="display:block">{lesson_art()}</div></div>
-    <div class="fblock reveal"><div><h2>Teaching kit: question papers and lesson plans</h2>
-      <p class="lead">An add-on for Teacher Pro. For papers, choose the standard, subject, total marks, topics, questions from each topic and how hard they
+    <div class="fblock reveal"><div><h2>Paper Maker</h2>
+      <p class="lead">An add-on for Teacher Pro. Choose the standard, subject, total marks, topics, questions from each topic and how hard they
       should be. Edit any question with a click; the answer key is made for you, and copies are checked against it straight away.</p>
-      <ul class="ticks"><li>30 new question papers a month</li><li>Questions written fresh for you, never copied from another class</li><li>Marathi, Hindi or English medium</li>
-      <li>Lesson plans for every class and subject you teach, as often as you like</li></ul></div>
+      <ul class="ticks"><li>30 new question papers a month</li><li>Questions written fresh for you, never copied from another class</li><li>Marathi, Hindi or English medium</li></ul></div>
       <div class="fart water" id="pm-demo" style="display:block">
         <p style="margin:0 0 8px;font-weight:700">Try it: Std 7 Maths, fractions</p>
         <div class="row" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
@@ -643,7 +645,7 @@ def teachers(B: dict) -> str:
         <p class="note" style="margin:10px 0 0">A taste of the real thing, with sample questions.</p>
       </div></div>
     {earn_block("tuition")}
-    {contact_band("Pricing for your class", "Tell us how many students and subjects you teach and we will send pricing for Teacher Pro and the Teaching kit.", "tuition")}
+    {contact_band("Pricing for your class", "Tell us how many students and subjects you teach and we will send pricing for Teacher Pro, Paper Maker and the Lesson planner.", "tuition")}
   </div>
 </section>
 """
@@ -687,15 +689,15 @@ def schools(B: dict) -> str:
       <div class="fart water" data-tilt="8">{PHOTO}</div></div>
     <div class="fblock reveal"><div><h2>For teachers</h2>
       <ul class="ticks"><li>Division and standard result sheets, subject by subject</li><li>What to re-teach, and which students need help now</li>
-      <li>Private dashboard, and the link by email every Monday</li><li>Teaching kit: question papers with answer keys, and lesson plans</li></ul></div>
+      <li>Private dashboard, and the link by email every Monday</li><li>Paper Maker: model question papers with answer keys</li><li>Lesson planner: a plan for any chapter, using the division's own results</li></ul></div>
       <div class="fart sand" data-tilt="8">{MARKED}</div></div>
-    <div class="fblock reveal"><div><h2>Teaching kit for each standard</h2>
-      <p class="lead">Switch it on for the standards you choose. Every teacher of that standard gets ready-to-use lesson plans for any division and
-      subject, made from that division's own checked copies, and model question papers with answer keys.</p>
-      <ul class="ticks"><li>A plan for the next 40-minute period: topics to teach again, the division's own mistakes, board questions from your papers</li>
-      <li>Groups by score with roll numbers, so the weakest students get help first</li><li>Homework, and a reminder of the next logged test</li>
-      <li>30 question papers a month per standard, in Marathi, Hindi or English medium</li></ul>
-      <p class="note">Teachers send “lesson maths” on WhatsApp, or open the Teaching kit page.</p></div>
+    <div class="fblock reveal"><div><h2>Lesson planner for each standard</h2>
+      <p class="lead">Switch it on for the standards you choose. Every teacher of that standard can plan any chapter, tested or not, for any
+      division and subject. Once a chapter is tested, the plan is built around that division's own mistakes.</p>
+      <ul class="ticks"><li>A plan for the period: what to revise first, steps to teach, a board example and questions for the class</li>
+      <li>Groups by score with roll numbers, so the weakest students get help first</li><li>An activity, homework, and a reminder of the next logged test</li>
+      <li>Paper Maker is a separate add-on: 30 question papers a month per standard, in Marathi, Hindi or English medium</li></ul>
+      <p class="note">Teachers send “lesson maths Fractions” on WhatsApp, or open the Lesson planner page.</p></div>
       <div class="fart water" style="display:block">{lesson_art("8A")}</div></div>
     <div class="fblock reveal"><div><h2>For the Principal or Head of Department</h2>
       <ul class="ticks"><li>Whole-school or department analysis every week</li><li>Classes and subjects that need attention, first</li>
@@ -708,7 +710,7 @@ def schools(B: dict) -> str:
       and a study helper, so practice continues at home.</p></div>
       <div class="fart sand" data-tilt="8">{REPORT_ART}</div></div>
     {earn_block("school")}
-    {contact_band("Pricing for your school or college", "Tell us your standards and divisions and we will send pricing, including the Teaching kit.", "school")}
+    {contact_band("Pricing for your school or college", "Tell us your standards and divisions and we will send pricing, including Paper Maker and the Lesson planner.", "school")}
   </div>
 </section>
 """
@@ -819,13 +821,13 @@ FAQ = [
         ("Can I change a mark?", "Yes: reply “fix 12 q3 2 reason”. Flairbary remembers the reason and applies it to similar answers next time."),
         ("Do students have to match my answer key word for word?", "No. Your key shows the points each answer needs; answers in the student's own words get the marks when the idea is right. Send “exact 3” (or tick Exact on the class page) for a question that needs exact wording, such as a definition."),
         ("What do parents' evening practice questions cover?", "Only chapters your class has done: chapters in your checked papers count by themselves, and you can add others with “taught maths Fractions”. Log a test with “test maths 20 dec Fractions” and parents on a plan get a short revision plan in the 5 days before."),
-        ("What is in a lesson plan?", "A plan for one 40-minute period, for the class and subject you choose, made from that class's checked copies: the topics where most marks were lost, what students must be able to show, the mistakes your students actually made, a question from your own papers to work through on the board, quick questions to ask, groups by score with roll numbers, and homework. It comes with Paper Maker in the Teaching kit. Send “lesson maths” on WhatsApp, or open it on your free trial's class page."),
-        ("How much do Teacher Pro and the Teaching kit cost?", "<a href='contact.html?role=tuition'>Contact us</a> with your class size and we will send pricing."),
+        ("What is in a lesson plan?", "A plan for one period (30 to 60 minutes) for the chapter you choose, tested or not: what to revise first, with your class's score on those topics; what students should be able to show by the end; steps to teach it; a board example; the mistakes to watch for (your own students' mistakes once the chapter has been tested); questions to ask the class; an activity; groups by score with roll numbers; and homework. It is the Lesson planner add-on. Send “lesson maths Fractions” on WhatsApp, or use it on your free trial's class page."),
+        ("How much do Teacher Pro, Paper Maker and the Lesson planner cost?", "<a href='contact.html?role=tuition'>Contact us</a> with your class size and we will send pricing."),
     ]),
     ("Schools and colleges", [
         ("How do we start?", "<a href='contact.html?role=school'>Contact us</a> with your standards and divisions. We set up your syllabus and send a staff code; teachers join on WhatsApp."),
         ("Who sees the whole-school analysis?", "Only the Principal or Head of Department registered with us."),
-        ("Do teachers get lesson plans?", "Yes, for standards with the Teaching kit: any division and subject, made from that division's checked copies. Teachers send “lesson maths” on WhatsApp or open the Teaching kit page."),
+        ("Do teachers get lesson plans?", "Yes, for standards with the Lesson planner: any chapter, for any division and subject, built around that division's results once the chapter is tested. Teachers send “lesson maths Fractions” on WhatsApp or open the Lesson planner page."),
         ("Are these official marks?", "No. Reports are practice feedback for unit tests and internal tests, not official board or university marks."),
     ]),
     ("Privacy", [

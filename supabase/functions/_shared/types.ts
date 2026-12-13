@@ -55,6 +55,7 @@ export interface Teacher {
   plan_until?: string | null; // Teacher Pro paid until
   trial_until?: string | null; // free web trial (Teacher Pro, copies checked straight away) until
   paper_maker_until?: string | null; // Paper Maker add-on paid until
+  lesson_planner_until?: string | null; // Lesson planner add-on paid until
   logo_path?: string | null;
   display_name?: string | null; // tuition class name shown on reports
 }

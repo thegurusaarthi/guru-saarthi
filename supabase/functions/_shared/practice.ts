@@ -158,7 +158,7 @@ export interface PracticeStore {
   ): Promise<MiniTest | null>;
   getMiniTest(id: string): Promise<MiniTest | null>;
   updateMiniTest(id: string, patch: Partial<MiniTest>): Promise<void>;
-  // lesson plans (Teaching kit): a class's marked questions in one subject
+  // lesson planner: a class's marked questions in one subject
   classRows(c: ClassRef, subject: string, sinceIso: string): Promise<QRow[]>;
   classSubjects(c: ClassRef, sinceIso: string): Promise<{ subject: string; copies: number }[]>;
 }
