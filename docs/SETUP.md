@@ -103,13 +103,13 @@ log a test (`test maths 20 dec Fractions`), and on the trial class page tick cha
 mark a question as needing exact wording with `exact 3` (or the Exact tick on the class page); all other answers are
 marked for the idea, in the student's own words.
 
-Lesson plans (Teaching kit = Paper Maker + lesson plans; ₹149 a month on top of Teacher Pro for tuition teachers,
-₹1,499 per standard per year for schools and colleges, switched on with the same "Paper Maker" setting per standard).
-They are built from the class's checked copies of the last 120 days with no AI call, so each plan costs nothing: the
-topics where the class lost most marks, the marking points, the class's own mistakes, questions from the class's own
-papers, groups by score, homework and the next logged test. Teachers send `lesson maths` (add `std 8` if they teach
-several standards) for a private link, or open the Lesson plans tab of the Teaching kit page. Free-trial teachers get
-them on the class page. Lesson plans do not count against the 30 papers a month.
+Lesson plans (Teaching kit = Paper Maker + lesson plans; ₹149 a month on top of Teacher Pro for tuition teachers, ₹1,499
+per standard per year for schools and colleges, switched on with the same "Paper Maker" setting per standard). They are
+built from the class's checked copies of the last 120 days with no AI call, so each plan costs nothing: the topics where
+the class lost most marks, the marking points, the class's own mistakes, questions from the class's own papers, groups
+by score, homework and the next logged test. Teachers send `lesson maths` (add `std 8` if they teach several standards)
+for a private link, or open the Lesson plans tab of the Teaching kit page. Free-trial teachers get them on the class
+page. Lesson plans do not count against the 30 papers a month.
 
 ## 4. Admin page
 
