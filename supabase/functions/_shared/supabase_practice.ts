@@ -2,8 +2,12 @@
 
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import type { QRow } from "./lessonplan.ts";
+import { topicKey } from "./practice.ts";
 import type {
+  BankKey,
+  BankQuestion,
   ClassRef,
+  Level,
   MiniTest,
   Mistake,
   NightlyTarget,
@@ -15,6 +19,7 @@ import type {
   Taught,
   TaughtSource,
   UpcomingTest,
+  WrongQuestion,
 } from "./practice.ts";
 
 function must<T>(r: { data: T; error: { message: string; code?: string } | null }): T {
@@ -23,7 +28,7 @@ function must<T>(r: { data: T; error: { message: string; code?: string } | null 
 }
 
 const ITEM_COLS =
-  "id, student_id, kind, subject_key, topic, question, key_points, lang, status, step, times_right, times_wrong, due_on, last_asked_on, last_answered_at, last_right, created_at";
+  "id, student_id, kind, subject_key, topic, question, key_points, lang, status, step, times_right, times_wrong, due_on, last_asked_on, last_answered_at, last_right, created_at, bank_id";
 
 /** Row values of a scope (missing parts become null, so the unique index treats them alike). */
 function scopeRow(s: Scope) {
@@ -243,4 +248,76 @@ export class SupabasePractice implements PracticeStore {
     ) as { subject: string; copies: unknown }[];
     return rows.map((r) => ({ subject: r.subject, copies: Number(r.copies) || 0 }));
   }
+
+  // ---------- shared question bank ----------
+  async bankPick(key: BankKey, topic: string, level: Level, studentId: string, limit: number) {
+    const rows = must(
+      await this.db.rpc("bank_pick", {
+        p_board: key.board,
+        p_standard: key.standard,
+        p_subject: key.subject_key,
+        p_lang: key.lang,
+        p_kind: key.kind,
+        p_topic_key: topicKey(topic),
+        p_level: level,
+        p_student: studentId,
+        p_limit: limit,
+      }),
+    ) as BankQuestion[];
+    return rows.map(bankRow);
+  }
+  async bankAdd(items: Parameters<PracticeStore["bankAdd"]>[0]) {
+    const out: BankQuestion[] = [];
+    for (const it of items) {
+      const { data, error } = await this.db.from("question_bank").insert(it).select("*").single();
+      if (!error && data) {
+        out.push(bankRow(data as BankQuestion));
+        continue;
+      }
+      if (error?.code !== "23505") throw new Error(error?.message ?? "question bank insert failed");
+      // Already in the bank (same shelf, same text): use that one.
+      let q = this.db.from("question_bank").select("*").eq("standard", it.standard).eq("lang", it.lang)
+        .eq("kind", it.kind).ilike("subject_key", it.subject_key).ilike("question", escapeLike(it.question));
+      q = it.board ? q.eq("board", it.board) : q.is("board", null);
+      const hit = must(await q.limit(1).maybeSingle()) as BankQuestion | null;
+      if (hit) out.push(bankRow(hit));
+    }
+    return out;
+  }
+  async bankUsed(ids: string[]) {
+    if (ids.length) must(await this.db.rpc("bank_used", { p_ids: ids }));
+  }
+  async bankAnswered(id: string, right: boolean) {
+    must(await this.db.rpc("bank_answered", { p_id: id, p_right: right }));
+  }
+  async wrongQuestions(studentId: string, subject: string, sinceIso: string) {
+    const rows = must(
+      await this.db.rpc("student_wrong_questions", { p_student: studentId, p_subject: subject, p_since: sinceIso }),
+    ) as (Omit<WrongQuestion, "points" | "max" | "awarded"> & { points: unknown; max: unknown; awarded: unknown })[];
+    return rows.map((r) => ({
+      ...r,
+      points: Array.isArray(r.points) ? r.points.map(String) : [],
+      max: Number(r.max) || 0,
+      awarded: Number(r.awarded) || 0,
+    }));
+  }
+  async repeatItems(studentId: string) {
+    return must(
+      await this.db.from("practice_items").select(ITEM_COLS).eq("student_id", studentId).eq("kind", "practice")
+        .eq("status", "repeat").order("created_at", { ascending: true }).limit(50),
+    ) as PracticeItem[];
+  }
+}
+
+function bankRow(r: BankQuestion): BankQuestion {
+  return {
+    ...r,
+    level: (Number(r.level) || 2) as Level,
+    key_points: Array.isArray(r.key_points) ? r.key_points.map(String) : [],
+    marks: r.marks == null ? null : Number(r.marks),
+  };
+}
+
+function escapeLike(s: string) {
+  return s.replace(/[%_\\]/g, (c) => `\\${c}`);
 }

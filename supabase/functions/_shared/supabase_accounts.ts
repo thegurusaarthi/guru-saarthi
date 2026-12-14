@@ -349,7 +349,16 @@ export class SupabaseAccounts implements Accounts {
     must(await this.db.from("papers").update({ suggestions: text }).eq("id", paperId));
   }
 
-  async logAiUsage(u: { role: string; model: string; input_tokens: number; output_tokens: number; purpose?: string }) {
+  async logAiUsage(
+    u: {
+      role: string;
+      model: string;
+      input_tokens: number;
+      output_tokens: number;
+      cached_tokens?: number;
+      purpose?: string;
+    },
+  ) {
     must(await this.db.from("ai_usage").insert(u));
   }
 }

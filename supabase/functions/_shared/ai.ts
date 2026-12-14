@@ -18,6 +18,9 @@ export interface AIRequest {
   purpose?: string;
   /** Image detail; default (high) is needed to read handwriting. */
   mediaResolution?: "low" | "medium" | "high";
+  /** Put the images before the text, so requests that share the same images (the two readings of a copy) share a
+   *  prefix that Gemini can serve from its cache at a tenth of the price. */
+  imagesFirst?: boolean;
 }
 
 export interface Usage {
@@ -25,6 +28,8 @@ export interface Usage {
   model: string;
   input_tokens: number;
   output_tokens: number;
+  /** Input tokens served from Gemini's cache (billed at about 10% of the input price). */
+  cached_tokens?: number;
   purpose?: string;
 }
 
@@ -81,6 +86,7 @@ export class GeminiProvider implements AIProvider {
               model,
               input_tokens: Number(u.promptTokenCount ?? 0),
               output_tokens: Number(u.candidatesTokenCount ?? 0) + Number(u.thoughtsTokenCount ?? 0),
+              cached_tokens: Number(u.cachedContentTokenCount ?? 0),
               purpose: req.purpose,
             });
           } catch (e) {
@@ -108,8 +114,8 @@ export function requestBody(
   req: AIRequest,
   media: (img: ImagePart, index: number) => unknown,
 ): Record<string, unknown> {
-  const parts: unknown[] = [{ text: req.prompt }];
-  (req.images ?? []).forEach((img, i) => parts.push(media(img, i)));
+  const images = (req.images ?? []).map((img, i) => media(img, i));
+  const parts: unknown[] = req.imagesFirst ? [...images, { text: req.prompt }] : [{ text: req.prompt }, ...images];
   return {
     system_instruction: { parts: [{ text: req.system }] },
     contents: [{ role: "user", parts }],

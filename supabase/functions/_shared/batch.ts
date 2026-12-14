@@ -16,6 +16,7 @@ export interface BatchResult {
   json?: unknown;
   error?: string;
   input_tokens?: number;
+  cached_tokens?: number;
   output_tokens?: number;
 }
 
@@ -148,6 +149,7 @@ export function parseBatch(j: Record<string, any>): BatchStatus {
         json: parseJsonLoose(text),
         input_tokens: Number(u.promptTokenCount ?? 0),
         output_tokens: Number(u.candidatesTokenCount ?? 0) + Number(u.thoughtsTokenCount ?? 0),
+        cached_tokens: Number(u.cachedContentTokenCount ?? 0),
       };
     } catch {
       return { key, error: `unreadable response: ${text.slice(0, 120)}` };

@@ -1,8 +1,15 @@
 // In-memory PracticeStore for tests (same matching rules as the SQL functions).
 
 import type { QRow } from "../supabase/functions/_shared/lessonplan.ts";
+import {
+  type BankKey,
+  type BankQuestion,
+  type ClassRef,
+  type Level,
+  topicKey,
+  type WrongQuestion,
+} from "../supabase/functions/_shared/practice.ts";
 import type {
-  ClassRef,
   MiniTest,
   Mistake,
   NewItem,
@@ -39,6 +46,7 @@ export class MemoryPractice implements PracticeStore {
   targetRows: NightlyTarget[] = [];
   mistakeRows = new Map<string, Mistake[]>();
   plans = new Map<string, string>(); // `${parent}:${student}` -> plan code
+  bank: (BankQuestion & { asked: number; answered: number; right_count: number; retired: boolean })[] = [];
   clock = () => new Date().toISOString();
 
   constructor(private repo: MemoryRepo) {}
@@ -153,6 +161,7 @@ export class MemoryPractice implements PracticeStore {
   async createItems(items: NewItem[]) {
     return items.map((x) => {
       const item: PracticeItem = {
+        bank_id: null,
         ...x,
         id: nid("item"),
         status: "open",
@@ -263,5 +272,80 @@ export class MemoryPractice implements PracticeStore {
       counts.set(x.subject, s);
     }
     return [...counts].map(([subject, ids]) => ({ subject, copies: ids.size }));
+  }
+
+  // ---------- shared question bank ----------
+  async bankPick(key: BankKey, topic: string, level: Level, studentId: string, limit: number) {
+    const seen = new Set<string>([
+      ...[...this.items.values()].filter((i) => i.student_id === studentId && i.bank_id).map((i) => i.bank_id!),
+      ...[...this.minis.values()].filter((m) => m.student_id === studentId).flatMap((m) =>
+        m.questions.map((q) => q.bank_id).filter((x): x is string => Boolean(x))
+      ),
+    ]);
+    const tk = topicKey(topic);
+    return this.bank.filter((q) =>
+      !q.retired && (q.board ?? "") === (key.board ?? "") && q.standard === key.standard &&
+      q.subject_key.toLowerCase() === key.subject_key.toLowerCase() && q.lang === key.lang && q.kind === key.kind &&
+      q.topic_key === tk && !seen.has(q.id)
+    ).sort((a, b) => Math.abs(a.level - level) - Math.abs(b.level - level) || a.asked - b.asked)
+      .slice(0, limit).map((q) => ({ ...q }));
+  }
+  async bankAdd(items: Omit<BankQuestion, "id">[]) {
+    return items.map((it) => {
+      const hit = this.bank.find((q) =>
+        (q.board ?? "") === (it.board ?? "") && q.standard === it.standard && q.lang === it.lang &&
+        q.kind === it.kind && q.subject_key.toLowerCase() === it.subject_key.toLowerCase() &&
+        q.question.toLowerCase() === it.question.toLowerCase()
+      );
+      if (hit) return { ...hit };
+      const row = { ...it, id: nid("bank"), asked: 0, answered: 0, right_count: 0, retired: false };
+      this.bank.push(row);
+      return { ...row };
+    });
+  }
+  async bankUsed(ids: string[]) {
+    for (const q of this.bank) if (ids.includes(q.id)) q.asked++;
+  }
+  async bankAnswered(id: string, right: boolean) {
+    const q = this.bank.find((x) => x.id === id);
+    if (!q) return;
+    q.answered++;
+    if (right) q.right_count++;
+    if (q.answered >= 20 && q.right_count / q.answered < 0.05) q.retired = true;
+  }
+  async wrongQuestions(studentId: string, subject: string, sinceIso: string): Promise<WrongQuestion[]> {
+    const used = new Set(
+      [...this.minis.values()].filter((m) => m.student_id === studentId)
+        .flatMap((m) => m.questions.map((q) => q.source ?? "")),
+    );
+    const out: WrongQuestion[] = [];
+    const copies = [...this.repo.copies.values()].filter((c) =>
+      c.student_id === studentId && c.result && !c.mini_test_id && c.created_at >= sinceIso
+    ).sort((a, b) => b.created_at.localeCompare(a.created_at));
+    for (const c of copies) {
+      const paper = c.paper_id ? this.repo.papers.get(c.paper_id) : undefined;
+      if (!paper || (paper.subject_name ?? paper.subject) !== subject) continue;
+      for (const m of c.result!.marks) {
+        const item = paper.scheme?.find((i) => i.q === m.q);
+        if (!item?.question || m.awarded >= m.max || used.has(`paper:${paper.id}:${m.q}`)) continue;
+        out.push({
+          paper_id: paper.id,
+          q: m.q,
+          topic: item.topic ?? null,
+          question: item.question,
+          points: item.points,
+          max: m.max,
+          awarded: m.awarded,
+          qtype: item.type || "short",
+          at: c.created_at,
+        });
+      }
+    }
+    return out;
+  }
+  async repeatItems(studentId: string) {
+    return [...this.items.values()].filter((i) =>
+      i.student_id === studentId && i.kind === "practice" && i.status === "repeat"
+    ).sort((a, b) => a.created_at.localeCompare(b.created_at));
   }
 }

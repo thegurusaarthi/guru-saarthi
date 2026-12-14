@@ -90,6 +90,9 @@ export async function readCopy(
       'Return JSON {"answers": [{"q": "label", "text": "transcription", "illegible": false}]}.',
     ].filter(Boolean).join("\n\n"),
     images: pages,
+    // Same system text and the same photos first in both readings: the second reading gets the photos from
+    // Gemini's cache. The two readings stay independent (different method, temperature and answer).
+    imagesFirst: true,
     temperature: variant === "A" ? 0 : 0.2,
   });
   return res.answers.map((a) => ({ q: String(a.q), text: String(a.text ?? ""), illegible: Boolean(a.illegible) }));
@@ -250,10 +253,9 @@ export async function runPipeline(ai: AIProvider, input: PipelineInput): Promise
     questionLabels: input.scheme.map((s) => s.q),
     handwritingNotes: input.handwritingNotes,
   };
-  const [readingA, readingB] = await Promise.all([
-    readCopy(ai, input.pages, ctx, "A"),
-    readCopy(ai, input.pages, ctx, "B"),
-  ]);
+  // Every copy is read twice. Reading B starts after reading A so that the photos are already in Gemini's cache.
+  const readingA = await readCopy(ai, input.pages, ctx, "A");
+  const readingB = await readCopy(ai, input.pages, ctx, "B");
   const agreement = compareReadings(readingA, readingB);
 
   // Up to 3 similar corrections per question type, de-duplicated.

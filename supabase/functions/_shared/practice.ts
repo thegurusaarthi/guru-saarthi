@@ -39,13 +39,60 @@ export interface PracticeItem {
   last_asked_on: string | null;
   last_answered_at: string | null;
   last_right: boolean | null;
+  /** The shared question-bank question this came from, if any. */
+  bank_id?: string | null;
   created_at: string;
 }
 
-export type NewItem = Pick<
-  PracticeItem,
-  "student_id" | "kind" | "subject_key" | "topic" | "question" | "key_points" | "lang" | "last_asked_on"
->;
+export type NewItem =
+  & Pick<
+    PracticeItem,
+    "student_id" | "kind" | "subject_key" | "topic" | "question" | "key_points" | "lang" | "last_asked_on"
+  >
+  & { bank_id?: string | null };
+
+/** A question in the shared bank: written once by Flairbary, reused for students at the same level. */
+export interface BankQuestion {
+  id: string;
+  board: string | null;
+  standard: string;
+  subject_key: string;
+  topic: string;
+  topic_key: string;
+  lang: string;
+  kind: "practice" | "parent" | "test";
+  level: Level;
+  question: string;
+  key_points: string[];
+  shows: string | null;
+  marks: number | null;
+  qtype: string | null;
+}
+export type NewBankQuestion = Omit<BankQuestion, "id">;
+/** Which shelf of the bank: board, standard, subject, language and kind. */
+export type BankKey = Pick<BankQuestion, "board" | "standard" | "subject_key" | "lang" | "kind">;
+/** 1 needs support, 2 on track, 3 ready for more (for one topic). */
+export type Level = 1 | 2 | 3;
+
+/** A question from the student's own class test that the student lost marks on. */
+export interface WrongQuestion {
+  paper_id: string;
+  q: string;
+  topic: string | null;
+  question: string;
+  points: string[];
+  max: number;
+  awarded: number;
+  qtype: string;
+  at: string;
+}
+
+/** A mini-test question, with where it came from. */
+export type MiniQuestion = PaperQuestion & {
+  bank_id?: string | null;
+  /** "practice:<item id>", "paper:<paper id>:<q>" or "bank" / "new". */
+  source?: string;
+};
 
 export interface PracticeSet {
   id: string;
@@ -91,7 +138,7 @@ export interface MiniTest {
   parent_id: string;
   week_start: string;
   subject_key: string;
-  questions: PaperQuestion[];
+  questions: MiniQuestion[];
   scheme: SchemeItem[] | null;
   status: "making" | "sent" | "submitted" | "marked" | "failed";
   copy_id: string | null;
@@ -158,6 +205,16 @@ export interface PracticeStore {
   ): Promise<MiniTest | null>;
   getMiniTest(id: string): Promise<MiniTest | null>;
   updateMiniTest(id: string, patch: Partial<MiniTest>): Promise<void>;
+  // shared question bank
+  bankPick(key: BankKey, topic: string, level: Level, studentId: string, limit: number): Promise<BankQuestion[]>;
+  /** Saves new questions; a question already in the bank is returned as it is. */
+  bankAdd(items: NewBankQuestion[]): Promise<BankQuestion[]>;
+  bankUsed(ids: string[]): Promise<void>;
+  bankAnswered(id: string, right: boolean): Promise<void>;
+  /** The student's own class-test questions they lost marks on, not yet in a mini-test. */
+  wrongQuestions(studentId: string, subject: string, sinceIso: string): Promise<WrongQuestion[]>;
+  /** Practice questions the student missed and has not fixed yet. */
+  repeatItems(studentId: string): Promise<PracticeItem[]>;
   // lesson planner: a class's marked questions in one subject
   classRows(c: ClassRef, subject: string, sinceIso: string): Promise<QRow[]>;
   classSubjects(c: ClassRef, sinceIso: string): Promise<{ subject: string; copies: number }[]>;
@@ -266,6 +323,23 @@ export function sameTopic(a: string, b: string): boolean {
  * Topic for a new question in a subject: the student's weakest taught topic (most mistakes, then most
  * recent), else the taught topic practised least recently (newest taught first).
  */
+/** Topic key for the bank: lower case, punctuation and extra spaces removed. */
+export function topicKey(topic: string): string {
+  return topic.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+/** How the student is doing on one topic: 1 needs support, 2 on track, 3 ready for more. Uses marks lost in checked
+ *  copies and the student's practice answers on that topic. */
+export function topicLevel(topic: string, mistakes: Mistake[], answered: PracticeItem[]): Level {
+  const lost = mistakes.filter((m) => m.topic && sameTopic(m.topic, topic)).length;
+  const mine = answered.filter((i) => sameTopic(i.topic, topic));
+  const wrong = mine.reduce((n, i) => n + i.times_wrong, 0);
+  const right = mine.reduce((n, i) => n + i.times_right, 0);
+  if (lost >= 2 || wrong > right) return 1;
+  if (lost === 0 && right >= 2 && wrong === 0) return 3;
+  return 2;
+}
+
 export function chooseTopic(
   subject: string,
   taught: Taught[],
@@ -422,6 +496,9 @@ export interface NightlyAsk {
   topic: string;
   language: string; // language the student answers in
   mistakes: string[]; // what the student lost marks on in this topic
+  /** How many different questions to write (the extra ones go into the shared bank). Default 1. */
+  count?: number;
+  level?: Level;
 }
 
 export interface NightlyWritten {
@@ -431,11 +508,18 @@ export interface NightlyWritten {
 
 const LANG_NAME: Record<Lang, string> = { en: "English", mr: "Marathi", hi: "Hindi", gu: "Gujarati", ur: "Urdu" };
 
-/** Writes tonight's new practice questions and the parent's question in one AI call. */
+const LEVEL_TEXT: Record<Level, string> = {
+  1: "easy: for a student who is still unsure of this topic",
+  2: "medium: for a student who mostly understands this topic",
+  3: "challenging: for a student who already does well in this topic",
+};
+
+/** Writes tonight's new practice questions and the parent's question in one AI call. Questions go into the shared
+ *  bank for other students, so they never contain a name. */
 export async function writeNightly(
   ai: AIProvider,
   input: {
-    child: string;
+    child: string; // not sent: questions are shared with other students
     level: string; // "Std 8, Maharashtra State Board" / "FY BCom"
     asks: NightlyAsk[]; // new practice questions to write (repeats are reused, not rewritten)
     parentAsk: NightlyAsk | null;
@@ -447,12 +531,16 @@ export async function writeNightly(
     role: "write",
     purpose: "nightly_practice",
     system:
-      "You are a kind, experienced Indian teacher. You write very short practice questions that a student answers by typing 1 to 3 lines on a phone, and a question a parent can ask their child at home without knowing the subject. Only use the topic given: it has already been taught in class. Never use later chapters.",
+      "You are a kind, experienced Indian teacher. You write very short practice questions that a student answers by typing 1 to 3 lines on a phone, and a question a parent can ask their child at home without knowing the subject. Only use the topic given: it has already been taught in class. Never use later chapters. Never put a person's name in a question: questions are reused for other students.",
     prompt: [
-      `Student: ${input.child}, ${input.level}.`,
+      `Student: ${input.level}.`,
       input.asks.length
-        ? "Practice questions to write (one each):\n" + input.asks.map((a, i) =>
-          `${i + 1}. subject_key "${a.subject_key}" (${a.subject}), topic "${a.topic}", in ${a.language}.` +
+        ? "Practice questions to write:\n" + input.asks.map((a, i) =>
+          `${i + 1}. ${
+            Math.max(1, a.count ?? 1)
+          } different question(s) for subject_key "${a.subject_key}" (${a.subject}), topic "${a.topic}", in ${a.language}, ${
+            LEVEL_TEXT[a.level ?? 2]
+          }.` +
           (a.mistakes.length ? ` Earlier mistakes on this topic: ${a.mistakes.slice(0, 3).join(" | ")}` : "")
         ).join("\n") +
           '\nEach practice question checks understanding of one idea (why/how/which and why, or a small sum for maths), answerable in 1 to 3 typed lines. Give 1 to 3 "key_points": the ideas a good answer contains, not a sentence to copy.'
@@ -460,7 +548,7 @@ export async function writeNightly(
       input.parentAsk
         ? `Parent's question, in ${
           LANG_NAME[input.parentLang]
-        }: one question the parent asks ${input.child} tonight about "${input.parentAsk.topic}" (${input.parentAsk.subject}). Simple words, no textbook terms the parent would not know. Give 2 or 3 "key_points" a good answer mentions (as ideas, any wording is fine) and "shows": one short line on what a good answer shows about ${input.child}'s understanding. All in ${
+        }: one question a parent asks their child tonight about "${input.parentAsk.topic}" (${input.parentAsk.subject}). Simple words, no textbook terms the parent would not know, no names. Give 2 or 3 "key_points" a good answer mentions (as ideas, any wording is fine) and "shows": one short line on what a good answer shows about the child's understanding. All in ${
           LANG_NAME[input.parentLang]
         }.`
         : "",
@@ -532,33 +620,49 @@ export function miniTestSpec(
   level: { board: Board | null; standard: string },
   topics: string[],
 ): PaperSpec {
+  return miniTestSpecFor(subject, level, topics, MINI_TEST_MARKS);
+}
+
+/** The language a written test in this subject is in. */
+export function paperLanguage(subject: string): "English" | "Marathi" | "Hindi" {
+  const l = practiceLang(subject);
+  return l === "Marathi" ? "Marathi" : l === "Hindi" ? "Hindi" : "English";
+}
+
+/** Spec for the part of a mini-test that has to be newly written: `marks` marks over up to 3 topics, one 4-mark
+ *  question when there is room and 2-mark short questions for the rest, at each topic's level. */
+export function miniTestSpecFor(
+  subject: string,
+  level: { board: Board | null; standard: string },
+  topics: string[],
+  marks: number,
+  levels: Record<string, Level> = {},
+): PaperSpec {
   const picked = topics.slice(0, 3);
-  const language = practiceLang(subject) === "Marathi"
-    ? "Marathi"
-    : practiceLang(subject) === "Hindi"
-    ? "Hindi"
-    : "English";
-  // 10 marks: 3 short questions of 2 marks and one of 4 marks, spread over up to 3 topics.
-  const sections = picked.length === 1
-    ? [
-      { topic: picked[0], count: 3, marks_each: 2, difficulty: "medium" as const, type: "short" },
-      { topic: picked[0], count: 1, marks_each: 4, difficulty: "medium" as const },
-    ]
-    : [
-      ...picked.map((topic, i) => ({
-        topic,
-        count: i === 0 && picked.length === 2 ? 2 : 1,
-        marks_each: 2,
-        difficulty: "medium" as const,
-        type: "short",
-      })),
-      { topic: picked[0], count: 1, marks_each: 4, difficulty: "medium" as const },
-    ];
+  const language = paperLanguage(subject);
+  const diff = (topic: string) => (["easy", "medium", "hard"] as const)[(levels[topic] ?? 2) - 1];
+  const sections: PaperSpec["sections"] = [];
+  let left = Math.max(0, Math.floor(marks));
+  const long = left >= 6 ? 4 : 0;
+  left -= long;
+  const shorts = Math.floor(left / 2);
+  const counts = new Map<string, number>();
+  for (let k = 0; k < shorts; k++) {
+    const topic = picked[k % picked.length];
+    counts.set(topic, (counts.get(topic) ?? 0) + 1);
+  }
+  for (const [topic, count] of counts) {
+    sections.push({ topic, count, marks_each: 2, difficulty: diff(topic), type: "short" });
+  }
+  if (left % 2) {
+    sections.push({ topic: picked[0], count: 1, marks_each: 1, difficulty: diff(picked[0]), type: "short" });
+  }
+  if (long) sections.push({ topic: picked[0], count: 1, marks_each: 4, difficulty: diff(picked[0]) });
   return {
     board: level.board,
     standard: level.standard,
     subject: (SUBJECTS as string[]).includes(subject) ? subjectName("en", subject as Subject) : subject,
-    total_marks: sections.reduce((a, s) => a + s.count * s.marks_each, 0),
+    total_marks: sections.reduce((a, x) => a + x.count * x.marks_each, 0),
     language,
     title: "Home mini-test",
     sections,

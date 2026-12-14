@@ -144,7 +144,14 @@ export interface Accounts {
 
   // measured AI cost
   logAiUsage(
-    u: { role: string; model: string; input_tokens: number; output_tokens: number; purpose?: string },
+    u: {
+      role: string;
+      model: string;
+      input_tokens: number;
+      output_tokens: number;
+      cached_tokens?: number;
+      purpose?: string;
+    },
   ): Promise<void>;
 }
 

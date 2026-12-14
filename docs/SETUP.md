@@ -179,3 +179,18 @@ Until then, give plans by hand on the admin page after a parent pays you directl
 - A lawyer reviews the consent text and the partner commission agreement.
 - Upgrade Supabase to Pro (about ₹2,250/month) when several classes use it every week, so the project never pauses.
 - Meta: a real business number, business verification and display-name approval to leave the 5-number test limit.
+
+### Shared question bank (built 14 Dec 2026)
+
+Evening practice questions, parents' questions and home mini-test questions that Flairbary writes are saved in
+`question_bank` (board, standard, subject, topic, language, kind, level 1–3) and reused for other students at the same
+level: other classes, other schools and later years. A student never gets a question they have already had (`bank_pick`
+checks practice items and mini-tests). New questions are written only when the bank has no unseen one, or when the
+student made a fresh mistake on the topic in the last 14 days; they are written three at a time and kept. Questions that
+name a student are never saved. After 20 answers, a question almost nobody gets right is retired. Mini-tests are built
+from, in order: the student's missed practice questions, questions from the student's own class tests they lost marks on
+(the teacher's questions, reused only for that teacher's own students and never put in the bank), unseen bank questions
+at the student's level, and only then newly written questions for the marks left.
+
+Both readings of every copy now send the page photos first, one reading after the other, so Gemini can serve the second
+reading's photos from its cache. `ai_usage.cached_tokens` shows how many input tokens came from the cache.

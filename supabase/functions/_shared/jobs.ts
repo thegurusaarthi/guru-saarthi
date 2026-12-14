@@ -43,6 +43,7 @@ import {
   jobPracticeCheck,
   miniTestScheme,
   recordCopyTopics,
+  recordMiniTestAnswers,
 } from "./practice_jobs.ts";
 
 export interface Sender {
@@ -380,8 +381,10 @@ async function jobMarkCopy(
     max_total: out.result.max_total,
   });
 
-  if (copy.mini_test_id) await deps.practice?.updateMiniTest(copy.mini_test_id, { status: "marked", copy_id: copyId });
-  else await recordCopyTopics(copy, paper, scheme, deps);
+  if (copy.mini_test_id) {
+    await deps.practice?.updateMiniTest(copy.mini_test_id, { status: "marked", copy_id: copyId });
+    await recordMiniTestAnswers(copy.mini_test_id, out.result, deps);
+  } else await recordCopyTopics(copy, paper, scheme, deps);
 
   if (copy.source === "teacher" && student) {
     await sender.send({ kind: "text", to: uploader.wa, body: teacherSummary(student.roll_no, out.result) });
@@ -1026,6 +1029,7 @@ async function jobBatchTick(deps: JobDeps) {
           model: deps.batch.model("read"),
           input_tokens: r.input_tokens,
           output_tokens: r.output_tokens ?? 0,
+          cached_tokens: r.cached_tokens ?? 0,
           purpose: "read_batch",
         });
       }
