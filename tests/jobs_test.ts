@@ -286,12 +286,12 @@ Deno.test("plans and payment: menu, link, payment confirmed, 30% tuition commiss
   const menu = w.sent.at(-1)!;
   assertEquals(menu.kind, "buttons");
   assert(menu.kind === "buttons" && menu.buttons.map((b) => b.id).join() === "plan:s_four,plan:s_yearly");
-  assert(menu.body.includes("₹149") && menu.body.includes("₹1,499"));
+  assert(menu.body.includes("₹169") && menu.body.includes("₹1,699"));
   await runJob("send_plans", { contact_id: w.pc.id, parent_id: w.parent.id, plan: "s_four" }, w.deps);
-  assert(w.sent.at(-1)!.body.includes("https://pay/sub1?amt=14900"));
+  assert(w.sent.at(-1)!.body.includes("https://pay/sub1?amt=16900"));
   await runJob("payment_paid", { subscription_id: "sub1" }, w.deps);
   assertEquals(w.subs.get("sub1")!.status, "active");
-  assertEquals(w.commissions.map((c) => [c.teacher_id, c.amount_paise]), [[w.teacher.id, 4470]]);
+  assertEquals(w.commissions.map((c) => [c.teacher_id, c.amount_paise]), [[w.teacher.id, 5070]]);
   assert(await w.repo.hasActiveSubscription(w.parent.id, w.student.id));
   assert(w.sent.at(-1)!.body.includes("2027-02-10"));
 });
@@ -324,11 +324,11 @@ Deno.test("referral: after the refund window the 10th referral earns ₹300 cred
   assertEquals(w.accounts.creditRows[0].expires_at.slice(0, 10), "2027-06-10");
   assert(w.sent.some((m) => m.to === "91P" && m.body.includes("₹300")));
 
-  // The referrer buys ₹149: ₹300 credit covers it fully, no payment link, no commission.
+  // The referrer buys ₹169: ₹300 credit covers it fully, no payment link, no commission.
   const before = w.commissions.length;
   await runJob("send_plans", { contact_id: w.pc.id, parent_id: referrer.id, plan: "s_four" }, w.deps);
   assertEquals(w.subs.get("sub11")!.status, "active");
-  assertEquals(w.accounts.creditRows[0].remaining_paise, 15100);
+  assertEquals(w.accounts.creditRows[0].remaining_paise, 13100);
   assertEquals(w.commissions.length, before);
 });
 
@@ -363,7 +363,7 @@ Deno.test("school commission is paid only when half the division has a plan", as
   assertEquals(w.commissions.length, 0);
   await runJob("send_plans", { contact_id: kids[1].c.id, parent_id: kids[1].p.id, plan: "s_all" }, w.deps);
   await runJob("payment_paid", { subscription_id: "sub2" }, w.deps);
-  assertEquals(w.commissions.map((c) => [c.institution_id, c.amount_paise]), [[inst.id, 5970]]);
+  assertEquals(w.commissions.map((c) => [c.institution_id, c.amount_paise]), [[inst.id, 6570]]);
 });
 
 Deno.test("Teacher Pro: link, payment, plan set", async () => {
@@ -459,26 +459,26 @@ Deno.test("add-on: second class at half price, pro-rated, ends with the main pla
   await w.repo.linkParentStudent(op.id, other.id, { subjects: [...SUBJECTS] });
   w.repo.activeSubs.add(`${op.id}:${other.id}`);
 
-  // 25 Jan: 16 of 31 days left -> ₹99 × 16/31 = ₹51.
+  // 25 Jan: 16 of 31 days left -> ₹109 × 16/31 = ₹56.
   w.deps.now = () => new Date("2027-01-25T10:00:00Z");
   await runJob("send_plans", { contact_id: w.pc.id, parent_id: w.parent.id }, w.deps);
   const offer = w.sent.at(-1)!;
   assert(offer.kind === "buttons" && offer.buttons[0].id === `addon:${schoolRec.id}`);
-  assert(offer.body.includes("₹51") && offer.body.includes("₹99"));
+  assert(offer.body.includes("₹56") && offer.body.includes("₹109"));
   await runJob(
     "send_plans",
     { contact_id: w.pc.id, parent_id: w.parent.id, plan: "addon", student_id: schoolRec.id },
     w.deps,
   );
-  assert(w.sent.at(-1)!.body.includes("amt=5100"));
+  assert(w.sent.at(-1)!.body.includes("amt=5600"));
   await runJob("payment_paid", { subscription_id: "sub2" }, w.deps);
   const addon = w.subs.get("sub2")!;
   assertEquals(addon.current_period_end, mainEnd);
   assert(await w.repo.hasActiveSubscription(w.parent.id, schoolRec.id));
-  // Commission: tuition 30% of ₹199, school 30% of ₹51 (2 of 3 registered students pay).
+  // Commission: tuition 30% of ₹219, school 30% of ₹56 (2 of 3 registered students pay).
   assertEquals(w.commissions.map((c) => [c.teacher_id ?? c.institution_id, c.amount_paise]), [
-    [w.teacher.id, 5970],
-    [inst.id, 1530],
+    [w.teacher.id, 6570],
+    [inst.id, 1680],
   ]);
 });
 

@@ -28,7 +28,7 @@ export interface Plan {
 export const PLANS: Record<PlanCode, Plan> = {
   s_four: {
     code: "s_four",
-    amount_paise: 14900,
+    amount_paise: 16900,
     months: 1,
     track: "school",
     subjects: 4,
@@ -36,7 +36,7 @@ export const PLANS: Record<PlanCode, Plan> = {
   },
   s_all: {
     code: "s_all",
-    amount_paise: 19900,
+    amount_paise: 21900,
     months: 1,
     track: "school",
     subjects: "all",
@@ -44,7 +44,7 @@ export const PLANS: Record<PlanCode, Plan> = {
   },
   s_yearly: {
     code: "s_yearly",
-    amount_paise: 149900,
+    amount_paise: 169900,
     months: 12,
     track: "school",
     subjects: "all",
@@ -137,9 +137,9 @@ export function parentPlans(
 export type ParentPlanCode = Exclude<PlanCode, "teacher_pro" | TeacherAddon>;
 
 export const ADDON_PAISE: Record<ParentPlanCode, number> = {
-  s_four: 7500,
-  s_all: 9900,
-  s_yearly: 74900,
+  s_four: 8500,
+  s_all: 10900,
+  s_yearly: 84900,
   d_four: 17500,
   d_all: 24900,
   d_yearly: 124900,

@@ -181,7 +181,7 @@ def home(B: dict) -> str:
 <section>
   <div class="wrap grid2">
     <div class="reveal">
-      <h2>Plans for parents start at ₹149 a month</h2>
+      <h2>Plans for parents start at ₹169 a month</h2>
       <p class="lead">Every copy is checked for every student, free. A plan adds the full report within minutes, voice notes, a study helper,
       a few minutes of practice every evening, a weekly home mini-test and a progress page.</p>
       <div class="actions"><a class="btn" href="parents.html">Compare parent plans</a><a class="btn secondary" href="join.html">Join your child's class</a></div>
@@ -386,15 +386,15 @@ def plans_data(B: dict) -> dict:
     return {
         "school": {
             "free": P("Free", "₹0", "Marks, next evening", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
-            "four": P("Basic", "₹149<small> / month</small>", "Any 4 subjects", "The full Flairbary experience for the 4 subjects you choose."),
-            "all": P("Complete", "₹199<small> / month</small>", "All 8 subjects", "Everything, for every subject, including school test copies you upload."),
-            "year": P("Yearly", "₹1,499<small> / year</small>", "All subjects, 12 months", "All subjects for a full year. Saves ₹889 compared with paying monthly."),
+            "four": P("Basic", "₹169<small> / month</small>", "Any 4 subjects", "The full Flairbary experience for the 4 subjects you choose."),
+            "all": P("Complete", "₹219<small> / month</small>", "All 8 subjects", "Everything, for every subject, including school test copies you upload."),
+            "year": P("Yearly", "₹1,699<small> / year</small>", "All subjects, 12 months", "All subjects for a full year. Saves ₹929 compared with paying monthly."),
         },
         "junior": {
             "free": P("Free", "₹0", "Marks, next evening", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
-            "four": P("Basic", "₹149<small> / month</small>", "Any 4 subjects of your stream", "The full Flairbary experience for 4 subjects of Science, Commerce or Arts."),
-            "all": P("Complete", "₹199<small> / month</small>", "All subjects of your stream", "Everything, for every subject of your stream, including test copies you upload."),
-            "year": P("Yearly", "₹1,499<small> / year</small>", "All subjects, 12 months", "All subjects of your stream for a full year. Saves ₹889 compared with paying monthly."),
+            "four": P("Basic", "₹169<small> / month</small>", "Any 4 subjects of your stream", "The full Flairbary experience for 4 subjects of Science, Commerce or Arts."),
+            "all": P("Complete", "₹219<small> / month</small>", "All subjects of your stream", "Everything, for every subject of your stream, including test copies you upload."),
+            "year": P("Yearly", "₹1,699<small> / year</small>", "All subjects, 12 months", "All subjects of your stream for a full year. Saves ₹929 compared with paying monthly."),
         },
         "degree": {
             "free": P("Free", "₹0", "Marks, next evening", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
@@ -900,7 +900,7 @@ def pages(B: dict) -> dict:
                        "Handwritten answer copies checked on WhatsApp for Std 5–12 and degree colleges in Maharashtra, with reports for parents in their language.",
                        home_script()),
         "how-it-works.html": ("How it works – Flairbary", how(B), "How teachers, parents and schools use Flairbary on WhatsApp.", ""),
-        "parents.html": ("Plans for parents and students – Flairbary", parents(B), "Free checking for every copy, and plans from ₹149 a month.", parents_script(B)),
+        "parents.html": ("Plans for parents and students – Flairbary", parents(B), "Free checking for every copy, and plans from ₹169 a month.", parents_script(B)),
         "sample-report.html": ("Sample report – Flairbary", sample(B), "See the report, voice note, progress page and study helper parents get.", ""),
         "teachers.html": ("For tuition teachers – Flairbary", teachers(B), "Check answer copies on WhatsApp, with result sheets, question papers and lesson plans.", ""),
         "schools.html": ("For schools and colleges – Flairbary", schools(B), "Unit tests checked for every division, with analysis for teachers and the Principal.", ""),

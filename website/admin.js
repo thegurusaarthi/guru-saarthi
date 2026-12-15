@@ -13,11 +13,11 @@
   } catch { /* none */ }
 
   const PLANS = [
-    ["s_four", "Std 5–12 · Any 4 subjects (₹149/month)"],
-    ["s_all", "Std 5–12 · All subjects (₹199/month)"],
-    ["s_yearly", "Std 5–12 · Yearly (₹1,499)"],
-    ["d_four", "Degree · Any 4 subjects (₹349/month)"],
-    ["d_all", "Degree · All subjects (₹499/month)"],
+    ["s_four", "Std 5–12 · Basic, any 4 subjects (₹169/month)"],
+    ["s_all", "Std 5–12 · Complete, all subjects (₹219/month)"],
+    ["s_yearly", "Std 5–12 · Yearly (₹1,699)"],
+    ["d_four", "Degree · Basic, any 4 subjects (₹349/month)"],
+    ["d_all", "Degree · Complete, all subjects (₹499/month)"],
     ["d_yearly", "Degree · Yearly (₹2,499)"],
   ];
   const LANGS = [["en", "English"], ["mr", "मराठी"], ["hi", "हिंदी"], ["gu", "ગુજરાતી"], ["ur", "اردو"]];

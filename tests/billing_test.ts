@@ -15,9 +15,9 @@ import {
 Deno.test("plan prices match the website", () => {
   const rs = Object.fromEntries(Object.values(PLANS).map((p) => [p.code, p.amount_paise / 100]));
   assertEquals(rs, {
-    s_four: 149,
-    s_all: 199,
-    s_yearly: 1499,
+    s_four: 169,
+    s_all: 219,
+    s_yearly: 1699,
     d_four: 349,
     d_all: 499,
     d_yearly: 2499,
