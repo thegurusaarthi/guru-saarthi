@@ -94,6 +94,8 @@ export interface JobDeps {
   practice?: PracticeStore;
   /** Approved WhatsApp template names for the 9 pm message (free text is used until they exist). */
   templates?: { nightly?: string; nightlySunday?: string };
+  /** GST rate taken out before commission (0 while not GST-registered). */
+  gstRate?: number;
   /** Extra DB operations the Repo interface does not cover. */
   ops: {
     createSubscription(s: {
@@ -764,7 +766,7 @@ async function jobPaymentPaid(subscriptionId: string, deps: JobDeps) {
   }
   const paid = sub.amount_paise - sub.credit_used_paise;
   const source = await commissionSource(sub.student_id, deps);
-  const c = commissionFor(paid, source);
+  const c = commissionFor(paid, source, deps.gstRate ?? 0);
   if (c.amount_paise > 0 && source) {
     await ops.addCommission({
       teacher_id: source.type === "tuition" ? source.teacherId : null,

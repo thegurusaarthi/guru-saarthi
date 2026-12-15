@@ -245,11 +245,15 @@ export function services() {
     nightly: Deno.env.get("WA_TEMPLATE_NIGHTLY") || undefined,
     nightlySunday: Deno.env.get("WA_TEMPLATE_NIGHTLY_SUNDAY") || undefined,
   };
+  // Set GST_RATE (e.g. 0.18) as a GitHub variable once Flairbary is GST-registered: commission is then paid on the
+  // price excluding GST, as the partner agreements say.
+  const gst = Number(Deno.env.get("GST_RATE") ?? 0);
   return {
     admins,
     trials,
     practice,
     templates,
+    gstRate: Number.isFinite(gst) && gst > 0 && gst < 1 ? gst : 0,
     db,
     wa,
     repo,

@@ -207,22 +207,26 @@ export type CommissionSource =
   | { type: "tuition"; teacherId: string }
   | { type: "institution"; institutionId: string; divisionId: string; paying: number; students: number };
 
-/** 25% to the tuition class, school or college through which the child joined first.
- *  Schools and colleges earn it only when at least half of the division has a paid plan. */
+/** 25% to the tuition class, school or college through which the child joined first, on the "Net Fee" of the
+ *  partner agreements: what the parent paid, excluding GST. `gstRate` is 0 while Flairbary is not GST-registered
+ *  (GST_RATE setting, e.g. 0.18 once registered). Schools and colleges earn it only when at least half of the
+ *  division has a paid plan. */
 export function commissionFor(
   amountPaise: number,
   source: CommissionSource | null,
+  gstRate = 0,
 ): { amount_paise: number; note: string } {
   if (!source) return { amount_paise: 0, note: "no source" };
+  const netFee = gstRate > 0 ? amountPaise / (1 + gstRate) : amountPaise;
   if (source.type === "tuition") {
-    return { amount_paise: Math.round(amountPaise * COMMISSION_RATE), note: `tuition ${COMMISSION_RATE * 100}%` };
+    return { amount_paise: Math.round(netFee * COMMISSION_RATE), note: `tuition ${COMMISSION_RATE * 100}%` };
   }
   const share = source.students > 0 ? source.paying / source.students : 0;
   if (share < INSTITUTION_MIN_PAYING_SHARE) {
     return { amount_paise: 0, note: `division ${(share * 100).toFixed(0)}% paying, below 50%` };
   }
   return {
-    amount_paise: Math.round(amountPaise * COMMISSION_RATE),
+    amount_paise: Math.round(netFee * COMMISSION_RATE),
     note: `division ${(share * 100).toFixed(0)}% paying`,
   };
 }

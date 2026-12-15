@@ -56,6 +56,8 @@ Deno.test("commission: tuition always, institutions only at 50% paying", () => {
   assertEquals(inst(19), 0);
   assertEquals(inst(20), 5475);
   assertEquals(commissionFor(21900, null).amount_paise, 0);
+  // Once GST-registered: 25% of the price excluding GST (₹219 / 1.18 = ₹185.59 → ₹46.40).
+  assertEquals(commissionFor(21900, { type: "tuition", teacherId: "t" }, 0.18).amount_paise, 4640);
 });
 
 Deno.test("referral credit: one ₹300 credit per 10 qualified referrals", () => {
