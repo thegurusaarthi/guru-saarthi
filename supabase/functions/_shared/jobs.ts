@@ -707,7 +707,7 @@ async function jobSendTeacherPro(
   });
 }
 
-/** Where the 30% goes: the class the plan was bought through (the child's first enrolment). */
+/** Where the commission goes: the class the plan was bought through (the child's first enrolment). */
 async function commissionSource(studentId: string, deps: JobDeps): Promise<CommissionSource | null> {
   const student = await deps.repo.getStudentById(studentId);
   if (!student) return null;

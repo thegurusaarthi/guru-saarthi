@@ -49,13 +49,13 @@ Deno.test("months start at midnight India time", () => {
 });
 
 Deno.test("commission: tuition always, institutions only at 50% paying", () => {
-  assertEquals(commissionFor(19900, { type: "tuition", teacherId: "t" }).amount_paise, 5970);
+  assertEquals(commissionFor(21900, { type: "tuition", teacherId: "t" }), { amount_paise: 5475, note: "tuition 25%" });
   const inst = (paying: number) =>
-    commissionFor(19900, { type: "institution", institutionId: "i", divisionId: "d", paying, students: 40 })
+    commissionFor(21900, { type: "institution", institutionId: "i", divisionId: "d", paying, students: 40 })
       .amount_paise;
   assertEquals(inst(19), 0);
-  assertEquals(inst(20), 5970);
-  assertEquals(commissionFor(19900, null).amount_paise, 0);
+  assertEquals(inst(20), 5475);
+  assertEquals(commissionFor(21900, null).amount_paise, 0);
 });
 
 Deno.test("referral credit: one ₹300 credit per 10 qualified referrals", () => {

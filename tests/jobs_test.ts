@@ -280,7 +280,7 @@ Deno.test("reports skip parents who did not choose that subject", async () => {
   assertEquals(w.sent.length, 0);
 });
 
-Deno.test("plans and payment: menu, link, payment confirmed, 30% tuition commission booked", async () => {
+Deno.test("plans and payment: menu, link, payment confirmed, 25% tuition commission booked", async () => {
   const w = await world();
   await runJob("send_plans", { contact_id: w.pc.id, parent_id: w.parent.id }, w.deps);
   const menu = w.sent.at(-1)!;
@@ -291,7 +291,7 @@ Deno.test("plans and payment: menu, link, payment confirmed, 30% tuition commiss
   assert(w.sent.at(-1)!.body.includes("https://pay/sub1?amt=16900"));
   await runJob("payment_paid", { subscription_id: "sub1" }, w.deps);
   assertEquals(w.subs.get("sub1")!.status, "active");
-  assertEquals(w.commissions.map((c) => [c.teacher_id, c.amount_paise]), [[w.teacher.id, 5070]]);
+  assertEquals(w.commissions.map((c) => [c.teacher_id, c.amount_paise]), [[w.teacher.id, 4225]]);
   assert(await w.repo.hasActiveSubscription(w.parent.id, w.student.id));
   assert(w.sent.at(-1)!.body.includes("2027-02-10"));
 });
@@ -363,7 +363,7 @@ Deno.test("school commission is paid only when half the division has a plan", as
   assertEquals(w.commissions.length, 0);
   await runJob("send_plans", { contact_id: kids[1].c.id, parent_id: kids[1].p.id, plan: "s_all" }, w.deps);
   await runJob("payment_paid", { subscription_id: "sub2" }, w.deps);
-  assertEquals(w.commissions.map((c) => [c.institution_id, c.amount_paise]), [[inst.id, 6570]]);
+  assertEquals(w.commissions.map((c) => [c.institution_id, c.amount_paise]), [[inst.id, 5475]]);
 });
 
 Deno.test("Teacher Pro: link, payment, plan set", async () => {
@@ -475,10 +475,10 @@ Deno.test("add-on: second class at half price, pro-rated, ends with the main pla
   const addon = w.subs.get("sub2")!;
   assertEquals(addon.current_period_end, mainEnd);
   assert(await w.repo.hasActiveSubscription(w.parent.id, schoolRec.id));
-  // Commission: tuition 30% of ₹219, school 30% of ₹56 (2 of 3 registered students pay).
+  // Commission: tuition 25% of ₹219, school 25% of ₹56 (2 of 3 registered students pay).
   assertEquals(w.commissions.map((c) => [c.teacher_id ?? c.institution_id, c.amount_paise]), [
-    [w.teacher.id, 6570],
-    [inst.id, 1680],
+    [w.teacher.id, 5475],
+    [inst.id, 1400],
   ]);
 });
 

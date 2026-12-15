@@ -199,14 +199,15 @@ export function dayIST(now: Date): string {
 
 // ---------- commission ----------
 
-export const COMMISSION_RATE = 0.3;
+/** Share of what the parent pays that goes to the class, school or college (25% from 16 Dec 2026; was 30%). */
+export const COMMISSION_RATE = 0.25;
 export const INSTITUTION_MIN_PAYING_SHARE = 0.5;
 
 export type CommissionSource =
   | { type: "tuition"; teacherId: string }
   | { type: "institution"; institutionId: string; divisionId: string; paying: number; students: number };
 
-/** 30% to the tuition class, school or college through which the child joined first.
+/** 25% to the tuition class, school or college through which the child joined first.
  *  Schools and colleges earn it only when at least half of the division has a paid plan. */
 export function commissionFor(
   amountPaise: number,
@@ -214,7 +215,7 @@ export function commissionFor(
 ): { amount_paise: number; note: string } {
   if (!source) return { amount_paise: 0, note: "no source" };
   if (source.type === "tuition") {
-    return { amount_paise: Math.round(amountPaise * COMMISSION_RATE), note: "tuition 30%" };
+    return { amount_paise: Math.round(amountPaise * COMMISSION_RATE), note: `tuition ${COMMISSION_RATE * 100}%` };
   }
   const share = source.students > 0 ? source.paying / source.students : 0;
   if (share < INSTITUTION_MIN_PAYING_SHARE) {
