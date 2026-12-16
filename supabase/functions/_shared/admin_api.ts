@@ -19,6 +19,8 @@ import {
 import { PLANS } from "./billing.ts";
 import { authUrl, type DriveSettings } from "./drive.ts";
 import { createTrial, endTrial, extendTrial, listTrials, type TrialDeps, trialLink } from "./trials.ts";
+import { SupabaseUsers } from "./supabase_users.ts";
+import { newLoginLink } from "./user_auth.ts";
 
 export { AdminError };
 
@@ -192,6 +194,10 @@ export async function adminAction(token: string, action: string, b: Record<strin
       }
       const inst = must(await db.from("institutions").select("id, name, kind").eq("admin_contact_id", cid));
       out.admin_of = inst;
+      out.login = must(
+        await db.from("user_logins").select("email, phone, last_login_at, created_at").eq("contact_id", cid)
+          .maybeSingle(),
+      );
       out.copies = must(
         await db.from("copies").select("id, status, total, max_total, subject, subject_name, created_at, drive_file_id")
           .eq("uploaded_by", cid).order("created_at", { ascending: false }).limit(8),
@@ -443,6 +449,15 @@ export async function adminAction(token: string, action: string, b: Record<strin
         class: out.trial.class_name,
         days_left: out.trial.days_left,
       });
+      return out;
+    }
+    case "login_link": {
+      // A one-time link (7 days) for a teacher, parent, Principal or Head of Department to set their password.
+      const cid = id(b.contact_id, "contact");
+      const contact = must(await db.from("contacts").select("id").eq("id", cid).maybeSingle());
+      if (!contact) throw new AdminError(404, "not found");
+      const out = await newLoginLink(new SupabaseUsers(db), cid, `admin:${me.id}`, td.siteUrl, now);
+      await log(db, me.id, "login_link", `contact:${cid}`, { expires_at: out.expires_at });
       return out;
     }
     case "trial_link": {

@@ -4,6 +4,8 @@
 import { handleMessage } from "../_shared/conversation.ts";
 import { env, services } from "../_shared/env.ts";
 import { parseWebhook, verifySignature } from "../_shared/whatsapp.ts";
+import { SupabaseUsers } from "../_shared/supabase_users.ts";
+import { newLoginLink } from "../_shared/user_auth.ts";
 
 Deno.serve(async (req) => {
   const url = new URL(req.url);
@@ -51,6 +53,7 @@ Deno.serve(async (req) => {
               .order("created_at", { ascending: false }).limit(limit);
             return (data ?? []) as { drive_file_id: string; drive_name: string | null; created_at: string }[];
           },
+          loginLink: (contactId) => newLoginLink(new SupabaseUsers(s.db), contactId, "whatsapp", s.siteUrl, new Date()),
         });
         for (const o of out) await s.wa.send(o);
       } catch (e) {

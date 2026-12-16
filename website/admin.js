@@ -164,7 +164,13 @@
       <div class="form" data-form="save_contact">
         <label>Name<input name="name" value="${esc(c.name || "")}"></label>
         <label>WhatsApp language<select name="ui_lang">${opts(LANGS, c.ui_lang)}</select></label>
-        <button class="btn" data-save>Save</button></div></div>`;
+        <button class="btn" data-save>Save</button></div></div>
+      <div class="card"><h2>Website sign-in</h2>
+        <p class="muted">${p.login
+          ? `Has a password${p.login.email ? ` · ${esc(p.login.email)}` : ""}${p.login.last_login_at ? ` · last signed in ${esc(day(p.login.last_login_at))}` : " · not signed in yet"}.`
+          : "No password yet. Make a sign-in link and send it to them: they set a password and open their Flairbary account."}</p>
+        <p class="row"><button class="btn alt" data-login-link="${c.id}">${p.login ? "Make a new password link" : "Make a sign-in link"}</button></p>
+        <div class="loginlink"></div></div>`;
     if (p.teacher) {
       const t = p.teacher;
       h += `<div class="card"><h2>Teacher${p.institution ? ` · ${esc(p.institution.name)}` : ""}</h2>
@@ -304,6 +310,25 @@
   // ---------- saving ----------
   const reload = () => ($("#detail").dataset.kind === "inst" ? institution($("#detail").dataset.inst) : person($("#detail").dataset.contact));
   $("#detail").addEventListener("click", async (e) => {
+    const cp = e.target.closest("[data-copy]");
+    if (cp) {
+      await navigator.clipboard.writeText(cp.dataset.copy).then(() => toast("Link copied"), () => toast("Select the link and copy it", true));
+      return;
+    }
+    const ll = e.target.closest("[data-login-link]");
+    if (ll) {
+      const r = await call("login_link", { contact_id: ll.dataset.loginLink });
+      const name = ($("#detail h2") || {}).textContent || "";
+      const phone = ($("#detail .muted") || {}).textContent || "";
+      const wa = (phone.match(/^\+(\d{10,15})/) || [])[1];
+      const msg = `Hello, here is your link to set your Flairbary password: ${r.link}\nIt works once, for 7 days. After that, sign in at flairbary.in with your mobile number or email.`;
+      ll.closest(".card").querySelector(".loginlink").innerHTML = `<div class="linkbox"><b>Sign-in link${name ? ` for ${esc(name.replace(/\s+(teacher|parent|new|institution_admin)$/i, ""))}` : ""}</b>
+        <input readonly value="${esc(r.link)}" aria-label="Sign-in link">
+        <button class="btn" data-copy="${esc(r.link)}">Copy link</button>
+        ${wa ? `<a class="btn alt" target="_blank" rel="noopener" href="https://wa.me/${esc(wa)}?text=${encodeURIComponent(msg)}">Send on WhatsApp</a>` : ""}
+        <small class="muted" style="flex-basis:100%">Works once, for 7 days. Anyone with it can set this person's password, so send it only to them.</small></div>`;
+      return;
+    }
     const openP = e.target.closest("[data-open-person]");
     if (openP) return person(openP.dataset.openPerson);
     const openI = e.target.closest("[data-open-inst]");

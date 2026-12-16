@@ -39,10 +39,10 @@ main{max-width:460px;padding:28px}h1{font-size:28px;margin:0 0 8px}a{color:#077b
   });
 }
 
-const API_NAMES = new Set(["admin", "class"]);
+const API_NAMES = new Set(["admin", "class", "account"]);
 const MAX_BODY = 64 * 1024;
 
-/** Same-site API: only POST to the admin and class functions, small JSON bodies, nothing cached. */
+/** Same-site API: only POST to the admin, class and account functions, small JSON bodies, nothing cached. */
 async function api(req: Request, url: URL, env: Env): Promise<Response> {
   const json = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), {
@@ -59,7 +59,11 @@ async function api(req: Request, url: URL, env: Env): Promise<Response> {
   try {
     const res = await fetch(`${env.FILES_API}/${name}`, {
       method: "POST",
-      headers: { "content-type": "application/json", origin: "https://flairbary.in" },
+      headers: {
+        "content-type": "application/json",
+        origin: "https://flairbary.in",
+        "x-client-ip": req.headers.get("cf-connecting-ip") ?? "",
+      },
       body,
     });
     return new Response(res.body, {

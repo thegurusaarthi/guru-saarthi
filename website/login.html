@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in – Flairbary</title>
+<meta name="description" content="Sign in to Flairbary: your class, your child's progress or your school's results.">
+<meta name="theme-color" content="#08313f">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M16 2C16 2 5 14 5 20.5A11 11 0 0 0 27 20.5C27 14 16 2 16 2Z' fill='%231cc6d8'/%3E%3Cpath d='M10.5 20l4 4 7.5-9' fill='none' stroke='%2308313f' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Caveat:wght@500;700&family=Mukta:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="auth">
+  <section class="auth-art" aria-label="Flairbary">
+    <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2C16 2 5 14 5 20.5A11 11 0 0 0 27 20.5C27 14 16 2 16 2Z" fill="#1cc6d8"/><path d="M10.5 20l4 4 7.5-9" fill="none" stroke="#08313f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>Flairbary</a>
+    <div>
+      <div class="sheet-art" aria-hidden="true">
+        <svg viewBox="0 0 460 300">
+          <g transform="rotate(-3 230 150)">
+            <rect x="24" y="18" width="412" height="262" rx="6" fill="#fffdf8"/>
+            <line x1="70" y1="18" x2="70" y2="280" stroke="#f3b9b9" stroke-width="1.5"/>
+            <g stroke="#cfe3ea" stroke-width="1">
+              <line x1="24" y1="70" x2="436" y2="70"/><line x1="24" y1="104" x2="436" y2="104"/><line x1="24" y1="138" x2="436" y2="138"/>
+              <line x1="24" y1="172" x2="436" y2="172"/><line x1="24" y1="206" x2="436" y2="206"/><line x1="24" y1="240" x2="436" y2="240"/>
+            </g>
+            <text x="40" y="62" font-family="Caveat, cursive" font-size="22" fill="#1c3f78">Q1</text>
+            <path d="M84 60c20-6 34 4 54-2s30-4 46 0 34-6 52-2 28 2 40-1" fill="none" stroke="#1c3f78" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M84 94c18-5 40 3 60-1s36-5 58 0 22 1 30-2" fill="none" stroke="#1c3f78" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M334 58l10 12 22-28" fill="none" stroke="#de3b3b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            <text x="40" y="164" font-family="Caveat, cursive" font-size="22" fill="#1c3f78">Q2</text>
+            <path d="M84 162c22-6 30 3 52-1s40-4 58 1 20-3 44 0 30 2 44-2" fill="none" stroke="#1c3f78" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M84 196c16-4 36 3 56 0s30-3 46 1" fill="none" stroke="#1c3f78" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M232 192c10 6 30 7 44 2" fill="none" stroke="#de3b3b" stroke-width="3" stroke-linecap="round"/>
+            <text x="286" y="198" font-family="Caveat, cursive" font-size="22" fill="#de3b3b">units?</text>
+            <ellipse cx="364" cy="238" rx="50" ry="30" fill="none" stroke="#de3b3b" stroke-width="3.5" transform="rotate(-6 364 238)"/>
+            <text x="331" y="250" font-family="Caveat, cursive" font-size="34" font-weight="700" fill="#de3b3b">18/20</text>
+          </g>
+        </svg>
+      </div>
+      <h1>Every copy checked. Every child seen.</h1>
+      <p>Your class, your child's progress or your school's results, in one place. Copies are read twice before they're marked, and teachers have the last word.</p>
+    </div>
+    <div class="who"><span><b>Teachers</b> papers, scans, results</span><span><b>Parents</b> marks and progress</span><span><b>Principals</b> every division</span></div>
+  </section>
+
+  <main class="auth-main" id="main">
+    <div class="auth-card">
+      <!-- sign in / sign up -->
+      <div id="pane-main">
+        <div class="seg" role="tablist" aria-label="Sign in or create an account">
+          <button role="tab" id="tab-in" aria-selected="true" aria-controls="form-in">Sign in</button>
+          <button role="tab" id="tab-up" aria-selected="false" aria-controls="form-up">New teacher account</button>
+        </div>
+
+        <form class="form" id="form-in" role="tabpanel" aria-labelledby="tab-in" novalidate>
+          <div><h2>Welcome back</h2><p class="lead">Sign in with your mobile number or email.</p></div>
+          <label class="field">Mobile number or email<input id="in-id" name="id" autocomplete="username" required placeholder="98200 12345"></label>
+          <label class="field">Password<span class="pw"><input id="in-pw" type="password" name="password" autocomplete="current-password" required><button type="button" data-show="in-pw">Show</button></span></label>
+          <p class="err" id="in-err" role="alert"></p>
+          <button class="btn" type="submit" id="in-go">Sign in</button>
+          <div class="help-box">
+            <h3>First time here, or forgot your password?</h3>
+            <p>Parents, school teachers and Principals get a link to set their password. Send <b>login</b> to Flairbary on WhatsApp, or ask your school or us for a link.</p>
+            <p><a href="mailto:help@flairbary.in?subject=Flairbary%20sign-in%20link">help@flairbary.in</a> · +91 98205 43299</p>
+          </div>
+        </form>
+
+        <form class="form" id="form-up" role="tabpanel" aria-labelledby="tab-up" hidden novalidate>
+          <div><h2>Start checking copies</h2><p class="lead">For tuition teachers. Free plan: 150 copies a month, checked within 24 hours.</p></div>
+          <label class="field">Your name<input name="name" autocomplete="name" required maxlength="60"></label>
+          <label class="field">Class name <small>as parents know it</small><input name="class_name" required maxlength="60" placeholder="Sharma Tutorials"></label>
+          <div class="row2">
+            <label class="field">Mobile number<input name="phone" type="tel" autocomplete="tel" inputmode="tel" required placeholder="98200 12345"></label>
+            <label class="field">Board<select name="board"><option value="STATE">State board</option><option value="CBSE">CBSE</option><option value="ICSE">ICSE</option></select></label>
+          </div>
+          <fieldset class="field" style="border:0;padding:0;margin:0"><legend style="font-weight:600;font-size:14.5px;margin-bottom:6px">Standards you teach</legend>
+            <div class="stds">
+              <label><input type="checkbox" name="std" value="5"><span>5</span></label><label><input type="checkbox" name="std" value="6"><span>6</span></label>
+              <label><input type="checkbox" name="std" value="7"><span>7</span></label><label><input type="checkbox" name="std" value="8"><span>8</span></label>
+              <label><input type="checkbox" name="std" value="9"><span>9</span></label><label><input type="checkbox" name="std" value="10"><span>10</span></label>
+              <label><input type="checkbox" name="std" value="11"><span>11</span></label><label><input type="checkbox" name="std" value="12"><span>12</span></label>
+            </div>
+          </fieldset>
+          <label class="field">Email<input name="email" type="email" autocomplete="email" required></label>
+          <label class="field">Password <small>at least 8 characters</small><span class="pw"><input id="up-pw" type="password" name="password" autocomplete="new-password" required minlength="8"><button type="button" data-show="up-pw">Show</button></span></label>
+          <label class="check"><input type="checkbox" name="agree"> <span>I agree to the <a href="/terms.html" target="_blank">Terms</a> and the <a href="/privacy.html" target="_blank">Privacy Policy</a>, and I'll only add students whose parents have agreed.</span></label>
+          <p class="err" id="up-err" role="alert"></p>
+          <button class="btn" type="submit" id="up-go">Create my account</button>
+          <p class="fine">School or college teacher? Your school adds you, so you don't need a new account here: send <b>login</b> to Flairbary on WhatsApp for your link.</p>
+        </form>
+      </div>
+
+      <!-- set a password from a one-time link -->
+      <form class="form" id="form-link" hidden novalidate>
+        <div><h2 id="link-title">Set your password</h2><p class="lead" id="link-lead">Choose a password for Flairbary. You'll use it with your mobile number or email.</p></div>
+        <p class="wait" id="link-wait"><span class="spin"></span>Checking your link…</p>
+        <div id="link-fields" hidden class="form">
+          <label class="field">Email <small>optional, to sign in with it too</small><input name="email" type="email" autocomplete="email"></label>
+          <label class="field">New password <small>at least 8 characters</small><span class="pw"><input id="lk-pw" type="password" name="password" autocomplete="new-password" required minlength="8"><button type="button" data-show="lk-pw">Show</button></span></label>
+          <label class="field">Type it again<input id="lk-pw2" type="password" autocomplete="new-password" required></label>
+          <p class="err" id="lk-err" role="alert"></p>
+          <button class="btn" type="submit" id="lk-go">Save and open Flairbary</button>
+        </div>
+        <p class="fine" id="link-bad" hidden><a href="/login.html">Go to sign in</a></p>
+      </form>
+    </div>
+  </main>
+</div>
+<script src="login.js" defer></script>
+</body>
+</html>

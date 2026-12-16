@@ -62,6 +62,8 @@ export interface EngineDeps {
     studentId: string,
     limit: number,
   ) => Promise<{ drive_file_id: string; drive_name: string | null; created_at: string }[]>;
+  /** A one-time link to set a password for the website ("login"). */
+  loginLink?: (contactId: string) => Promise<{ link: string }>;
 }
 
 const SITE = "https://flairbary.in";
@@ -347,6 +349,12 @@ export async function handleMessage(msg: InMsg, deps: EngineDeps): Promise<OutMs
   // School and college staff join with the staff code we give the institution.
   const staff = body.match(/^staff\s+([a-z0-9]{6})$/i);
   if (staff) return await staffJoin(contact, staff[1].toUpperCase(), deps);
+
+  // A link to set a password for flairbary.in (teachers, parents, Principals and Heads of Department).
+  if (/^(login|log in|sign ?in|password|website)$/i.test(body) && deps.loginLink && contact.role) {
+    const { link } = await deps.loginLink(contact.id);
+    return [text(contact.wa_id, t(lang, "login_link", { url: link }))];
+  }
 
   // Principal or Head of Department: whole-institution analysis and dashboard.
   if (/^(school |college |department )?(report|dashboard)$/i.test(body)) {

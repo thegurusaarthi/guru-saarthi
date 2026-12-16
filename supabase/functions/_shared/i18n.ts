@@ -132,6 +132,8 @@ const en: Dict = {
     "{child}: {total}/{max} in {subject}.{weak}\nFor the full report, a voice note and the study helper, choose a plan.",
   free_summary_weak: " Needs practice: {topic}.",
   dashboard_link: "Your private Flairbary dashboard (valid for 7 days, please don't forward):\n{url}",
+  login_link:
+    "Set your Flairbary password here (works once, for 7 days; please don't forward):\n{url}\nAfter that, sign in at flairbary.in with this mobile number.",
   email_saved: "✅ Email saved. You'll get the dashboard link every Monday at {email}. Send *email off* to stop.",
   email_off: "✅ Weekly email stopped.",
   email_invalid: "Please send it like this: *email name@example.com*",
@@ -274,6 +276,8 @@ const mr: Dict = {
   free_summary: "{child}: {subject} मध्ये {total}/{max}.{weak}\nसंपूर्ण अहवाल, व्हॉइस नोट आणि अभ्यास-मदतनीससाठी प्लॅन निवडा.",
   free_summary_weak: " सराव हवा: {topic}.",
   dashboard_link: "आपला खाजगी Flairbary डॅशबोर्ड (7 दिवस वैध, कृपया पुढे पाठवू नका):\n{url}",
+  login_link:
+    "आपला Flairbary पासवर्ड इथे ठेवा (एकदाच, 7 दिवस वैध; कृपया पुढे पाठवू नका):\n{url}\nनंतर flairbary.in वर या मोबाईल नंबरने साइन इन करा.",
   email_saved: "✅ ईमेल जतन केला. दर सोमवारी {email} वर डॅशबोर्डची लिंक येईल. थांबवण्यासाठी *email off* पाठवा.",
   email_off: "✅ साप्ताहिक ईमेल थांबवला.",
   email_invalid: "कृपया असे पाठवा: *email name@example.com*",
@@ -410,6 +414,8 @@ const hi: Dict = {
   free_summary: "{child}: {subject} में {total}/{max}।{weak}\nपूरी रिपोर्ट, वॉइस नोट और स्टडी हेल्पर के लिए प्लान चुनें।",
   free_summary_weak: " अभ्यास चाहिए: {topic}।",
   dashboard_link: "आपका निजी Flairbary डैशबोर्ड (7 दिन मान्य, कृपया आगे न भेजें):\n{url}",
+  login_link:
+    "अपना Flairbary पासवर्ड यहाँ सेट करें (एक बार, 7 दिन मान्य; कृपया आगे न भेजें):\n{url}\nफिर flairbary.in पर इसी मोबाइल नंबर से साइन इन करें।",
   email_saved: "✅ ईमेल सेव हो गया। हर सोमवार {email} पर डैशबोर्ड लिंक आएगी। रोकने के लिए *email off* भेजें।",
   email_off: "✅ साप्ताहिक ईमेल बंद।",
   email_invalid: "कृपया ऐसे भेजें: *email name@example.com*",

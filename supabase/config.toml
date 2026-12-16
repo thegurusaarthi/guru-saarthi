@@ -28,3 +28,6 @@ verify_jwt = false
 
 [functions.class]
 verify_jwt = false
+
+[functions.account]
+verify_jwt = false

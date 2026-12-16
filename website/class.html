@@ -107,6 +107,7 @@
 <main class="wrap" id="app" hidden>
   <h1 id="title">Your class</h1>
   <p class="lead" id="sub"></p>
+  <p class="muted" id="signinNote">Want to sign in with your mobile number and a password instead of this link? <button class="btn alt small" id="mkLogin">Create your sign-in</button></p>
 
   <section class="step" id="s1">
     <header><span class="num"><span>1</span></span><h2>Roll list</h2><span class="state" id="s1state"></span></header>
@@ -143,6 +144,7 @@
     <header><span class="num"><span>3</span></span><h2>Scan the copies</h2><span class="state" id="s3state"></span></header>
     <p class="muted">Open the scanner on your phone, hold it over the copies and turn the pages. Pages are photographed by themselves and sorted by roll number. You can send the scan link to a helper.</p>
     <p class="row"><button class="btn go" id="scanStart">Open the scanner</button><a class="btn alt" href="/how-it-works" target="_blank" rel="noopener">How scanning works</a></p>
+    <p class="muted" id="scanWhy" role="status"></p>
     <div id="scans"></div>
   </section>
 

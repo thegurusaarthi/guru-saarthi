@@ -161,7 +161,11 @@ export class MemoryAccounts implements Accounts {
       .sort((a, b) => b.created - a.created)
       .slice(0, limit)
       .map((c) => ({
-        subject: c.subject_name ?? c.subject,
+        subject: c.subject_name ?? c.subject ??
+          (c.paper_id
+            ? (this.repo.papers.get(c.paper_id)?.subject_name ?? this.repo.papers.get(c.paper_id)?.subject)
+            : null) ??
+          null,
         total: c.total ?? 0,
         max_total: c.max_total ?? 0,
         weakest_topic: c.result!.weakest_topic,

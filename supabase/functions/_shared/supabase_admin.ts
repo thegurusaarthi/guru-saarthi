@@ -115,9 +115,10 @@ export class SupabaseTrials implements TrialStore {
   async dropLinks(trialId: string) {
     must(await this.db.from("dashboard_tokens").delete().eq("kind", "class").eq("subject_id", trialId));
   }
-  async students(teacherId: string) {
+  async students(teacherId: string, divisionId?: string | null) {
+    const q = this.db.from("students").select("id, roll_no, display_name");
     return must(
-      await this.db.from("students").select("id, roll_no, display_name").eq("teacher_id", teacherId).limit(500),
+      await (divisionId ? q.eq("division_id", divisionId) : q.eq("teacher_id", teacherId)).limit(500),
     ) as { id: string; roll_no: string; display_name: string | null }[];
   }
   async papers(teacherId: string, limit: number) {

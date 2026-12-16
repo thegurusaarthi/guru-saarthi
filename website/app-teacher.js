@@ -1,0 +1,750 @@
+// Flairbary app, teacher views: Today, Papers (upload, marking scheme, scan, results, question analysis),
+// Students, Planner (lesson plans, chapters taught, tests), Plan, Settings.
+(() => {
+  "use strict";
+  const FB = window.FB;
+  const { $, $$, esc, api, act, toast, icon, chart, col, tcol, n, tint, dt, plural, subjectName } = FB;
+  const T = { home: null, info: null, results: {}, poll: null };
+  const plan = () => (FB.me.teacher && FB.me.teacher.plan) || { kind: "free" };
+  const pro = () => ["pro", "trial", "institution"].includes(plan().kind);
+  const school = () => plan().kind === "institution";
+  const WA = "919820543299";
+  const waLink = (text) => `https://wa.me/${WA}?text=${encodeURIComponent(text)}`;
+  const stdLabel = (t) => (t.standard ? `Std ${t.standard}` : (t.standards || []).length ? `Std ${t.standards.join(", ")}` : "");
+
+  function stopPoll() { if (T.poll) { clearInterval(T.poll); T.poll = null; } }
+  window.addEventListener("hashchange", stopPoll);
+
+  async function loadInfo() { T.info = await api("info"); return T.info; }
+
+  /** A Teacher Pro preview panel in place of a chart. */
+  function lockPanel(title, text) {
+    return `<div class="empty" style="padding:26px 12px"><span class="chip mango">${icon("lock", ' style="width:14px;height:14px"')} Teacher Pro</span>
+      <h3 style="margin-top:10px">${esc(title)}</h3><p>${esc(text)}</p><a class="btn ghost small" href="#/plan">See Teacher Pro</a></div>`;
+  }
+
+  // ---------- opening the scanner ----------
+  async function openScanner(paperId) {
+    // The scanner opens in a new tab; the tab is opened straight away so phones don't block it.
+    let win = null;
+    let info = T.info;
+    if (!info) {
+      win = window.open("", "_blank");
+      info = await loadInfo().catch(() => null);
+      if (!info) { if (win) win.close(); toast("Flairbary didn't answer. Please try again.", true); return; }
+    }
+    const stop = (msg, hash) => { if (win) win.close(); toast(msg, true); if (hash) FB.go(hash); };
+    if (!info.students.length) {
+      return school() ? stop("This division has no roll list yet. Ask the office to add it.")
+        : stop("Add your roll list first, so the scanner knows the roll numbers.", "#/students/add");
+    }
+    const p = info.papers.find((x) => x.id === paperId) || info.papers[0];
+    if (!p) return stop("Add the question paper first, so copies can be marked.", "#/papers/new");
+    if (!p.scheme_approved && !confirm("The marks for each question aren't approved yet. Scan anyway? Copies will wait until you approve them.")) {
+      if (win) win.close();
+      return;
+    }
+    if (!win) win = window.open("", "_blank");
+    const r = await act("scan_start", { paper_id: p.id });
+    if (!r) { if (win) win.close(); return; }
+    if (win) win.location.href = r.link; else location.href = r.link;
+    toast(`Scanner opened for ${r.label}. You can send its link to a helper.`);
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-scan]");
+    if (b && FB.role === "teacher") { e.preventDefault(); openScanner(b.dataset.scan || null); }
+  });
+  const scanBtn = (paperId = "") => `<button class="btn scan" data-scan="${esc(paperId)}">${icon("camera")}Scan copies</button>`;
+
+  // ---------- Today ----------
+  async function today(view) {
+    const h = await api("t_home");
+    T.home = h;
+    FB.me.teacher = { ...FB.me.teacher, ...h.class };
+    FB.refreshNav();
+    const c = h.class;
+    const first = (c.teacher_name || FB.me.name || "").split(" ")[0];
+    FB.head(`${FB.greet()}${first ? `, ${first}` : ""}`, [c.class_name, stdLabel(c), FB.BOARDS[c.board]].filter(Boolean).map(esc).join(" · "), scanBtn());
+
+    const s = h.steps;
+    const latestPaper = h.papers[0];
+    const stepDefs = [
+      { done: s.roll_list > 0, title: "Roll list", text: s.roll_list ? `${plural(s.roll_list, "student")} added` : school() ? "Your school adds the roll list" : "Type the roll numbers, or a range like 1-40", btn: school() ? "" : `<a class="btn small" href="#/students/add">Add students</a>` },
+      { done: s.papers > 0, title: "Question paper", text: s.papers ? `${plural(s.papers, "paper")} added` : "Photograph the paper, and the answer key if you have it", btn: `<a class="btn small" href="#/papers/new">Upload paper</a>` },
+      { done: s.scheme_approved, title: "Marks per question", text: s.scheme_approved ? "Approved" : s.papers ? "Check the marks Flairbary read, then approve" : "Comes after the paper", btn: s.papers ? `<a class="btn small" href="#/papers/${esc(latestPaper ? latestPaper.id : "")}/scheme">Check marks</a>` : "" },
+      { done: s.scanned, title: "Scan the copies", text: s.scanned ? "Copies are coming in" : s.roll_list && s.papers ? "Turn the pages under your phone" : "Needs the roll list and the paper first", btn: s.roll_list && s.papers ? `<button class="btn small scan" data-scan="">Open scanner</button>` : "" },
+    ];
+    const nextIdx = stepDefs.findIndex((x) => !x.done);
+    const track = nextIdx === -1 ? "" : `<div class="track" aria-label="Getting your class ready">${stepDefs.map((x, i) => `<div class="st${x.done ? " done" : ""}${i === nextIdx ? " next" : ""}">
+      <span class="n">${x.done ? icon("check", ' style="width:16px;height:16px"') : i + 1}</span><b>${x.title}</b><p>${x.text}</p>${!x.done && i === nextIdx ? x.btn : ""}</div>`).join("")}</div>`;
+
+    const L = h.latest;
+    const bandsOf = (dots) => [
+      ["75% and above", dots.filter((d) => d.pct >= 75).length, "#077b90"],
+      ["50–74%", dots.filter((d) => d.pct >= 50 && d.pct < 75).length, "#1cc6d8"],
+      ["35–49%", dots.filter((d) => d.pct >= 35 && d.pct < 50).length, "#f0a12a"],
+      ["below 35%", dots.filter((d) => d.pct < 35).length, "#de3b3b"],
+    ];
+    const pulse = L
+      ? `<section class="sheet"><header><h2>${esc(subjectName(L.subject))} test · ${esc(dt(L.created_at))}</h2><span class="side-note">${plural(L.dots.length, "copy", "copies")} marked · tap a dot to open the student</span></header>
+          <div class="pulse">${FB.redmark(L.average_pct, "class average")}<div><div id="strip"></div>
+          <div class="bands">${bandsOf(L.dots).map(([k, n, c]) => `<span><i style="background:${c}"></i><b>${n}</b> ${k}</span>`).join("")}
+          <a href="#/papers/${esc(L.id)}" style="margin-left:auto">Open the result sheet</a></div></div></div></section>`
+      : `<section class="sheet empty"><h3>Your class's results will appear here</h3><p>After the first copies are marked you'll see every student on one line, from lowest to highest, with the class average.</p></section>`;
+
+    const p = c.plan;
+    const usedPct = p.copies_allowed ? Math.round((p.copies_used / p.copies_allowed) * 100) : 0;
+    const ledger = `<div class="ledger">
+      <div><div class="v">${n(p.copies_used)}<small> / ${n(p.copies_allowed)}</small></div><div class="k">copies this month${p.kind === "free" ? ", checked within 24 hours" : ""}</div>
+        <div class="meter${usedPct >= 100 ? " full" : usedPct >= 80 ? " warn" : ""}"><i style="width:${Math.min(100, usedPct)}%"></i></div></div>
+      <div class="${h.to_confirm ? "red" : ""}"><a href="#/papers"><div class="v">${h.to_confirm}</div><div class="k">${h.to_confirm === 1 ? "answer waits" : "answers wait"} for your check</div></a></div>
+      <div><div class="v">${h.checking}</div><div class="k">${h.checking === 1 ? "copy is" : "copies are"} being checked now</div></div>
+      <div class="${h.needs_help.length ? "red" : ""}"><a href="#/students"><div class="v">${h.needs_help.length}<small> / ${h.roster}</small></div><div class="k">students below 35% on their last test</div></a></div>
+    </div>`;
+
+    const trendBox = pro()
+      ? `<div id="trend" data-label="Class average by week"></div>`
+      : lockPanel("Your class over the weeks", "See the class average week by week, and whether re-teaching worked.");
+    const topicBox = !h.topics.length
+      ? `<p class="muted">Topics appear when your marking schemes have topics, after the first marked copies.</p>`
+      : pro()
+        ? `${chart.hbars([...h.topics].sort((a, b) => a.score_pct - b.score_pct).map((t) => ({ label: t.topic, key: t.topic, pct: t.score_pct, tip: `<b>${esc(t.topic)}</b><br><span>class scored ${t.score_pct}% · ${t.marks_lost} marks lost over ${plural(t.questions, "question")}</span>` })), { onPickAttr: "data-topic" })}
+           <p class="faint" style="margin:12px 0 0;font-size:13.5px">Tap a topic to plan a lesson on it.</p>`
+        : lockPanel("Where your class lost marks", "Every topic, ranked by the marks the class lost on it, from your own marking schemes.");
+    const help = h.needs_help.length
+      ? `<div class="people">${[...h.needs_help].sort((a, b) => a.pct - b.pct).slice(0, 6).map((x) => `<button data-student="${esc(x.id || "")}"><span class="roll">${esc(x.roll)}</span><span>${esc(x.name || `Roll ${x.roll}`)}</span><span class="pct red num">${x.pct}%</span></button>`).join("")}</div>
+         ${h.needs_help.length > 6 ? `<p style="margin:10px 0 0"><a href="#/students">See all ${h.needs_help.length}</a></p>` : ""}`
+      : `<p class="muted">${h.students.length ? "Nobody is below 35% on their last test." : "Students appear here after their copies are marked."}</p>`;
+    const tests = h.tests.length
+      ? `<div class="people">${h.tests.map((x) => `<a href="#/planner"><span class="roll" style="font-size:12px;line-height:1.1;text-align:center">${esc(dt(x.test_on, { day: "numeric" }))}<br>${esc(dt(x.test_on, { month: "short" }))}</span><span><b>${esc(subjectName(x.subject_key))}</b><br><small class="muted">${esc((x.chapters || []).join(", ") || "Chapters not added")}</small></span><span class="faint">${esc(dt(x.test_on, { weekday: "short" }))}</span></a>`).join("")}</div>`
+      : `<p class="muted">No test logged. Logging the next test lets Flairbary send parents the right practice questions before it.</p><a class="btn ghost small" href="#/planner">Log a test</a>`;
+
+    view.innerHTML = `${track}${pulse}${ledger}
+      <div class="grid g-2"><section class="sheet"><header><h2>Class average by week</h2><span class="side-note">last 4 months</span></header>${trendBox}</section>
+        <section class="sheet"><header><h2>Where marks were lost</h2><span class="side-note">score by topic</span></header>${topicBox}</section></div>
+      <div class="grid g-2e" style="margin-top:18px"><section class="sheet"><header><h2>Students who need help</h2><span class="side-note">below 35% on the last test</span></header>${help}</section>
+        <section class="sheet"><header><h2>Tests coming up</h2></header>${tests}</section></div>`;
+
+    if (L) chart.strip($("#strip"), L.dots, { avg: L.average_pct, onPick: (d) => d.student_id && studentDrawer(d.student_id) });
+    if (pro() && $("#trend")) {
+      chart.line($("#trend"), h.trend.map((w) => ({ label: dt(w.week), y: w.average_pct, tip: `<b>${w.average_pct}%</b> week of ${esc(dt(w.week))}<br><span>${plural(w.copies, "copy", "copies")}</span>` })));
+    }
+    view.addEventListener("click", (e) => {
+      const st = e.target.closest("[data-student]");
+      if (st && st.dataset.student) studentDrawer(st.dataset.student);
+      const tp = e.target.closest("[data-topic]");
+      if (tp) FB.go(`#/planner/${encodeURIComponent(tp.dataset.topic)}`);
+    });
+    view.addEventListener("keydown", (e) => {
+      const tp = e.target.closest("[data-topic]");
+      if (tp && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); FB.go(`#/planner/${encodeURIComponent(tp.dataset.topic)}`); }
+    });
+    FB.tips(view);
+  }
+
+  // ---------- Papers ----------
+  async function papers(view, params) {
+    stopPoll();
+    const info = await loadInfo();
+    const id = params[0];
+    const tab = params[1] || "";
+    FB.head("Papers", `${plural(info.papers.length, "question paper")} · ${plural(info.students.length, "student")} on the roll list`,
+      `<a class="btn ghost" href="#/papers/new">${icon("plus")}New paper</a>${scanBtn(id && id !== "new" ? id : "")}`);
+    const sel = id === "new" ? null : info.papers.find((p) => p.id === id) || (id ? null : info.papers[0]);
+    const list = `<div class="plist" aria-label="Question papers">${info.papers.map((p) => `<button data-paper="${p.id}" aria-current="${sel && sel.id === p.id}">
+        <b>${esc(subjectName(p.subject))}</b><span class="line2"><small>${esc(dt(p.created_at, { day: "numeric", month: "short", year: "numeric" }))}</small>${statusChip(p)}</span></button>`).join("")}
+      <button data-paper="new" aria-current="${id === "new" || !info.papers.length}"><b>${icon("plus", ' style="width:16px;height:16px;vertical-align:-3px"')} New paper</b><small>Upload photos of a question paper</small></button></div>`;
+    view.innerHTML = info.papers.length ? `<div class="split">${list}<div id="pane"></div></div>` : `<div id="pane"></div>`;
+    (view.querySelector(".plist") || document.createElement("div")).addEventListener("click", (e) => {
+      const b = e.target.closest("[data-paper]");
+      if (b) FB.go(`#/papers/${b.dataset.paper}`);
+    });
+    const pane = $("#pane");
+    if (!sel) return newPaper(pane, info);
+    paperPane(pane, sel, tab, info);
+    if (info.papers.some((p) => !p.scheme || p.copies.checking)) {
+      T.poll = setInterval(async () => {
+        if (document.hidden || document.querySelector(".drawer")) return;
+        const before = JSON.stringify(T.info.papers.map((p) => [p.id, p.scheme_total, p.copies]));
+        const fresh = await api("info").catch(() => null);
+        if (fresh && JSON.stringify(fresh.papers.map((p) => [p.id, p.scheme_total, p.copies])) !== before) papers(view, params);
+      }, 15000);
+    }
+  }
+  function statusChip(p) {
+    if (!p.scheme) return `<span class="chip">Reading…</span>`;
+    if (!p.scheme_approved) return `<span class="chip mango">Approve marks</span>`;
+    if (p.copies.to_confirm) return `<span class="chip red">${p.copies.to_confirm} to check</span>`;
+    if (p.copies.checking) return `<span class="chip">${p.copies.checking} checking</span>`;
+    return p.copies.all ? `<span class="chip ok">${p.copies.done} marked</span>` : `<span class="chip">No copies yet</span>`;
+  }
+
+  function newPaper(pane, info) {
+    const opts = Object.entries(FB.SUBJECTS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+    pane.innerHTML = `<section class="sheet"><div class="ph"><div class="grow"><h2>Add a question paper</h2>
+      <p class="muted" style="margin:4px 0 0">Flairbary reads the paper and suggests the marks for each question. You check them, then scan the copies.</p></div></div>
+      ${!info.students.length && !school() ? `<div class="notice"><p>Tip: add your roll list too, so the scanner can sort copies by roll number.</p><a class="btn small ghost" href="#/students/add">Add students</a></div>` : ""}
+      <div class="form" style="max-width:620px">
+        <div class="row2"><label class="field">Subject<select id="np-subject">${opts}<option value="other">Another subject…</option></select></label>
+          <label class="field" id="np-other-w" hidden>Subject name<input id="np-other" maxlength="40" placeholder="Economics"></label></div>
+        <div class="drop-zone"><label class="field">Question paper photos <small>1 to 12 pages, in order</small><input id="np-q" type="file" accept="image/*" multiple></label></div>
+        <div class="drop-zone"><label class="field">Answer key or model answers <small>optional; marking follows them closely</small><input id="np-k" type="file" accept="image/*" multiple></label></div>
+        <div class="progress" id="np-bar" hidden><i></i></div>
+        <div><button class="btn" id="np-go">${icon("upload")}Upload the paper</button></div>
+      </div></section>`;
+    $("#np-subject").addEventListener("change", (e) => ($("#np-other-w").hidden = e.target.value !== "other"));
+    $("#np-go").addEventListener("click", async (e) => {
+      const q = [...$("#np-q").files];
+      const k = [...$("#np-k").files];
+      if (!q.length) return toast("Choose the photos of the question paper.", true);
+      if (q.length > 12 || k.length > 12) return toast("Up to 12 photos each.", true);
+      const v = $("#np-subject").value;
+      const subject = v === "other" ? $("#np-other").value.trim() : v;
+      if (!subject) return toast("Type the subject name.", true);
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      const bar = $("#np-bar");
+      bar.hidden = false;
+      try {
+        const r = await api("paper_new", { subject, question_pages: q.length, key_pages: k.length });
+        const jobs = [...q.map((f, i) => [f, r.question_urls[i]]), ...k.map((f, i) => [f, r.key_urls[i]])];
+        let n = 0;
+        for (const [f, url] of jobs) {
+          await put(url, await shrink(f));
+          $("i", bar).style.width = `${Math.round((++n / jobs.length) * 100)}%`;
+        }
+        await api("paper_ready", { paper_id: r.paper_id });
+        toast("Paper uploaded. Reading it now; this takes about a minute.");
+        FB.go(`#/papers/${r.paper_id}/scheme`);
+      } catch (err) {
+        if (err.message !== "signin") toast(err.message, true);
+        btn.disabled = false;
+        bar.hidden = true;
+      }
+    });
+  }
+  async function shrink(file) {
+    let bmp;
+    try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch { throw new Error(`Couldn't open ${file.name}. Use JPG or PNG photos.`); }
+    const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k);
+    c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    return await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.85));
+  }
+  async function put(url, blob) {
+    const r = await fetch(url, { method: "PUT", headers: { "content-type": "image/jpeg", "x-upsert": "true" }, body: blob });
+    if (!r.ok) throw new Error("A photo didn't upload. Check your internet and try again.");
+  }
+
+  function paperPane(pane, p, tab, info) {
+    const has = p.copies.all > 0;
+    const t = tab || (!p.scheme_approved ? "scheme" : has ? "results" : "scan");
+    const tabs = [["results", "Results"], ["questions", "Question analysis"], ["scheme", "Marks per question"], ["scan", "Scans"]];
+    const scanBlocked = !info.students.length ? (school() ? "This division has no roll list yet." : "Add the roll list first.") : "";
+    pane.innerHTML = `<div class="ph"><div class="grow"><h2>${esc(subjectName(p.subject))} test</h2>
+        <p class="muted" style="margin:4px 0 0">${esc(dt(p.created_at, { weekday: "short", day: "numeric", month: "short", year: "numeric" }))}${p.scheme_total ? ` · out of ${p.scheme_total} marks` : ""} · ${p.question_pages} page${p.question_pages === 1 ? "" : "s"}${p.key_pages ? ` + answer key` : ""}</p></div>
+        ${statusChip(p)}</div>
+      ${!p.scheme ? `<div class="wait"><span class="spin"></span><span>Reading your question paper and working out the marks for each question. This takes about a minute; this page updates by itself.</span></div>` : ""}
+      ${p.copies.to_confirm ? `<div class="notice red"><p><b>${plural(p.copies.to_confirm, "copy", "copies")}</b> ${p.copies.to_confirm === 1 ? "has an answer" : "have answers"} Flairbary wasn't sure about. Check them so parents get the marks.</p><a class="btn small" href="#/papers/${p.id}/results">Check now</a></div>` : ""}
+      <div class="tabs" role="tablist">${tabs.map(([k, v]) => `<button role="tab" aria-selected="${k === t}" data-tab="${k}">${v}${k === "questions" && !pro() ? ` ${icon("lock", ' style="width:13px;height:13px;vertical-align:-1px"')}` : ""}</button>`).join("")}</div>
+      <div id="tabbody"></div>`;
+    pane.querySelector(".tabs").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-tab]");
+      if (b) FB.go(`#/papers/${p.id}/${b.dataset.tab}`);
+    });
+    const body = $("#tabbody");
+    if (t === "scheme") return schemeTab(body, p);
+    if (t === "scan") return scanTab(body, p, info, scanBlocked);
+    if (t === "questions") return questionsTab(body, p);
+    return resultsTab(body, p);
+  }
+
+  function schemeTab(body, p) {
+    if (!p.scheme) { body.innerHTML = `<p class="muted">The marks appear here once the paper is read.</p>`; return; }
+    body.innerHTML = `<section class="sheet">
+      <p class="muted">${p.scheme_approved ? "These are the marks for each question. You can still change them." : "Check the marks for each question, then approve. Copies are marked with these."} Students answer in their own words: an answer gets full marks when the idea is right. Tick <b>Exact</b> for questions that need the exact words, like definitions.</p>
+      <div class="table-wrap"><table class="data scheme"><thead><tr><th>Q</th><th>Marks</th><th>Exact</th><th>Topic</th><th>What earns the marks</th></tr></thead><tbody>
+      ${p.scheme.map((s) => `<tr style="cursor:default"><td><b>${esc(s.q)}</b></td>
+        <td><input type="number" min="0.5" max="100" step="0.5" value="${s.max}" data-q="${esc(s.q)}" aria-label="Marks for question ${esc(s.q)}"></td>
+        <td><input type="checkbox" data-exact="${esc(s.q)}"${s.exact ? " checked" : ""} aria-label="Question ${esc(s.q)} needs exact wording"></td>
+        <td>${s.topic ? esc(s.topic) : '<span class="faint">–</span>'}</td><td class="muted">${esc(s.points.join("; "))}</td></tr>`).join("")}
+      </tbody></table></div>
+      <p style="display:flex;gap:10px;flex-wrap:wrap;margin:16px 0 0;align-items:center"><button class="btn" id="sc-ok">${p.scheme_approved ? "Save changes" : "Approve the marks"}</button>
+        <button class="btn ghost" id="sc-re">Read the paper again</button><span class="muted" id="sc-total">Total ${p.scheme_total} marks</span></p></section>`;
+    const total = () => $$("input[data-q]", body).reduce((n, i) => n + (Number(i.value) || 0), 0);
+    body.addEventListener("input", () => ($("#sc-total").textContent = `Total ${total()} marks`));
+    $("#sc-ok").addEventListener("click", async () => {
+      const max = {}, exact = {};
+      $$("input[data-q]", body).forEach((i) => (max[i.dataset.q] = Number(i.value)));
+      $$("input[data-exact]", body).forEach((i) => (exact[i.dataset.exact] = i.checked));
+      const r = await act("scheme_save", { paper_id: p.id, max, exact });
+      if (r) { toast(`Marks approved · ${r.total} in all`); FB.go(`#/papers/${p.id}/${p.copies.all ? "results" : "scan"}`); }
+    });
+    $("#sc-re").addEventListener("click", async () => {
+      if (await act("paper_ready", { paper_id: p.id }, "Reading the paper again…")) FB.go(`#/papers/${p.id}/scheme`);
+    });
+  }
+
+  function scanTab(body, p, info, blocked) {
+    const scans = info.scans.filter((s) => s.paper_id === p.id);
+    body.innerHTML = `<div class="grid g-2"><section class="sheet"><header><h2>Scan this test's copies</h2></header>
+        <p>Open the scanner on your phone and turn the pages of each copy under it. Pages are photographed by themselves and sorted by roll number. You can send the scanner link to a helper.</p>
+        ${blocked ? `<div class="notice"><p>${esc(blocked)} The scanner needs it to sort copies by roll number.</p>${school() ? "" : `<a class="btn small" href="#/students/add">Add students</a>`}</div>` : ""}
+        <p style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn scan" data-scan="${p.id}"${blocked ? " disabled" : ""}>${icon("camera")}Open the scanner</button>
+        <a class="btn ghost" href="/how-it-works.html" target="_blank" rel="noopener">How scanning works</a></p>
+        ${!p.scheme_approved && p.scheme ? `<p class="muted" style="font-size:14px">The marks per question aren't approved yet: copies you scan wait until you approve them.</p>` : ""}</section>
+      <section class="sheet"><header><h2>Scans of this test</h2></header>${scans.length
+        ? `<div class="people">${scans.map((s) => `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line-2)">
+            <span><b>${esc(s.label)}</b><br><small class="muted">${esc(dt(s.created_at, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }))} · ${s.open ? "scanning" : s.status === "sorted" ? "sorted" : "sorting…"}</small></span>
+            ${s.open ? "" : `<button class="btn ghost small" data-review="${s.id}">Check the sorting</button>`}</div>`).join("")}</div>`
+        : `<p class="muted">No scans yet.</p>`}</section></div>`;
+    body.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-review]");
+      if (!b) return;
+      const win = window.open("", "_blank");
+      const r = await act("review_link", { session_id: b.dataset.review });
+      if (!r) { if (win) win.close(); return; }
+      if (win) win.location.href = r.link; else location.href = r.link;
+    });
+  }
+
+  async function resultsOf(p) {
+    const r = await api("results", { paper_id: p.id });
+    T.results[p.id] = r;
+    return r;
+  }
+
+  async function resultsTab(body, p) {
+    body.innerHTML = `<div class="loading"><span class="spin"></span>Loading the result sheet…</div>`;
+    const r = await resultsOf(p);
+    if (!r.rows.length) {
+      body.innerHTML = `<div class="sheet empty"><h3>No copies yet</h3><p>Scan the copies of this test and the marks appear here, usually within minutes${plan().kind === "free" ? " (within 24 hours on the free plan)" : ""}.</p>
+        <button class="btn scan" data-scan="${p.id}">${icon("camera")}Open the scanner</button></div>`;
+      return;
+    }
+    const qs = (p.scheme || []).map((s) => s.q);
+    const state = { q: "", filter: "all", sort: "roll", dir: 1 };
+    const pctOf = (x) => (x.total != null && x.max_total ? Math.round((x.total / x.max_total) * 100) : null);
+    body.innerHTML = `${r.missing.length ? `<div class="notice"><p><b>No copy yet from ${plural(r.missing.length, "roll number")}:</b> ${esc(r.missing.slice(0, 30).join(", "))}${r.missing.length > 30 ? " …" : ""}</p></div>` : ""}
+      <div class="toolbar"><input type="search" id="rs-q" placeholder="Search roll or name" aria-label="Search roll or name">
+        <div class="seg" role="group" aria-label="Show" style="margin:0">${[["all", "All"], ["check", `To check (${r.rows.filter((x) => x.to_confirm).length})`], ["low", "Below 35%"]].map(([k, v]) => `<button data-f="${k}" aria-selected="${k === "all"}">${v}</button>`).join("")}</div>
+        <span class="grow"></span><span class="muted">Class average <b class="num">${r.average_pct ?? "–"}%</b></span></div>
+      <div class="table-wrap"><table class="data"><thead><tr><th aria-sort="ascending" data-sort="roll"><button>Roll</button></th><th>Name</th><th data-sort="pct"><button>Score</button></th>
+        <th>Questions <span class="legend" style="display:inline-flex;margin-left:6px"><span><i style="background:${tint(0)}"></i>lost</span><span><i style="background:${tint(1)}"></i>full</span></span></th><th>Status</th></tr></thead><tbody id="rs-body"></tbody></table></div>`;
+    const draw = () => {
+      let rows = r.rows.filter((x) => !state.q || x.roll.toLowerCase().includes(state.q) || (x.name || "").toLowerCase().includes(state.q));
+      if (state.filter === "check") rows = rows.filter((x) => x.to_confirm);
+      if (state.filter === "low") rows = rows.filter((x) => (pctOf(x) ?? 100) < 35);
+      rows.sort((a, b) => state.sort === "pct" ? ((pctOf(a) ?? -1) - (pctOf(b) ?? -1)) * state.dir : a.roll.localeCompare(b.roll, undefined, { numeric: true }) * state.dir);
+      $("#rs-body").innerHTML = rows.map((x) => {
+        const pc = pctOf(x);
+        const byQ = new Map(x.marks.map((m) => [m.q, m]));
+        return `<tr data-copy="${x.id}" tabindex="0"><td><b>${esc(x.roll)}</b></td><td>${esc(x.name || "")}</td>
+          <td>${pc == null ? `<span class="muted">${esc(statusText(x.status))}</span>` : `<div class="scorebar"><span class="track2"><i style="width:${pc}%;background:${col(pc)}"></i></span><b>${x.total}/${x.max_total}</b></div>`}</td>
+          <td><div class="qcells">${(qs.length ? qs : x.marks.map((m) => m.q)).map((q) => { const m = byQ.get(q); return `<i style="background:${m ? tint(m.max ? m.awarded / m.max : null) : "#eef4f5"};${m && m.flagged ? "outline:2px solid #de3b3b;outline-offset:-2px" : ""}" title="Q${esc(q)}${m ? `: ${m.awarded}/${m.max}` : ""}">${esc(String(q).replace(/^q/i, "").slice(0, 3))}</i>`; }).join("")}</div></td>
+          <td>${x.to_confirm ? `<span class="chip red">Check</span>` : x.status === "done" ? `<span class="chip ok">Sent</span>` : `<span class="chip">${esc(statusText(x.status))}</span>`}</td></tr>`;
+      }).join("") || `<tr><td colspan="5" class="muted" style="text-align:center;padding:24px">No copies match.</td></tr>`;
+    };
+    draw();
+    $("#rs-q").addEventListener("input", (e) => { state.q = e.target.value.trim().toLowerCase(); draw(); });
+    body.querySelector(".seg").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-f]");
+      if (!b) return;
+      state.filter = b.dataset.f;
+      $$("[data-f]", body).forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+      draw();
+    });
+    body.querySelector("thead").addEventListener("click", (e) => {
+      const th = e.target.closest("[data-sort]");
+      if (!th) return;
+      state.dir = state.sort === th.dataset.sort ? -state.dir : 1;
+      state.sort = th.dataset.sort;
+      $$("th[data-sort]", body).forEach((x) => x.removeAttribute("aria-sort"));
+      th.setAttribute("aria-sort", state.dir === 1 ? "ascending" : "descending");
+      draw();
+    });
+    const open = (e) => { const tr = e.target.closest("tr[data-copy]"); if (tr) copyDrawer(p, r.rows.find((x) => x.id === tr.dataset.copy)); };
+    $("#rs-body").addEventListener("click", open);
+    $("#rs-body").addEventListener("keydown", (e) => { if (e.key === "Enter") open(e); });
+  }
+  const statusText = (s) => ({ received: "Received", queued: "Waiting", reading: "Reading", marking: "Marking", batch_wait: "Within 24 hours", photo_rejected: "Photo unclear", over_limit: "Monthly limit reached", needs_teacher: "Check", done: "Sent" })[s] || s;
+
+  function copyDrawer(p, x) {
+    const pc = x.total != null && x.max_total ? Math.round((x.total / x.max_total) * 100) : null;
+    const html = `${pc != null ? `<div style="display:flex;align-items:center;gap:16px">${FB.redmark(`${x.total}/${x.max_total}`, `${pc}% · ${subjectName(p.subject)}`, "")}
+        <div style="display:grid;gap:8px">${x.weakest_topic ? `<span class="chip mango">Needs practice: ${esc(x.weakest_topic)}</span>` : ""}${x.to_confirm ? `<span class="chip red">Waiting for your check</span>` : ""}</div></div>`
+        : `<div class="wait">${esc(statusText(x.status))}</div>`}
+      ${x.to_confirm ? `<div class="notice red"><p>Flairbary wasn't sure about the answers marked in red. Change a mark if it's wrong, or accept them all.</p><button class="btn small" data-ok>Marks are right</button></div>` : ""}
+      <section class="sheet"><header><h2>Marks</h2><span class="side-note">tap Change to fix a mark</span></header><div class="marks">${x.marks.map((m) => `<div class="mk${m.flagged ? " flag" : ""}">
+        <span class="q">Q${esc(String(m.q).replace(/^q/i, ""))}</span>
+        <div><p>${m.flagged && m.why ? `<b style="color:#b42323">${esc(m.why)}</b><br>` : ""}${m.lost ? esc(m.lost) : m.good ? esc(m.good) : ""}</p>
+          <div class="fixrow" hidden><input type="number" min="0" max="${m.max}" step="0.5" value="${m.awarded}" aria-label="New marks for Q${esc(m.q)}"><input type="text" placeholder="Why (optional, helps Flairbary learn)" aria-label="Reason"><button class="btn small" data-fix="${esc(m.q)}">Save</button></div>
+          <button class="btn quiet small" data-edit style="padding:0;min-height:28px">Change</button></div>
+        <span class="m${m.awarded === m.max ? " full" : ""}">${m.awarded}/${m.max}</span></div>`).join("") || `<p class="muted">Not marked yet.</p>`}</div></section>
+      <section class="sheet"><header><h2>The copy</h2></header><div class="pages" id="pages"><button class="btn ghost" data-pages>${icon("papers")}Show the pages</button></div></section>`;
+    const d = FB.drawer(`Roll ${esc(x.roll)}${x.name ? ` · ${esc(x.name)}` : ""}`, html);
+    d.addEventListener("click", async (e) => {
+      if (e.target.closest("[data-edit]")) {
+        const b = e.target.closest("[data-edit]");
+        b.hidden = true;
+        b.previousElementSibling.hidden = false;
+        b.previousElementSibling.querySelector("input").focus();
+      } else if (e.target.closest("[data-fix]")) {
+        const b = e.target.closest("[data-fix]");
+        const row = b.parentElement;
+        const r = await act("copy_fix", { copy_id: x.id, q: b.dataset.fix, mark: Number(row.querySelector("input[type=number]").value), reason: row.querySelector("input[type=text]").value }, "Mark saved");
+        if (r) refreshAfterFix(p, x.id);
+      } else if (e.target.closest("[data-ok]")) {
+        if (await act("copy_ok", { copy_id: x.id }, "Marks accepted; the parent gets them now")) refreshAfterFix(p, x.id);
+      } else if (e.target.closest("[data-pages]")) {
+        const r = await act("copy_pages", { copy_id: x.id });
+        if (r) $("#pages", d).innerHTML = r.pages.length ? r.pages.map((u, i) => `<img src="${esc(u)}" alt="Page ${i + 1}" loading="lazy">`).join("") : `<p class="muted">The photos of this copy are no longer kept.</p>`;
+      }
+    });
+  }
+  async function refreshAfterFix(p, copyId) {
+    const r = await resultsOf(p);
+    const x = r.rows.find((y) => y.id === copyId);
+    FB.closeDrawer();
+    const body = $("#tabbody");
+    if (body) await resultsTab(body, { ...p, ...r.paper });
+    if (x) copyDrawer(p, x);
+  }
+
+  async function questionsTab(body, p) {
+    if (!pro()) { body.innerHTML = `<section class="sheet">${lockPanel("Question by question", "See which questions the class lost marks on, the topic behind each, and what to re-teach first.")}</section>`; return; }
+    body.innerHTML = `<div class="loading"><span class="spin"></span>Working out the questions…</div>`;
+    const r = T.results[p.id] || (await resultsOf(p));
+    const marked = r.rows.filter((x) => x.marks.length);
+    if (!marked.length) { body.innerHTML = `<div class="sheet empty"><h3>Nothing to analyse yet</h3><p>This appears after copies are marked.</p></div>`; return; }
+    const scheme = new Map((p.scheme || []).map((s) => [s.q, s]));
+    const agg = new Map();
+    for (const x of marked) for (const m of x.marks) {
+      const a = agg.get(m.q) || { got: 0, max: 0, zero: 0, n: 0 };
+      a.got += m.awarded; a.max += m.max; a.n++; if (m.awarded === 0) a.zero++;
+      agg.set(m.q, a);
+    }
+    const items = [...agg.entries()].map(([q, a]) => {
+      const pct = a.max ? Math.round((a.got / a.max) * 100) : 0;
+      const topic = scheme.get(q) && scheme.get(q).topic;
+      return { q, label: `Q${String(q).replace(/^q/i, "")}`, pct, topic, zero: a.zero, n: a.n,
+        tip: `<b>Q${esc(String(q).replace(/^q/i, ""))}${topic ? ` · ${esc(topic)}` : ""}</b><br><span>class scored ${pct}% · ${a.zero} of ${a.n} got nothing</span>` };
+    });
+    const order = (p.scheme || []).map((s) => s.q);
+    items.sort((a, b) => (order.indexOf(a.q) - order.indexOf(b.q)) || a.q.localeCompare(b.q, undefined, { numeric: true }));
+    const worst = [...items].sort((a, b) => a.pct - b.pct).slice(0, 3);
+    const topics = new Map();
+    for (const it of items) if (it.topic) { const t = topics.get(it.topic) || { got: 0, n: 0 }; t.got += it.pct; t.n++; topics.set(it.topic, t); }
+    const dots = r.rows.filter((x) => x.total != null && x.max_total).map((x) => ({ roll: x.roll, name: x.name, pct: Math.round((x.total / x.max_total) * 100), total: x.total, copy: x }))
+      .sort((a, b) => a.pct - b.pct);
+    body.innerHTML = `<div class="grid g-2"><section class="sheet"><header><h2>Average marks per question</h2><span class="side-note">hover a bar for the topic</span></header><div id="qb"></div></section>
+        <section class="sheet"><header><h2>Re-teach first</h2></header><div class="people">${worst.map((w) => `<div style="display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line-2)">
+          <span class="roll">${esc(w.label)}</span><span>${w.topic ? `<b>${esc(w.topic)}</b><br>` : ""}<small class="muted">${w.zero} of ${w.n} got no marks</small></span><span class="num" style="font-weight:700;color:${tcol(w.pct)}">${w.pct}%</span></div>`).join("")}</div>
+          ${topics.size ? `<p style="margin:14px 0 0"><a class="btn ghost small" href="#/planner/${encodeURIComponent(worst.find((w) => w.topic) ? worst.find((w) => w.topic).topic : "")}">${icon("planner")}Plan a lesson on it</a></p>` : ""}</section></div>
+      <section class="sheet" style="margin-top:18px"><header><h2>Every student on this test</h2><span class="side-note">tap a dot to open the copy</span></header><div id="qs"></div></section>
+      ${topics.size ? `<section class="sheet" style="margin-top:18px"><header><h2>By topic</h2></header>${chart.hbars([...topics.entries()].map(([t, v]) => ({ label: t, pct: Math.round(v.got / v.n), tip: `<b>${esc(t)}</b><br><span>${plural(v.n, "question")}</span>` })).sort((a, b) => a.pct - b.pct))}</section>` : ""}`;
+    chart.qbars($("#qb"), items);
+    chart.strip($("#qs"), dots, { avg: r.average_pct, onPick: (d) => copyDrawer(p, d.copy), animate: false });
+    FB.tips(body);
+  }
+
+  // ---------- Students ----------
+  async function students(view, params) {
+    const [info, home] = await Promise.all([loadInfo(), T.home ? Promise.resolve(T.home) : api("t_home")]);
+    T.home = home;
+    const scores = new Map(home.students.filter((s) => s.id).map((s) => [s.id, s]));
+    const rows = info.students.map((s) => {
+      const sc = scores.get(s.id);
+      return { id: s.id, roll_no: s.roll, display_name: s.name, latest: sc ? sc.latest_pct : null, change: sc ? sc.change : null, series: sc ? sc.scores.map((x) => x.pct) : [] };
+    });
+    FB.head("Students", `${plural(rows.length, "student")} on the roll list`, school() ? "" : `<button class="btn ghost" id="st-add">${icon("plus")}Add students</button>`);
+    const state = { q: "", sort: "roll", dir: 1 };
+    view.innerHTML = rows.length
+      ? `<div class="toolbar"><input type="search" id="st-q" placeholder="Search roll or name" aria-label="Search roll or name"><span class="grow"></span>
+          <span class="legend">${[["75%+", "#077b90"], ["50–74%", "#1cc6d8"], ["35–49%", "#f0a12a"], ["below 35%", "#de3b3b"]].map(([k, c]) => `<span><i style="background:${c}"></i>${k}</span>`).join("")}</span></div>
+        <div class="table-wrap"><table class="data"><thead><tr><th data-sort="roll" aria-sort="ascending"><button>Roll</button></th><th data-sort="name"><button>Name</button></th>
+          <th>${pro() ? "Trend" : `Trend ${icon("lock", ' style="width:12px;height:12px;vertical-align:-1px"')}`}</th><th data-sort="latest" class="r"><button>Last test</button></th><th data-sort="change" class="r"><button>Change</button></th></tr></thead><tbody id="st-body"></tbody></table></div>`
+      : `<section class="sheet empty"><h3>No students yet</h3><p>${school() ? "Your school adds the roll list for this division." : "Add the roll numbers of your class. Names are optional."}</p>${school() ? "" : `<button class="btn" id="st-add2">${icon("plus")}Add students</button>`}</section>`;
+    const draw = () => {
+      let list = rows.filter((x) => !state.q || x.roll_no.toLowerCase().includes(state.q) || (x.display_name || "").toLowerCase().includes(state.q));
+      const key = { roll: (x) => x.roll_no, name: (x) => x.display_name || "", latest: (x) => x.latest ?? -1, change: (x) => x.change ?? -999 }[state.sort];
+      list.sort((a, b) => {
+        const A = key(a), B = key(b);
+        return (typeof A === "number" ? A - B : String(A).localeCompare(String(B), undefined, { numeric: true })) * state.dir;
+      });
+      $("#st-body").innerHTML = list.map((x) => `<tr data-student="${x.id}" tabindex="0"><td><b>${esc(x.roll_no)}</b></td><td>${esc(x.display_name || "")}</td>
+        <td>${pro() ? chart.spark(x.series) : ""}</td>
+        <td class="r">${x.latest == null ? '<span class="faint">–</span>' : `<b style="color:${x.latest < 35 ? "#b42323" : "inherit"}">${x.latest}%</b>`}</td>
+        <td class="r">${x.change == null ? '<span class="faint">–</span>' : `<span class="${x.change > 0 ? "up" : x.change < 0 ? "down" : ""}">${x.change > 0 ? "+" : ""}${x.change}</span>`}</td></tr>`).join("")
+        || `<tr><td colspan="5" class="muted" style="text-align:center;padding:24px">No students match.</td></tr>`;
+    };
+    if (rows.length) {
+      draw();
+      $("#st-q").addEventListener("input", (e) => { state.q = e.target.value.trim().toLowerCase(); draw(); });
+      view.querySelector("thead").addEventListener("click", (e) => {
+        const th = e.target.closest("[data-sort]");
+        if (!th) return;
+        state.dir = state.sort === th.dataset.sort ? -state.dir : 1;
+        state.sort = th.dataset.sort;
+        $$("th[data-sort]", view).forEach((x) => x.removeAttribute("aria-sort"));
+        th.setAttribute("aria-sort", state.dir === 1 ? "ascending" : "descending");
+        draw();
+      });
+      const open = (e) => { const tr = e.target.closest("tr[data-student]"); if (tr) studentDrawer(tr.dataset.student); };
+      $("#st-body").addEventListener("click", open);
+      $("#st-body").addEventListener("keydown", (e) => { if (e.key === "Enter") open(e); });
+    }
+    const add = () => addStudents(view, params);
+    ($("#st-add") || {}).onclick = add;
+    ($("#st-add2") || {}).onclick = add;
+    if (params[0] === "add" && !school()) add();
+  }
+
+  function addStudents() {
+    const d = FB.drawer("Add students", `<p class="muted">One student per line: the roll number, then the name if you like (<b>12 Riya</b>). Or a range: <b>1-40</b>. A roll number that's already there gets the new name.</p>
+      <label class="field">Roll list<textarea id="as-text" rows="10" placeholder="1 Aarav&#10;2 Riya&#10;3 Sana"></textarea></label>
+      <p><button class="btn" id="as-go">Save roll list</button></p>`);
+    $("#as-text", d).focus();
+    $("#as-go", d).addEventListener("click", async () => {
+      const text = $("#as-text", d).value;
+      if (!text.trim()) return toast("Type the roll numbers first.", true);
+      const r = await act("students_save", { text });
+      if (r) { toast(`${plural(r.saved, "student")} saved`); FB.closeDrawer(); T.home = null; FB.go("#/students"); }
+    });
+  }
+
+  async function studentDrawer(id) {
+    const d = FB.drawer("Student", `<div class="loading"><span class="spin"></span>Loading…</div>`);
+    let r;
+    try { r = await api("t_student", { student_id: id }); } catch (e) { $(".body", d).innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
+    $("h2", d).textContent = `Roll ${r.student.roll}${r.student.name ? ` · ${r.student.name}` : ""}`;
+    const marked = r.results.filter((x) => x.pct != null);
+    const last = marked[0];
+    $(".body", d).innerHTML = `${last ? `<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">${FB.redmark(last.pct, `last test · ${subjectName(last.subject)}`)}
+        <div style="display:grid;gap:8px">${r.weak_topics.slice(0, 3).map((t) => `<span class="chip mango">${esc(t.topic)}${t.times > 1 ? ` · ${t.times} tests` : ""}</span>`).join("")}</div></div>` : `<p class="muted">No marked copies yet.</p>`}
+      ${marked.length > 1 ? `<section class="sheet"><header><h2>Over the tests</h2></header>${pro() ? `<div id="sd-line" data-label="Scores over the tests"></div>` : lockPanel("Progress over the tests", "See this student's scores test by test.")}</section>` : ""}
+      <section class="sheet"><header><h2>Tests</h2></header>${r.results.length ? r.results.map((x) => `<details style="border-bottom:1px solid var(--line-2);padding:10px 0">
+        <summary style="display:flex;gap:10px;align-items:center;cursor:pointer;list-style:none"><b style="flex:1">${esc(subjectName(x.subject))} <small class="muted" style="font-weight:400">${esc(dt(x.date))}</small></b>
+          ${x.to_confirm ? `<span class="chip red">Check</span>` : ""}${x.pct == null ? `<span class="chip">${esc(statusText(x.status))}</span>` : `<b class="num" style="color:${tcol(x.pct)}">${x.total}/${x.max_total}</b>`}</summary>
+        <div class="qcells" style="flex-wrap:wrap;margin-top:10px">${x.marks.map((m) => `<i style="width:auto;padding:0 6px;background:${tint(m.max ? m.awarded / m.max : null)}" title="${esc(m.lost || "")}">Q${esc(String(m.q).replace(/^q/i, ""))} ${m.awarded}/${m.max}</i>`).join("")}</div>
+        ${x.weakest_topic ? `<p class="muted" style="margin:8px 0 0;font-size:14px">Needs practice: ${esc(x.weakest_topic)}</p>` : ""}
+        <p style="margin:8px 0 0"><a href="#/papers/${esc(x.paper_id)}/results">Open the result sheet</a></p></details>`).join("") : `<p class="muted">No copies yet.</p>`}</section>`;
+    if (pro() && $("#sd-line", d)) {
+      chart.line($("#sd-line", d), [...marked].reverse().map((x) => ({ label: dt(x.date), y: x.pct, tip: `<b>${x.pct}%</b> ${esc(subjectName(x.subject))}<br><span>${esc(dt(x.date))} · ${x.total}/${x.max_total}</span>` })), { height: 200 });
+    }
+  }
+
+  // ---------- Planner ----------
+  async function planner(view, params) {
+    const pick = params[0] ? decodeURIComponent(params[0]) : "";
+    FB.head("Planner", "Lesson plans, chapters taught and tests coming up");
+    const canPlan = plan().lesson_planner;
+    view.innerHTML = `<section class="sheet"><header><h2>Lesson plan</h2><span class="side-note">${canPlan ? "for the chapter you'll teach next, tested or not" : ""}</span></header>
+        ${canPlan ? `<div class="form-row"><label class="field">Subject<select id="lp-subject"></select></label><label class="field">Chapter<select id="lp-chapter"><option>Loading…</option></select></label>
+          <label class="field">Period<select id="lp-min"><option value="30">30 min</option><option value="35">35 min</option><option value="40" selected>40 min</option><option value="45">45 min</option><option value="60">60 min</option></select></label>
+          <button class="btn" id="lp-go">${icon("planner")}Make the plan</button></div>
+          <label class="field" id="lp-other-w" hidden style="margin-top:12px;max-width:420px">Chapter name<input id="lp-other" maxlength="80"></label>
+          <div id="lp-out" style="margin-top:18px"></div>`
+        : `<div class="locked"><div><span class="chip mango">${icon("lock", ' style="width:14px;height:14px"')} Add-on</span><h3 style="margin:10px 0 6px">A plan for every period, built from your class's own copies</h3>
+            <p class="muted">Choose the chapter you'll teach next. Once it has been tested, the plan starts from the mistakes your own students made: who needs support, which questions to ask, what to put on the board.</p>
+            <a class="btn" href="${waLink("I'd like the Flairbary lesson planner")}" target="_blank" rel="noopener">${icon("wa")}Ask us to switch it on</a></div>
+          <div class="sheet" style="background:var(--foam)"><b>Topics your class found hardest</b>${T.home && T.home.topics.length ? chart.hbars(T.home.topics.slice(0, 4).map((t) => ({ label: t.topic, pct: t.score_pct }))) : `<p class="muted">Appear after the first marked copies.</p>`}</div></div>`}
+      </section>
+      <div class="grid g-2e" style="margin-top:18px">
+        <section class="sheet"><header><h2>Chapters taught</h2><span class="side-note">parents' practice follows these</span></header>
+          <label class="field" style="max-width:260px">Subject<select id="tt-subject"></select></label>
+          <div class="ticks" id="tt-list" style="margin-top:12px"></div>
+          <div style="display:flex;gap:8px;margin-top:12px"><input id="tt-new" placeholder="Another chapter" maxlength="60" aria-label="Another chapter"><button class="btn ghost" id="tt-add">Add</button></div></section>
+        <section class="sheet"><header><h2>Tests coming up</h2><span class="side-note">parents get a countdown</span></header>
+          <div class="form"><div class="row2"><label class="field">Subject<select id="tx-subject"></select></label><label class="field">Date<input type="date" id="tx-date"></label></div>
+            <label class="field">Chapters <small>separate with commas</small><input id="tx-ch" placeholder="Ratio, Percentages"></label><div><button class="btn ghost" id="tx-add">Add the test</button></div></div>
+          <div id="tx-list" style="margin-top:14px"></div></section></div>`;
+
+    // Chapters taught and tests.
+    let taught = await api("taught");
+    const sOpts = taught.subjects.map((k) => `<option value="${k}">${esc(subjectName(k))}</option>`).join("");
+    $("#tt-subject").innerHTML = sOpts;
+    $("#tx-subject").innerHTML = sOpts;
+    $("#tx-date").min = new Date().toISOString().slice(0, 10);
+    const syl = {};
+    const ticks = async () => {
+      const subject = $("#tt-subject").value;
+      if (!(subject in syl)) { syl[subject] = []; try { syl[subject] = (await api("syllabus", { subject })).topics || []; } catch { /* free text only */ } }
+      const done = taught.taught.filter((x) => x.subject_key === subject);
+      const all = [...syl[subject]];
+      for (const x of done) if (!all.some((a) => a.toLowerCase() === x.topic.toLowerCase())) all.push(x.topic);
+      $("#tt-list").innerHTML = all.length ? all.map((t) => `<label><input type="checkbox" data-topic="${esc(t)}"${done.some((x) => x.topic.toLowerCase() === t.toLowerCase()) ? " checked" : ""}>${esc(t)}</label>`).join("") : `<p class="muted">No chapters yet. Add the ones your class has done.</p>`;
+    };
+    const tests = () => {
+      $("#tx-list").innerHTML = taught.tests.length ? `<div class="people">${taught.tests.map((x) => `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line-2)">
+          <span><b>${esc(subjectName(x.subject_key))}</b> · ${esc(dt(x.test_on, { weekday: "short", day: "numeric", month: "short" }))}<br><small class="muted">${esc(x.chapters.join(", "))}</small></span>
+          <button class="btn danger small" data-test="${x.id}">Remove</button></div>`).join("")}</div>` : `<p class="muted">No test logged.</p>`;
+    };
+    $("#tt-subject").addEventListener("change", ticks);
+    $("#tt-list").addEventListener("change", async (e) => {
+      const b = e.target.closest("[data-topic]");
+      if (!b) return;
+      if (!(await act("taught_set", { subject: $("#tt-subject").value, topic: b.dataset.topic, taught: b.checked }, b.checked ? "Marked as taught" : "Removed"))) b.checked = !b.checked;
+      taught = await api("taught");
+    });
+    $("#tt-add").addEventListener("click", async () => {
+      const topic = $("#tt-new").value.trim();
+      if (!topic) return toast("Type the chapter name.", true);
+      if (await act("taught_set", { subject: $("#tt-subject").value, topic, taught: true }, "Marked as taught")) { $("#tt-new").value = ""; taught = await api("taught"); ticks(); }
+    });
+    $("#tx-add").addEventListener("click", async () => {
+      if (!$("#tx-date").value) return toast("Choose the test date.", true);
+      if (await act("test_add", { subject: $("#tx-subject").value, date: $("#tx-date").value, chapters: $("#tx-ch").value }, "Test added")) { $("#tx-ch").value = ""; taught = await api("taught"); tests(); ticks(); }
+    });
+    $("#tx-list").addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-test]");
+      if (b && (await act("test_remove", { id: b.dataset.test }, "Test removed"))) { taught = await api("taught"); tests(); }
+    });
+    tests();
+    ticks();
+
+    if (!canPlan) return;
+    const ls = await api("lesson_subjects");
+    $("#lp-subject").innerHTML = ls.subjects.map((x) => `<option value="${esc(x.key)}">${esc(subjectName(x.key))}${x.copies ? ` (${x.copies} checked)` : ""}</option>`).join("");
+    const best = (ls.subjects.find((x) => x.copies) || ls.subjects[0] || {}).key;
+    if (best) $("#lp-subject").value = best;
+    const chCache = {};
+    const chapters = async () => {
+      const subject = $("#lp-subject").value;
+      const sel = $("#lp-chapter");
+      if (!chCache[subject]) { sel.innerHTML = `<option>Loading chapters…</option>`; try { chCache[subject] = await api("lesson_chapters", { subject }); } catch { chCache[subject] = { chapters: [], tested: [] }; } }
+      const { chapters: all, tested } = chCache[subject];
+      const fresh = all.filter((c) => !tested.some((x) => x.topic.toLowerCase() === c.toLowerCase()));
+      sel.innerHTML = `<option value="">Choose the chapter</option>${tested.length ? `<optgroup label="Tested in this class">${tested.map((x) => `<option value="${esc(x.topic)}">${esc(x.topic)} (class scored ${x.score_pct}%)</option>`).join("")}</optgroup>` : ""}
+        ${fresh.length ? `<optgroup label="Syllabus">${fresh.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}</optgroup>` : ""}
+        <option value="__other">Another chapter (type it)</option><option value="__weak">Topics the class found hardest</option>`;
+      if (pick) {
+        const hit = [...sel.options].find((o) => o.value.toLowerCase() === pick.toLowerCase());
+        if (hit) sel.value = hit.value; else { sel.value = "__other"; $("#lp-other-w").hidden = false; $("#lp-other").value = pick; }
+      }
+    };
+    $("#lp-subject").addEventListener("change", chapters);
+    $("#lp-chapter").addEventListener("change", (e) => { $("#lp-other-w").hidden = e.target.value !== "__other"; });
+    await chapters();
+    $("#lp-go").addEventListener("click", async (e) => {
+      const v = $("#lp-chapter").value;
+      const chapter = v === "__other" ? $("#lp-other").value.trim() : v === "__weak" ? "" : v;
+      if (!chapter && v !== "__weak") return toast("Choose the chapter you'll teach, or type it.", true);
+      const b = e.currentTarget;
+      b.disabled = true;
+      b.innerHTML = `<span class="spin" style="border-color:rgba(255,255,255,.4);border-top-color:#fff"></span>Making the plan…`;
+      try {
+        const lp = await api("lesson_plan", { subject: $("#lp-subject").value, chapter, minutes: Number($("#lp-min").value) });
+        const sheet = window.FlairbaryLesson.render(lp);
+        const out = $("#lp-out");
+        out.replaceChildren(sheet);
+        if (!lp.empty_reason) {
+          const pr = document.createElement("button");
+          pr.className = "btn ghost";
+          pr.innerHTML = `${icon("print")}Print or save as PDF`;
+          pr.addEventListener("click", () => window.FlairbaryLesson.print(sheet));
+          out.append(pr);
+        }
+        sheet.scrollIntoView({ behavior: "smooth", block: "start" });
+      } catch (err) {
+        if (err.message !== "signin") toast(err.message, true);
+      }
+      b.disabled = false;
+      b.innerHTML = `${icon("planner")}Make the plan`;
+    });
+  }
+
+  // ---------- Plan ----------
+  async function planView(view) {
+    const p = plan();
+    FB.head("Your plan", "");
+    const used = p.copies_allowed ? Math.round((p.copies_used / p.copies_allowed) * 100) : 0;
+    const yes = (t) => `<li>${icon("check", ' style="color:#0f8a5f"')}<span>${t}</span></li>`;
+    const no = (t) => `<li class="no">${icon("lock")}<span>${t}</span></li>`;
+    if (school()) {
+      view.innerHTML = `<section class="sheet"><div class="plan-hero"><div><span class="chip dark">School plan</span><div class="big" style="margin-top:8px">${esc(p.name)}</div>
+        <p class="muted">Your school's plan covers your division. Copies of students whose parents have a plan are always unlimited.</p></div>
+        <div><b>${n(p.copies_used)} of ${n(p.copies_allowed)}</b> copies this month for students without a plan<div class="meter${used >= 100 ? " full" : used >= 80 ? " warn" : ""}"><i style="width:${Math.min(100, used)}%"></i></div>
+        <p class="muted" style="margin-top:10px;font-size:14.5px">The limit grows by 100 for every paying parent in the division.</p></div></div></section>`;
+      return;
+    }
+    const isPro = p.kind === "pro" || p.kind === "trial";
+    view.innerHTML = `<section class="sheet"><div class="plan-hero"><div><span class="chip ${isPro ? "dark" : ""}">${esc(p.name)}</span>
+        <div class="big" style="margin-top:8px">${p.kind === "trial" ? "Free trial of Teacher Pro" : esc(p.name)}</div>
+        <p class="muted">${p.until ? `Until ${esc(dt(p.until, { day: "numeric", month: "long", year: "numeric" }))}.` : p.kind === "free" ? "Free for as long as you like." : ""}</p></div>
+        <div><b>${n(p.copies_used)} of ${n(p.copies_allowed)}</b> copies this month for students without a plan<div class="meter${used >= 100 ? " full" : used >= 80 ? " warn" : ""}"><i style="width:${Math.min(100, used)}%"></i></div>
+        <p class="muted" style="margin-top:10px;font-size:14.5px">Copies of students whose parents have a plan are always unlimited and don't count.</p></div></div></section>
+      <div class="grid g-2e" style="margin-top:18px">
+        <section class="sheet"><header><h2>Free</h2>${p.kind === "free" ? `<span class="chip ok">Your plan</span>` : ""}</header><ul class="feat">
+          ${yes("150 copies a month, checked within 24 hours")}${yes("Unlimited copies for students whose parents have a plan")}${yes("Scan a whole class by turning pages under your phone")}
+          ${yes("Result sheet for every test, with every student's marks")}${yes("Parents get the marks without you typing them")}${no("Charts over the weeks, topic and question analysis")}</ul></section>
+        <section class="sheet" style="${isPro ? "" : "border-color:#ffd27a;box-shadow:0 0 0 3px #fff4dc"}"><header><h2>Teacher Pro</h2>${isPro ? `<span class="chip ok">Your plan</span>` : ""}</header><ul class="feat">
+          ${yes("Up to 1,000 copies a month for students without a plan")}${yes("Your own logo on every parent's report")}${yes("The class over the weeks, and where marks were lost")}
+          ${yes("Question-by-question analysis and what to re-teach")}${yes("Each student's progress test by test")}${yes("Paper Maker and the lesson planner as add-ons")}</ul>
+          ${isPro ? "" : `<p style="margin:16px 0 0"><a class="btn scan" href="${waLink("I'd like Teacher Pro for my class")}" target="_blank" rel="noopener">${icon("wa")}Ask for Teacher Pro</a></p>`}</section></div>
+      <section class="sheet" style="margin-top:18px"><header><h2>Add-ons</h2></header><ul class="feat">
+        ${p.paper_maker ? yes("Paper Maker: question papers with answer keys, for the topics you choose") : no("Paper Maker: question papers with answer keys, for the topics you choose")}
+        ${p.lesson_planner ? yes("Lesson planner: a plan for each period, from your class's own copies") : no("Lesson planner: a plan for each period, from your class's own copies")}</ul>
+        <p class="muted" style="margin:14px 0 0;font-size:14.5px">For prices and commission for your class, <a href="${waLink("Teacher plans and commission")}" target="_blank" rel="noopener">message us on WhatsApp</a> or write to <a href="mailto:help@flairbary.in">help@flairbary.in</a>.</p></section>`;
+  }
+
+  // ---------- Settings ----------
+  async function settings(view) {
+    const t = FB.me.teacher;
+    FB.head("Settings", "");
+    const stds = new Set(t.standards || []);
+    const classForm = t.institution
+      ? `<section class="sheet"><header><h2>Your division</h2><span class="side-note">${esc(t.institution.name)}</span></header>
+          ${t.divisions.length ? `<div class="form"><label class="field">Division you're checking now<select id="cs-div">${t.divisions.map((d) => `<option value="${d.id}"${d.id === t.division_id ? " selected" : ""}>${esc(d.label)}</option>`).join("")}</select></label>
+          <div><button class="btn" id="cs-save">Save</button></div></div>` : `<p class="muted">Your school hasn't added divisions yet.</p>`}</section>`
+      : `<section class="sheet"><header><h2>Your class</h2></header><div class="form">
+          <label class="field">Class name <small>shown on parents' reports</small><input id="cs-name" value="${esc(t.class_name || "")}" maxlength="60"></label>
+          <div class="row2"><label class="field">Board<select id="cs-board">${Object.entries(FB.BOARDS).map(([k, v]) => `<option value="${k}"${t.board === k ? " selected" : ""}>${v}</option>`).join("")}</select></label>
+            <label class="field">Town<input id="cs-town" value="${esc(t.town || "")}" maxlength="60"></label></div>
+          <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600;font-size:14.5px;margin-bottom:6px">Standards you teach</legend><div class="stds">
+            ${[5, 6, 7, 8, 9, 10, 11, 12].map((n) => `<label><input type="checkbox" value="${n}"${stds.has(n) ? " checked" : ""}><span>${n}</span></label>`).join("")}</div></fieldset>
+          <div><button class="btn" id="cs-save">Save</button></div></div></section>`;
+    view.innerHTML = `<div class="settings">${classForm}<div id="acct"></div></div>`;
+    ($("#cs-save") || { addEventListener() {} }).addEventListener("click", async () => {
+      const body = t.institution ? { division_id: $("#cs-div").value } : {
+        class_name: $("#cs-name").value, board: $("#cs-board").value, town: $("#cs-town").value,
+        standards: $$(".stds input:checked", view).map((x) => Number(x.value)),
+      };
+      if (await act("t_class_save", body, "Saved")) { FB.me = await api("me"); T.home = null; FB.refreshNav(); }
+    });
+    FB.accountSettings($("#acct"));
+  }
+
+  FB.views.teacher = {
+    short: "Teacher",
+    ident: (me) => { const t = me.teacher; return `<b>${esc(t.class_name)}</b><span>${esc([stdLabel(t), FB.BOARDS[t.board]].filter(Boolean).join(" · "))}</span><span class="chip">${esc(t.plan.kind === "trial" ? "Free trial" : t.plan.kind === "institution" ? "School plan" : t.plan.name)}</span>`; },
+    mobileTitle: (me) => `<b>${esc(me.teacher.class_name)}</b><span>${esc(stdLabel(me.teacher))}</span>`,
+    nav: [
+      { id: "today", label: "Today", icon: "today" },
+      { id: "papers", label: "Papers and results", icon: "papers" },
+      { id: "students", label: "Students", icon: "students" },
+      { id: "planner", label: "Planner", icon: "planner" },
+      { id: "plan", label: "Your plan", icon: "plan" },
+      { id: "settings", label: "Settings", icon: "settings" },
+    ],
+    tabs: [
+      { id: "today", label: "Today", icon: "today" },
+      { id: "papers", label: "Papers", icon: "papers" },
+      { fab: true, href: "#/today", attrs: 'data-scan=""', label: "Scan", icon: "camera" },
+      { id: "students", label: "Students", icon: "students" },
+      { id: "planner", label: "Planner", icon: "planner" },
+    ],
+    counts: () => (T.home && T.home.to_confirm ? { papers: T.home.to_confirm } : {}),
+    routes: {
+      today,
+      papers,
+      students,
+      planner,
+      plan: planView,
+      settings,
+      scan: async (view) => { await today(view); history.replaceState(null, "", "#/today"); openScanner(null); },
+    },
+  };
+})();

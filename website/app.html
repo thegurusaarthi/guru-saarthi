@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Flairbary</title>
+<meta name="theme-color" content="#08313f">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M16 2C16 2 5 14 5 20.5A11 11 0 0 0 27 20.5C27 14 16 2 16 2Z' fill='%231cc6d8'/%3E%3Cpath d='M10.5 20l4 4 7.5-9' fill='none' stroke='%2308313f' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Caveat:wght@500;700&family=Mukta:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="side" aria-label="Flairbary">
+    <a class="brand" href="#/today"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2C16 2 5 14 5 20.5A11 11 0 0 0 27 20.5C27 14 16 2 16 2Z" fill="#1cc6d8"/><path d="M10.5 20l4 4 7.5-9" fill="none" stroke="#08313f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>Flairbary</a>
+    <div class="roles" id="roles" hidden></div>
+    <div class="ident" id="ident"></div>
+    <nav class="nav" id="nav" aria-label="Main"></nav>
+    <div class="grow"></div>
+    <div class="me" id="me"></div>
+  </aside>
+  <div class="mbar">
+    <a class="brand" href="#/today" aria-label="Flairbary home"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2C16 2 5 14 5 20.5A11 11 0 0 0 27 20.5C27 14 16 2 16 2Z" fill="#1cc6d8"/><path d="M10.5 20l4 4 7.5-9" fill="none" stroke="#08313f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+    <div class="t" id="mtitle"></div>
+    <button class="avatar" id="mme" aria-label="Your account"></button>
+  </div>
+  <div class="main">
+    <div class="top">
+      <div class="where"><h1 id="title" tabindex="-1">Flairbary</h1><div class="sub" id="subtitle"></div></div>
+      <div class="acts" id="acts"></div>
+    </div>
+    <main class="view" id="view" aria-live="polite"><div class="loading"><span class="spin"></span>Opening Flairbary…</div></main>
+  </div>
+  <nav class="tabbar" id="tabbar" aria-label="Main"></nav>
+</div>
+<script src="lessonplan.js" defer></script>
+<script src="app.js" defer></script>
+<script src="app-teacher.js" defer></script>
+<script src="app-family.js" defer></script>
+</body>
+</html>

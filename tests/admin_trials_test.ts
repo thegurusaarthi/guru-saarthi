@@ -24,15 +24,14 @@ import {
   endTrial,
   extendTrial,
   parseRollList,
-  type Trial,
   type TrialDeps,
-  type TrialStore,
 } from "../supabase/functions/_shared/trials.ts";
 import { checkCopyLimit } from "../supabase/functions/_shared/conversation.ts";
 import { MemoryRepo } from "./memory_repo.ts";
 import { MemoryAccounts } from "./memory_accounts.ts";
 import { MemoryScans } from "./memory_scan.ts";
 import { MemoryPractice } from "./memory_practice.ts";
+import { MemTrials } from "./memory_trials.ts";
 import type { LessonPlan } from "../supabase/functions/_shared/lessonplan.ts";
 
 const NOW = new Date("2026-12-13T10:00:00Z");
@@ -140,65 +139,6 @@ Deno.test("admin sign-in: bootstrap from secrets, wrong passwords lock, sessions
   await login(s, "owner@flairbary.in", "New-Secret-Pass-9", later);
 });
 
-class MemTrials implements TrialStore {
-  rows = new Map<string, Trial>();
-  links = new Map<string, { trial_id: string; expires_at: string }>();
-  constructor(private repo: MemoryRepo, private scans: MemoryScans) {}
-  async create(t: Parameters<TrialStore["create"]>[0]) {
-    const row: Trial = { ...t, id: crypto.randomUUID(), created_at: t.starts_at, ended_at: null };
-    this.rows.set(row.id, row);
-    return row;
-  }
-  async get(id: string) {
-    return this.rows.get(id) ?? null;
-  }
-  async list() {
-    return [...this.rows.values()];
-  }
-  async update(id: string, p: Partial<Trial>) {
-    Object.assign(this.rows.get(id)!, p);
-  }
-  async saveLink(h: string, trial_id: string, _c: string, expires_at: string) {
-    this.links.set(h, { trial_id, expires_at });
-  }
-  async findLink(h: string) {
-    return this.links.get(h) ?? null;
-  }
-  async setLinksExpiry(id: string, e: string) {
-    for (const l of this.links.values()) if (l.trial_id === id) l.expires_at = e;
-  }
-  async dropLinks(id: string) {
-    for (const [k, l] of this.links) if (l.trial_id === id) this.links.delete(k);
-  }
-  async students(tid: string) {
-    return [...this.repo.students.values()].filter((s) => s.teacher_id === tid)
-      .map((s) => ({ id: s.id, roll_no: s.roll_no, display_name: s.display_name }));
-  }
-  async papers(tid: string) {
-    return [...this.repo.papers.values()].filter((p) => p.teacher_id === tid)
-      .map((p) => ({ ...p, created_at: NOW.toISOString() }));
-  }
-  async copies(pid: string) {
-    return [...this.repo.copies.values()].filter((c) => c.paper_id === pid).map((c) => ({
-      id: c.id,
-      student_id: c.student_id,
-      status: c.status,
-      total: c.total,
-      max_total: c.max_total,
-      result: c.result,
-      page_paths: c.page_paths,
-      created_at: c.created_at,
-    }));
-  }
-  async sessions(tid: string) {
-    return [...this.scans.sessions.values()].filter((s) => s.teacher_id === tid);
-  }
-  async copyCount(tid: string) {
-    const ids = new Set((await this.papers(tid)).map((p) => p.id));
-    return [...this.repo.copies.values()].filter((c) => c.paper_id && ids.has(c.paper_id)).length;
-  }
-}
-
 Deno.test("roll lists: lines, names, ranges", () => {
   assertEquals(parseRollList("1-3\n2 Riya Patil\n12, Aarav\n\n7\tSana Khan"), [
     { roll: "1", name: null },
@@ -213,7 +153,7 @@ Deno.test("trial: admin creates it, teacher uses the class page, copies are chec
   const repo = new MemoryRepo();
   const accounts = new MemoryAccounts(repo);
   const scans = new MemoryScans(repo, () => NOW);
-  const trials = new MemTrials(repo, scans);
+  const trials = new MemTrials(repo, scans, () => NOW);
   const d: TrialDeps = { repo, trials, scans, now: NOW, siteUrl: "https://flairbary.in", apiBase: "https://api" };
 
   await assertRejects(() => createTrial({ class_name: "Std 8" }, "admin1", d), AdminError);

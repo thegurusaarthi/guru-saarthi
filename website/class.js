@@ -115,6 +115,8 @@
     $("#s3").classList.toggle("done", scans.some((s) => !s.open));
     $("#s3state").textContent = !p ? "Add a paper first" : scans.length ? `${scans.length} scan${scans.length === 1 ? "" : "s"}` : "";
     $("#scanStart").disabled = !p || !n;
+    $("#scanWhy").textContent = !n ? "The scanner opens once the roll list (step 1) is added, so it can sort copies by roll number."
+      : !p ? "The scanner opens once the question paper (step 2) is uploaded." : "";
     $("#scans").innerHTML = scans.length
       ? `<table>${scans.map((s) => `<tr><td><b>${esc(s.label)}</b><br><small class="muted">${esc(date(s.created_at))}</small></td>
           <td>${s.open ? "Scanning" : s.status === "sorted" ? "Sorted" : "Sorting…"}</td>
@@ -329,6 +331,18 @@
     } else if (e.target.closest("[data-pages]")) {
       const r = await act("copy_pages", { copy_id: copyId }, null);
       d.querySelector(".pages").innerHTML = r.pages.map((u, i) => `<img src="${esc(u)}" alt="Page ${i + 1}" loading="lazy">`).join("");
+    }
+  });
+
+  // ---------- sign-in with a password (the full Flairbary app) ----------
+  $("#mkLogin").addEventListener("click", async (e) => {
+    e.currentTarget.disabled = true;
+    try {
+      const r = await call("login_link");
+      location.href = r.link;
+    } catch (err) {
+      if (err.message !== "ended") toast(err.message, true);
+      e.currentTarget.disabled = false;
     }
   });
 

@@ -42,7 +42,7 @@ def layout(B: dict, name: str, title: str, body: str, description: str, script: 
 <header class="site"><div class="wrap">
   <a class="logo" href="index.html" aria-label="Flairbary home">{LOGO}Flairbary</a>
   <button class="menu-btn" aria-expanded="false" aria-controls="nav">Menu</button>
-  <nav id="nav" aria-label="Main">{nav}<a class="btn" style="padding:10px 18px;font-size:16px;margin-left:6px" href="https://wa.me/{B["wa"]}?text=Hi">Start on WhatsApp</a></nav>
+  <nav id="nav" aria-label="Main">{nav}<a href="login.html">Sign in</a><a class="btn" style="padding:10px 18px;font-size:16px;margin-left:6px" href="https://wa.me/{B["wa"]}?text=Hi">Start on WhatsApp</a></nav>
 </div></header>
 <div id="main">
 {body}

@@ -63,7 +63,11 @@ export interface TrialStore {
   setLinksExpiry(trialId: string, expiresAt: string): Promise<void>;
   dropLinks(trialId: string): Promise<void>;
   /** Reading the teacher's data for the class page. */
-  students(teacherId: string): Promise<{ id: string; roll_no: string; display_name: string | null }[]>;
+  /** The roll list: a tuition teacher's own students, or a school division's. */
+  students(
+    teacherId: string,
+    divisionId?: string | null,
+  ): Promise<{ id: string; roll_no: string; display_name: string | null }[]>;
   papers(teacherId: string, limit: number): Promise<PaperRow[]>;
   copies(paperId: string): Promise<CopyRow[]>;
   sessions(teacherId: string, limit: number): Promise<ScanSession[]>;
@@ -84,6 +88,8 @@ export interface TrialDeps {
   syllabus?: (board: Board | null, standard: string, subject: string) => Promise<string[]>;
   /** Teaching notes for a chapter (written once per chapter and shared), for the lesson planner. */
   outline?: OutlineFn;
+  /** A one-time link to set a password for the website (class.html "Create your sign-in"). */
+  loginLink?: (contactId: string) => Promise<{ link: string; expires_at: string }>;
 }
 
 // ---------- helpers ----------
@@ -270,6 +276,34 @@ export class ClassError extends Error {
   }
 }
 
+/**
+ * The class a set of class-page actions works on: a free-trial class (class.html link), or the class of a teacher
+ * signed in on the website. School and college teachers work on their current division, whose roll list the school
+ * keeps.
+ */
+export interface ClassCtx {
+  teacher_id: string;
+  contact_id: string;
+  class_name: string;
+  board: Board | null;
+  standard: number | null;
+  division_id: string | null;
+  /** Shown to the page as `class` (and `trial`, for class.html). */
+  view: Record<string, unknown>;
+}
+
+export function trialCtx(t: Trial, now: Date): ClassCtx {
+  return {
+    teacher_id: t.teacher_id,
+    contact_id: t.contact_id,
+    class_name: t.class_name,
+    board: t.board,
+    standard: t.standard,
+    division_id: null,
+    view: trialView(t, now),
+  };
+}
+
 async function classTrial(token: string, d: TrialDeps): Promise<Trial> {
   if (!/^[0-9a-f]{48}$/.test(token)) throw new ClassError(401, "link");
   const link = await d.trials.findLink(await hashToken(token));
@@ -311,7 +345,7 @@ function paperView(p: PaperRow, copies: CopyRow[]) {
   };
 }
 
-async function ownPaper(t: Trial, id: unknown, d: TrialDeps): Promise<Paper> {
+async function ownPaper(t: ClassCtx, id: unknown, d: TrialDeps): Promise<Paper> {
   const s = String(id ?? "");
   if (!ROW_ID.test(s)) throw new ClassError(400, "bad paper");
   const p = await d.repo.getPaper(s);
@@ -319,7 +353,7 @@ async function ownPaper(t: Trial, id: unknown, d: TrialDeps): Promise<Paper> {
   return p;
 }
 
-async function ownCopy(t: Trial, id: unknown, d: TrialDeps): Promise<{ copy: Copy; paper: Paper }> {
+async function ownCopy(t: ClassCtx, id: unknown, d: TrialDeps): Promise<{ copy: Copy; paper: Paper }> {
   const s = String(id ?? "");
   if (!ROW_ID.test(s)) throw new ClassError(400, "bad copy");
   const copy = await d.repo.getCopy(s);
@@ -330,20 +364,40 @@ async function ownCopy(t: Trial, id: unknown, d: TrialDeps): Promise<{ copy: Cop
 
 const sameQ = (a: string, b: string) => a.toLowerCase().replace(/^q/, "") === b.toLowerCase().replace(/^q/, "");
 
-export async function classAction(token: string, action: string, b: Record<string, unknown>, d: TrialDeps) {
+/** Class page of a free trial (class.html): the link token opens the trial's class. */
+export async function classAction(
+  token: string,
+  action: string,
+  b: Record<string, unknown>,
+  d: TrialDeps,
+): Promise<unknown> {
   const t = await classTrial(token, d);
+  if (action === "login_link") {
+    if (!d.loginLink) throw new ClassError(400, "not available");
+    return await d.loginLink(t.contact_id);
+  }
+  return await classActionFor(trialCtx(t, d.now), action, b, d);
+}
+
+export async function classActionFor(
+  t: ClassCtx,
+  action: string,
+  b: Record<string, unknown>,
+  d: TrialDeps,
+): Promise<unknown> {
   const { repo, trials, scans } = d;
 
   switch (action) {
     case "info": {
       const [students, papers, sessions] = await Promise.all([
-        trials.students(t.teacher_id),
+        trials.students(t.teacher_id, t.division_id),
         trials.papers(t.teacher_id, 20),
         trials.sessions(t.teacher_id, 20),
       ]);
       const views = await Promise.all(papers.map(async (p) => paperView(p, await trials.copies(p.id))));
       return {
-        trial: trialView(t, d.now),
+        trial: t.view,
+        class: t.view,
         students: students.map((s) => ({ id: s.id, roll: s.roll_no, name: s.display_name }))
           .sort((a, b) => a.roll.localeCompare(b.roll, undefined, { numeric: true })),
         papers: views,
@@ -359,11 +413,14 @@ export async function classAction(token: string, action: string, b: Record<strin
     }
 
     case "students_save": {
+      if (t.division_id) {
+        throw new ClassError(400, "Your school or college keeps this roll list. Ask the office to change it.");
+      }
       const list = parseRollList(String(b.text ?? ""));
       if (!list.length) throw new ClassError(400, "Add at least one roll number.");
-      const existing = await trials.students(t.teacher_id);
+      const existing = await trials.students(t.teacher_id, t.division_id);
       if (existing.length + list.filter((s) => !existing.some((e) => e.roll_no === s.roll)).length > MAX_STUDENTS) {
-        throw new ClassError(400, `A trial class can have up to ${MAX_STUDENTS} students.`);
+        throw new ClassError(400, `A class can have up to ${MAX_STUDENTS} students.`);
       }
       for (const s of list) {
         await repo.upsertStudent(t.teacher_id, s.roll, { display_name: s.name, board: t.board, standard: t.standard });
@@ -416,7 +473,9 @@ export async function classAction(token: string, action: string, b: Record<strin
 
     case "scan_start": {
       const p = await ownPaper(t, b.paper_id, d);
-      if (!(await trials.students(t.teacher_id)).length) throw new ClassError(400, "Add your roll list first.");
+      if (!(await trials.students(t.teacher_id, t.division_id)).length) {
+        throw new ClassError(400, "Add your roll list first.");
+      }
       const subject = p.subject_name ?? p.subject ?? "";
       const label = [t.class_name, subject].filter(Boolean).join(" · ").slice(0, 80) || "Test";
       const token = newToken();
@@ -424,7 +483,7 @@ export async function classAction(token: string, action: string, b: Record<strin
         teacher_id: t.teacher_id,
         contact_id: t.contact_id,
         paper_id: p.id,
-        division_id: null,
+        division_id: t.division_id,
         label,
         scan_token_hash: await hashToken(token),
         expires_at: new Date(d.now.getTime() + SCAN_LINK_DAYS * 864e5).toISOString(),
@@ -445,7 +504,7 @@ export async function classAction(token: string, action: string, b: Record<strin
 
     case "results": {
       const p = await ownPaper(t, b.paper_id, d);
-      const [copies, students] = await Promise.all([trials.copies(p.id), trials.students(t.teacher_id)]);
+      const [copies, students] = await Promise.all([trials.copies(p.id), trials.students(t.teacher_id, t.division_id)]);
       const who = new Map(students.map((s) => [s.id, s]));
       const rows = copies.filter((c) => c.status !== "cancelled").map((c) => {
         const s = c.student_id ? who.get(c.student_id) : undefined;
@@ -624,12 +683,12 @@ export async function classAction(token: string, action: string, b: Record<strin
   throw new ClassError(400, "unknown action");
 }
 
-function lessonRef(t: Trial): ClassRef {
+function lessonRef(t: ClassCtx): ClassRef {
   return { teacher_id: t.teacher_id, standard: t.standard };
 }
 
 /** Taught topics and tests of a trial class: the teacher's standard (or every standard). */
-function classScope(t: Trial) {
+function classScope(t: ClassCtx) {
   return { teacher_id: t.teacher_id, standard: t.standard ? String(t.standard) : null };
 }
 

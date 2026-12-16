@@ -1,0 +1,479 @@
+// Account API for website/login.html and website/app.html: POST {s: session token, action, ...}.
+// Signing in and up needs no session. Everything else works for the signed-in person only, and only on their own
+// class, children or school. Opening a page never calls the AI; the lesson planner's chapter notes and a new
+// paper's marking scheme are the only AI work, exactly as on the trial class page.
+
+import type { Accounts } from "./accounts.ts";
+import { dayIST, divisionAllowance, monthStartIST, teacherAllowance, teacherIsPro } from "./billing.ts";
+import { institutionDashboard, parentDashboard, teacherDashboard } from "./dashboard.ts";
+import type { Teacher } from "./types.ts";
+import { type Board, BOARDS } from "./types.ts";
+import { classActionFor, type ClassCtx, ClassError, type TrialDeps } from "./trials.ts";
+import {
+  AuthError,
+  changeEmail,
+  changePassword,
+  linkInfo,
+  newLoginLink,
+  sessionContact,
+  setPasswordFromLink,
+  signIn,
+  signOut,
+  signUpTeacher,
+  type UserStore,
+} from "./user_auth.ts";
+
+export interface AccountDeps extends TrialDeps {
+  users: UserStore;
+  accounts: Accounts;
+  /** Network address of the person (for rate limits); empty when unknown. */
+  ip: string;
+  fileLink?: (fileId: string, name: string) => Promise<string>;
+}
+
+/** Class-page actions a signed-in teacher can use (the same as the trial class page). */
+const CLASS_ACTIONS = new Set([
+  "info",
+  "students_save",
+  "paper_new",
+  "paper_ready",
+  "scheme_save",
+  "scan_start",
+  "review_link",
+  "results",
+  "copy_pages",
+  "copy_fix",
+  "copy_ok",
+  "taught",
+  "syllabus",
+  "taught_set",
+  "test_add",
+  "test_remove",
+  "lesson_subjects",
+  "lesson_chapters",
+  "lesson_plan",
+]);
+
+const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
+const live = (until: string | null | undefined, now: Date) => Boolean(until && new Date(until) > now);
+
+function str(v: unknown, max: number): string | null {
+  const s = String(v ?? "").trim().replace(/\s+/g, " ");
+  return s ? s.slice(0, max) : null;
+}
+
+export async function accountAction(action: string, b: Record<string, unknown>, d: AccountDeps) {
+  // ---------- no session needed ----------
+  switch (action) {
+    case "signin":
+      return await signIn(d.users, b, d.ip, d.now);
+    case "signup":
+      return await signUpTeacher(d.users, d.repo, b, d.ip, d.now);
+    case "link_info":
+      return await linkInfo(d.users, d.repo, String(b.k ?? ""), d.now);
+    case "link_set":
+      return await setPasswordFromLink(d.users, d.repo, String(b.k ?? ""), b, d.now);
+  }
+
+  const token = String(b.s ?? "");
+  const contactId = await sessionContact(d.users, token, d.now);
+
+  switch (action) {
+    case "me":
+      return await me(contactId, d);
+    case "signout":
+      await signOut(d.users, token, b.everywhere === true, contactId);
+      return { ok: true };
+    case "password_change":
+      return await changePassword(d.users, contactId, b);
+    case "email_change":
+      return await changeEmail(d.users, contactId, b.email);
+    case "name_change": {
+      const name = str(b.name, 60);
+      if (!name) throw new AuthError(400, "Enter your name.");
+      await d.repo.updateContact(contactId, { name });
+      return { name };
+    }
+    case "p_home":
+      return await parentHome(contactId, d);
+    case "i_home":
+      return await institutionHome(contactId, d);
+  }
+
+  // ---------- teachers ----------
+  const teacher = await d.repo.getTeacherByContact(contactId);
+  if (!teacher) throw new AuthError(403, "This part of Flairbary is for teachers.");
+  const ctx = await teacherCtx(teacher, contactId, d);
+  switch (action) {
+    case "t_home":
+      return await teacherHome(teacher, ctx, d);
+    case "t_student":
+      return await teacherStudent(ctx, String(b.student_id ?? ""), d);
+    case "t_class_save":
+      return await saveClass(teacher, b, d);
+  }
+  if (CLASS_ACTIONS.has(action)) {
+    const plan = ctx.view.plan as { lesson_planner: boolean };
+    if (action === "lesson_plan" && !plan.lesson_planner) {
+      throw new AuthError(402, "The lesson planner is an add-on for Teacher Pro. Ask us to switch it on.");
+    }
+    try {
+      return await classActionFor(ctx, action, b, d);
+    } catch (e) {
+      if (e instanceof ClassError) throw new AuthError(e.status, e.message);
+      throw e;
+    }
+  }
+  throw new AuthError(400, "unknown action");
+}
+
+// ---------- who is signed in ----------
+
+async function me(contactId: string, d: AccountDeps) {
+  const [contact, login, teacher, parent, institution] = await Promise.all([
+    d.repo.getContact(contactId),
+    d.users.loginOf(contactId),
+    d.repo.getTeacherByContact(contactId),
+    d.repo.getParentByContact(contactId),
+    d.accounts.getInstitutionByAdmin(contactId),
+  ]);
+  if (!contact) throw new AuthError(401, "signin");
+  const roles: string[] = [];
+  if (teacher) roles.push("teacher");
+  if (parent) roles.push("parent");
+  if (institution) roles.push("institution");
+  let teacherInfo = null;
+  if (teacher) {
+    const ctx = await teacherCtx(teacher, contactId, d);
+    teacherInfo = { id: teacher.id, ...ctx.view };
+  }
+  return {
+    name: contact.name,
+    email: login?.email ?? null,
+    phone: login?.phone ?? null,
+    whatsapp: !contact.wa_id.startsWith("web:"),
+    roles,
+    teacher: teacherInfo,
+    parent: parent ? { id: parent.id, has_plan: await d.accounts.parentHasPlan(parent.id) } : null,
+    institution: institution ? { id: institution.id, name: institution.name, kind: institution.kind } : null,
+  };
+}
+
+// ---------- teachers ----------
+
+async function planOf(teacher: Teacher, d: AccountDeps) {
+  const now = d.now;
+  const trial = live(teacher.trial_until, now);
+  if (teacher.institution_id) {
+    const inst = await d.accounts.getInstitution(teacher.institution_id);
+    const div = teacher.current_division_id;
+    const paying = div ? (await d.accounts.divisionPaying(div)).paying : 0;
+    const allowed = divisionAllowance(inst?.kind ?? "school", paying);
+    const used = div ? await d.accounts.countQuotaCopies(`division:${div}`, monthStartIST(now)) : 0;
+    return {
+      name: inst?.name ?? "School plan",
+      kind: "institution",
+      until: null,
+      copies_used: used,
+      copies_allowed: allowed,
+      instant: false,
+      paper_maker: true,
+      lesson_planner: true,
+    };
+  }
+  const pro = teacherIsPro(teacher.plan, teacher.plan_until ?? null, now);
+  return {
+    name: trial ? "Free trial" : pro ? "Teacher Pro" : "Free",
+    kind: trial ? "trial" : pro ? "pro" : "free",
+    until: trial ? teacher.trial_until : pro ? teacher.plan_until ?? null : null,
+    copies_used: await d.accounts.countQuotaCopies(`teacher:${teacher.id}`, monthStartIST(now)),
+    copies_allowed: teacherAllowance(teacher.plan, teacher.plan_until ?? null, now),
+    instant: trial,
+    paper_maker: trial || live(teacher.paper_maker_until, now),
+    lesson_planner: trial || live(teacher.lesson_planner_until, now),
+  };
+}
+
+export async function teacherCtx(teacher: Teacher, contactId: string, d: AccountDeps): Promise<ClassCtx> {
+  const contact = await d.repo.getContact(contactId);
+  let className = teacher.display_name ?? (contact?.name ? `${contact.name}'s class` : "Your class");
+  let standard = teacher.standards.length ? teacher.standards[0] : null;
+  let divisionId: string | null = null;
+  let institution: { id: string; name: string } | null = null;
+  let divisions: { id: string; label: string }[] = [];
+  if (teacher.institution_id) {
+    const inst = await d.accounts.getInstitution(teacher.institution_id);
+    if (inst) {
+      institution = { id: inst.id, name: inst.name };
+      divisions = (await d.accounts.listDivisions(inst.id)).map((x) => ({
+        id: x.id,
+        label: `${x.standard_label} ${x.name}`.trim(),
+      })).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+      const div = divisions.find((x) => x.id === teacher.current_division_id) ?? null;
+      if (div) {
+        divisionId = div.id;
+        className = div.label;
+        const n = parseInt(div.label, 10);
+        standard = Number.isInteger(n) && n >= 5 && n <= 12 ? n : null;
+      }
+    }
+  }
+  return {
+    teacher_id: teacher.id,
+    contact_id: contactId,
+    class_name: className,
+    board: teacher.boards[0] ?? null,
+    standard,
+    division_id: divisionId,
+    view: {
+      class_name: className,
+      teacher_name: contact?.name ?? null,
+      board: teacher.boards[0] ?? null,
+      standard,
+      standards: teacher.standards,
+      town: teacher.town ?? null,
+      institution,
+      divisions,
+      division_id: divisionId,
+      plan: await planOf(teacher, d),
+    },
+  };
+}
+
+async function saveClass(teacher: Teacher, b: Record<string, unknown>, d: AccountDeps) {
+  const patch: Partial<Teacher> = {};
+  if (teacher.institution_id) {
+    const div = String(b.division_id ?? "");
+    const ok = (await d.accounts.listDivisions(teacher.institution_id)).some((x) => x.id === div);
+    if (!ok) throw new AuthError(400, "Choose one of your school's divisions.");
+    patch.current_division_id = div;
+  } else {
+    const name = str(b.class_name, 60);
+    if (!name) throw new AuthError(400, "Enter the class name.");
+    patch.display_name = name;
+    patch.town = str(b.town, 60);
+  }
+  if (b.board !== undefined) {
+    patch.boards = BOARDS.includes(String(b.board) as Board) ? [String(b.board) as Board] : [];
+  }
+  if (Array.isArray(b.standards)) {
+    patch.standards = [...new Set(b.standards.map(Number).filter((n) => Number.isInteger(n) && n >= 5 && n <= 12))]
+      .sort((x, y) => x - y).slice(0, 8);
+  }
+  await d.repo.updateTeacher(teacher.id, patch);
+  return { ok: true };
+}
+
+const CHECKING = new Set(["received", "queued", "reading", "marking", "batch_wait"]);
+
+/** Everything the teacher's home screen needs, in one call. */
+async function teacherHome(teacher: Teacher, ctx: ClassCtx, d: AccountDeps) {
+  const [dash, students, papers] = await Promise.all([
+    teacherDashboard(teacher.id, { repo: d.repo, accounts: d.accounts, now: d.now, fileLink: d.fileLink }),
+    d.trials.students(ctx.teacher_id, ctx.division_id),
+    d.trials.papers(ctx.teacher_id, 20),
+  ]);
+  const who = new Map(students.map((s) => [s.id, s]));
+  const since = d.now.getTime() - 120 * 864e5;
+  const recent = papers.filter((p) => new Date(p.created_at).getTime() >= since);
+  const topicLoss = new Map<string, { got: number; max: number; questions: Set<string> }>();
+  let toConfirm = 0;
+  let checking = 0;
+  let latest: Record<string, unknown> | null = null;
+  const paperRows = [];
+  for (const p of recent) {
+    const copies = (await d.trials.copies(p.id)).filter((c) => c.status !== "cancelled");
+    toConfirm += copies.filter((c) => c.result?.needs_teacher).length;
+    checking += copies.filter((c) => CHECKING.has(c.status)).length;
+    const marked = copies.filter((c) => c.total !== null && c.max_total);
+    const topicOf = new Map((p.scheme ?? []).map((s) => [s.q.toLowerCase().replace(/^q/, ""), s.topic ?? null]));
+    for (const c of marked) {
+      for (const m of c.result?.marks ?? []) {
+        const topic = topicOf.get(m.q.toLowerCase().replace(/^q/, "")) ?? null;
+        if (!topic) continue;
+        const e = topicLoss.get(topic) ?? { got: 0, max: 0, questions: new Set<string>() };
+        e.got += m.awarded;
+        e.max += m.max;
+        e.questions.add(`${p.id}:${m.q}`);
+        topicLoss.set(topic, e);
+      }
+    }
+    const avg = marked.length
+      ? Math.round(marked.reduce((n, c) => n + pct(c.total!, c.max_total!), 0) / marked.length)
+      : null;
+    paperRows.push({
+      id: p.id,
+      subject: p.subject_name ?? p.subject,
+      created_at: p.created_at,
+      scheme_approved: p.scheme_approved,
+      has_scheme: Boolean(p.scheme),
+      copies: copies.length,
+      marked: marked.length,
+      average_pct: avg,
+    });
+    if (!latest && marked.length) {
+      latest = {
+        id: p.id,
+        subject: p.subject_name ?? p.subject,
+        created_at: p.created_at,
+        average_pct: avg,
+        max_total: marked[0].max_total,
+        dots: marked.map((c) => {
+          const s = c.student_id ? who.get(c.student_id) : undefined;
+          return {
+            roll: s?.roll_no ?? "?",
+            name: s?.display_name ?? null,
+            student_id: c.student_id,
+            pct: pct(c.total!, c.max_total!),
+            total: c.total,
+          };
+        }).sort((a, b) => a.pct - b.pct),
+      };
+    }
+  }
+  const topics = [...topicLoss.entries()].map(([topic, e]) => ({
+    topic,
+    score_pct: pct(e.got, e.max),
+    marks_lost: Math.round((e.max - e.got) * 2) / 2,
+    questions: e.questions.size,
+  })).sort((a, b) => b.marks_lost - a.marks_lost).slice(0, 8);
+
+  const tests = d.practice
+    ? await d.practice.listTests(
+      { teacher_id: ctx.teacher_id, standard: ctx.standard ? String(ctx.standard) : null },
+      dayIST(d.now),
+    )
+      .catch(() => [])
+    : [];
+
+  // Student rows with their ids, for opening a student.
+  const byRoll = new Map(students.map((s) => [s.roll_no, s]));
+  const rows = dash
+    ? dash.students.map((r) => ({
+      ...r,
+      id: byRoll.get(r.roll)?.id ?? null,
+      name: byRoll.get(r.roll)?.display_name ?? null,
+    }))
+    : [];
+
+  return {
+    class: ctx.view,
+    steps: {
+      roll_list: students.length,
+      papers: papers.length,
+      scheme_approved: papers.some((p) => p.scheme_approved),
+      scanned: paperRows.some((p) => p.copies > 0),
+    },
+    overall: dash?.overall ?? { copies: 0 },
+    trend: dash?.trend ?? [],
+    students: rows,
+    roster: students.length,
+    needs_help: rows.filter((r) => r.latest_pct < 35).map((r) => ({
+      id: r.id,
+      roll: r.roll,
+      name: r.name,
+      pct: r.latest_pct,
+    })),
+    papers: paperRows,
+    latest,
+    topics,
+    to_confirm: toConfirm,
+    checking,
+    tests: tests.slice(0, 5),
+  };
+}
+
+/** One student of the class: every checked copy on the class's papers, newest first. */
+async function teacherStudent(ctx: ClassCtx, studentId: string, d: AccountDeps) {
+  const students = await d.trials.students(ctx.teacher_id, ctx.division_id);
+  const s = students.find((x) => x.id === studentId);
+  if (!s) throw new AuthError(404, "No such student in your class.");
+  const papers = await d.trials.papers(ctx.teacher_id, 30);
+  const results = [];
+  const topics = new Map<string, number>();
+  for (const p of papers) {
+    const c = (await d.trials.copies(p.id)).find((x) => x.student_id === s.id && x.status !== "cancelled");
+    if (!c) continue;
+    if (c.result?.weakest_topic) topics.set(c.result.weakest_topic, (topics.get(c.result.weakest_topic) ?? 0) + 1);
+    results.push({
+      paper_id: p.id,
+      copy_id: c.id,
+      subject: p.subject_name ?? p.subject,
+      date: p.created_at.slice(0, 10),
+      status: c.status,
+      total: c.total,
+      max_total: c.max_total,
+      pct: c.total !== null && c.max_total ? pct(c.total, c.max_total) : null,
+      weakest_topic: c.result?.weakest_topic ?? null,
+      to_confirm: Boolean(c.result?.needs_teacher),
+      marks: (c.result?.marks ?? []).map((m) => ({ q: m.q, awarded: m.awarded, max: m.max, lost: m.lost })),
+    });
+  }
+  return {
+    student: { id: s.id, roll: s.roll_no, name: s.display_name },
+    results,
+    weak_topics: [...topics.entries()].sort((a, b) => b[1] - a[1]).map(([topic, times]) => ({ topic, times })),
+  };
+}
+
+// ---------- parents ----------
+
+async function parentHome(contactId: string, d: AccountDeps) {
+  const parent = await d.repo.getParentByContact(contactId);
+  if (!parent) throw new AuthError(403, "This part of Flairbary is for parents.");
+  const data = await parentDashboard(parent.id, {
+    repo: d.repo,
+    accounts: d.accounts,
+    now: d.now,
+    fileLink: d.fileLink,
+  });
+  const links = await d.repo.getParentLinks(parent.id);
+  return {
+    ...data,
+    referral_code: parent.referral_code ?? null,
+    children_count: new Set(links.map((l) => l.child_ref ?? l.student.id)).size,
+  };
+}
+
+// ---------- Principals and Heads of Department ----------
+
+async function institutionHome(contactId: string, d: AccountDeps) {
+  const inst = await d.accounts.getInstitutionByAdmin(contactId);
+  if (!inst) throw new AuthError(403, "This part of Flairbary is for Principals and Heads of Department.");
+  const data = await institutionDashboard(inst.id, { repo: d.repo, accounts: d.accounts, now: d.now });
+  const divisions = await d.accounts.listDivisions(inst.id);
+  const coverage = await Promise.all(divisions.map(async (x) => {
+    const p = await d.accounts.divisionPaying(x.id);
+    return {
+      id: x.id,
+      label: `${x.standard_label} ${x.name}`.trim(),
+      standard_label: x.standard_label,
+      paying: p.paying,
+      students: p.students,
+      share_pct: pct(p.paying, p.students),
+      copies_used: await d.accounts.countQuotaCopies(`division:${x.id}`, monthStartIST(d.now)),
+      copies_allowed: divisionAllowance(inst.kind, p.paying),
+    };
+  }));
+  coverage.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+  return {
+    ...data,
+    kind: "institution" as const,
+    inst_kind: inst.kind,
+    staff_code: inst.staff_code,
+    divisions: coverage,
+  };
+}
+
+// ---------- admin and trial helpers ----------
+
+/** A one-time link to set a password, for an admin or the trial class page to hand to the person. */
+export async function loginLinkFor(
+  users: UserStore,
+  contactId: string,
+  createdBy: string,
+  siteUrl: string,
+  now: Date,
+) {
+  return await newLoginLink(users, contactId, createdBy, siteUrl, now);
+}

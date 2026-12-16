@@ -24,7 +24,7 @@ jobs:
           python3 website/build.py
           mkdir -p dist
           cd website
-          cp $(ls *.html | grep -v _body) style.css *.js ../dist/
+          cp $(ls *.html | grep -v _body) *.css *.js ../dist/
           for d in audio video; do [ -d "$d" ] && cp -r "$d" ../dist/; done
           ls ../dist | head -50
       - uses: cloudflare/wrangler-action@v3

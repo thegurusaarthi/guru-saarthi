@@ -147,13 +147,13 @@ export class SupabaseAccounts implements Accounts {
   }
   async recentResults(studentId: string, limit: number, excludeCopyId?: string) {
     let q = this.db.from("copies").select(
-      "id, subject, subject_name, total, max_total, result, created_at, drive_file_id, drive_name",
+      "id, subject, subject_name, total, max_total, result, created_at, drive_file_id, drive_name, papers(subject, subject_name)",
     )
       .eq("student_id", studentId).not("result", "is", null).order("created_at", { ascending: false }).limit(
         limit + 1,
       );
     if (excludeCopyId) q = q.neq("id", excludeCopyId);
-    const rows = must(await q) as {
+    const rows = must(await q) as unknown as {
       subject: string | null;
       subject_name: string | null;
       total: number;
@@ -162,11 +162,13 @@ export class SupabaseAccounts implements Accounts {
       created_at: string;
       drive_file_id: string | null;
       drive_name: string | null;
+      papers: { subject: string | null; subject_name: string | null } | null;
     }[];
     return rows.slice(0, limit).map((r): ResultSummary => ({
       drive_file_id: r.drive_file_id,
       drive_name: r.drive_name,
-      subject: r.subject_name ?? r.subject,
+      // Copies a teacher sends carry the subject on their question paper.
+      subject: r.subject_name ?? r.subject ?? r.papers?.subject_name ?? r.papers?.subject ?? null,
       total: Number(r.total),
       max_total: Number(r.max_total),
       weakest_topic: r.result?.weakest_topic ?? null,
