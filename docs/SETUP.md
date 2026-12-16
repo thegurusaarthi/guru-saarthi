@@ -199,23 +199,23 @@ reading's photos from its cache. `ai_usage.cached_tokens` shows how many input t
 
 - **flairbary.in/login.html**: sign in with mobile number or email and a password. Sessions last 30 days. Five wrong
   passwords lock an account for 15 minutes; too many failures or sign-ups from one network address are slowed down.
-- **Tuition teachers** can create an account themselves ("New teacher account"). They start on the free plan
-  (150 copies a month for students without a plan). A mobile number that is already on Flairbary can't sign up again:
-  that person needs a sign-in link, because the website can't check who owns a phone.
+- **Tuition teachers** can create an account themselves ("New teacher account"). They start on the free plan (150 copies
+  a month for students without a plan). A mobile number that is already on Flairbary can't sign up again: that person
+  needs a sign-in link, because the website can't check who owns a phone.
 - **Parents, school teachers, Principals and Heads of Department** set their password from a one-time link (works once,
-  7 days): admin page → open the person → *Make a sign-in link* (copy it or send it on WhatsApp); or the person sends
-  **login** to the bot once WhatsApp is live; or a trial teacher presses *Create your sign-in* on the class page.
+  7 days): admin page → open the person → _Make a sign-in link_ (copy it or send it on WhatsApp); or the person sends
+  **login** to the bot once WhatsApp is live; or a trial teacher presses _Create your sign-in_ on the class page.
 - **flairbary.in/app.html** is the signed-in app:
-  - Teachers: Today (setup steps, every student of the latest test on one line, copies used, answers to check,
-    class average by week, topics where marks were lost, students below 35%, tests coming up), Papers (upload,
-    marks per question, scan, result sheet with per-question cells, fixing marks, question analysis), Students,
-    Planner (lesson plans, chapters taught, tests), Your plan, Settings.
-  - Free teachers get every class tool and the result sheet of each test; the charts over weeks, question analysis
-    and student trends show a Teacher Pro preview. The lesson planner needs its add-on (checked on the server too).
-  - Parents: their child's latest test, subjects, every test over time, results and downloads (paid plan); free
-    parents see what a plan adds.
-  - Principals and Heads of Department: school average, weekly trend, classes and subjects, divisions with families
-    on a plan and copies used, and the saved suggestions.
+  - Teachers: Today (setup steps, every student of the latest test on one line, copies used, answers to check, class
+    average by week, topics where marks were lost, students below 35%, tests coming up), Papers (upload, marks per
+    question, scan, result sheet with per-question cells, fixing marks, question analysis), Students, Planner (lesson
+    plans, chapters taught, tests), Your plan, Settings.
+  - Free teachers get every class tool and the result sheet of each test; the charts over weeks, question analysis and
+    student trends show a Teacher Pro preview. The lesson planner needs its add-on (checked on the server too).
+  - Parents: their child's latest test, subjects, every test over time, results and downloads (paid plan); free parents
+    see what a plan adds.
+  - Principals and Heads of Department: school average, weekly trend, classes and subjects, divisions with families on a
+    plan and copies used, and the saved suggestions.
 - Server: `supabase/functions/account` (`_shared/account_api.ts`, `_shared/user_auth.ts`), tables `user_logins`,
   `user_sessions`, `login_links`, `auth_events` (migration 20261217000001). Cloudflare passes `/api/account` through.
 - Known gap: a teacher who signs up on the website gets a website-only record (`web:<number>`). When WhatsApp goes live
