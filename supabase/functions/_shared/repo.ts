@@ -16,7 +16,7 @@ import type {
 
 export interface Paper {
   id: string;
-  teacher_id: string;
+  teacher_id: string; // null in the database for a parent's own paper (see parent_id)
   board: Board | null;
   standard: number | null;
   subject: Subject | null;
@@ -27,6 +27,10 @@ export interface Paper {
   division_id?: string | null;
   subject_name?: string | null; // degree subjects are free text
   title?: string | null;
+  /** Rules for checking for this paper; null = the teacher's own. */
+  check_rules?: { on: string[]; custom: string[] } | null;
+  /** A parent's own paper (they check their child's test themselves); teacher_id is then empty. */
+  parent_id?: string | null;
 }
 
 export interface Copy {

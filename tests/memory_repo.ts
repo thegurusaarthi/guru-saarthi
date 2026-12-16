@@ -226,6 +226,7 @@ export class MemoryRepo implements Repo {
       division_id: f.division_id ?? null,
       subject_name: f.subject_name ?? null,
       title: f.title ?? null,
+      ...(f.parent_id ? { parent_id: f.parent_id } : {}),
     };
     this.papers.set(p.id, p);
     return structuredClone(p);

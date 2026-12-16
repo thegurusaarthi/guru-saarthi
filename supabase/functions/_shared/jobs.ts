@@ -27,7 +27,8 @@ import {
   VOICE_REPLIES_PER_DAY,
 } from "./billing.ts";
 import { subjectName, t } from "./i18n.ts";
-import { draftScheme, readCopy, runPipeline } from "./marking.ts";
+import { draftScheme, markCopy, readCopy, runPipeline } from "./marking.ts";
+import { compareReadings } from "./compare.ts";
 import type { PaymentGateway } from "./payments.ts";
 import type { MediaStore, Repo } from "./repo.ts";
 import { teacherSummary, writeReport } from "./report.ts";
@@ -163,6 +164,8 @@ export async function runJob(kind: string, payload: Record<string, unknown>, dep
         fromBatch: Boolean(payload.from_batch),
         instant: Boolean(payload.instant),
       });
+    case "remark_copy":
+      return await jobRemarkCopy(payload.copy_id as string, deps);
     case "batch_tick":
       return await jobBatchTick(deps);
     case "weekly_digest":
@@ -240,6 +243,7 @@ async function jobDraftScheme(paperId: string, deps: JobDeps) {
     standard: drafted.standard,
     subject: drafted.subject,
   });
+  if (!paper.teacher_id) return; // a parent's own paper: no teacher to ask for approval
   const teacher = await repo.getTeacher(paper.teacher_id);
   if (!teacher) return;
   const { wa } = await waOf(repo, teacher.contact_id);
@@ -356,6 +360,7 @@ async function jobMarkCopy(
     scheme,
     handwritingNotes: student?.handwriting_notes ?? [],
     teacherRules: teacher?.rules ?? [],
+    checkRules: paper?.check_rules ?? teacher?.check_rules ?? null,
     findMemory: (item) =>
       repo.findSimilarCorrections(
         { board, standard, subject, question_type: item.type, question_text: item.question ?? "" },
@@ -394,6 +399,38 @@ async function jobMarkCopy(
   // Teacher-uploaded copies wait for confirmation of flagged answers; parent uploads go straight out,
   // with flagged answers marked as uncertain in the report.
   if (out.status === "done" || copy.source === "parent") await repo.enqueue("send_report", { copy_id: copyId });
+}
+
+/**
+ * Marks a copy again from its stored readings, after the teacher changed the paper's questions, marks or rules for
+ * checking. The pages are not read again, so this costs one short marking call.
+ */
+async function jobRemarkCopy(copyId: string, deps: JobDeps) {
+  const { repo, ai } = deps;
+  const copy = await repo.getCopy(copyId);
+  if (!copy || !copy.reading_a || !copy.paper_id) return;
+  const paper = await repo.getPaper(copy.paper_id);
+  if (!paper?.scheme) return;
+  const student = copy.student_id ? await repo.getStudentById(copy.student_id) : null;
+  const teacher = paper.teacher_id ? await repo.getTeacher(paper.teacher_id) : null;
+  const result = await markCopy(ai, {
+    board: paper.board,
+    standard: paper.standard,
+    subject: paper.subject,
+    scheme: paper.scheme,
+    readings: copy.reading_a,
+    agreement: compareReadings(copy.reading_a, copy.reading_b ?? copy.reading_a),
+    memory: [],
+    teacherRules: teacher?.rules ?? [],
+    checkRules: paper.check_rules ?? teacher?.check_rules ?? null,
+  });
+  await repo.updateCopy(copyId, {
+    status: result.needs_teacher ? "needs_teacher" : "done",
+    result,
+    total: result.total,
+    max_total: result.max_total,
+  });
+  void student;
 }
 
 // ---------- reports ----------

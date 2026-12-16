@@ -163,6 +163,19 @@ export function addonCharge(
   return { full_paise: full, charge_paise: charge };
 }
 
+// ---------- tests parents check themselves ----------
+
+/** Tests a parent can check each month by uploading the question paper, the answer key and the child's answers. */
+export const PARENT_UPLOADS: Record<string, number> = {
+  s_four: 10,
+  d_four: 10,
+  s_all: 25,
+  d_all: 25,
+  s_yearly: 25,
+  d_yearly: 25,
+};
+export const parentUploads = (plan: string | null | undefined) => (plan ? PARENT_UPLOADS[plan] ?? 0 : 0);
+
 // ---------- copy limits ----------
 
 export const TEACHER_FREE_COPIES = 150;

@@ -71,7 +71,7 @@
     const stepDefs = [
       { done: s.roll_list > 0, title: "Roll list", text: s.roll_list ? `${plural(s.roll_list, "student")} added` : school() ? "Your school adds the roll list" : "Type the roll numbers, or a range like 1-40", btn: school() ? "" : `<a class="btn small" href="#/students/add">Add students</a>` },
       { done: s.papers > 0, title: "Question paper", text: s.papers ? `${plural(s.papers, "paper")} added` : "Photograph the paper, and the answer key if you have it", btn: `<a class="btn small" href="#/papers/new">Upload paper</a>` },
-      { done: s.scheme_approved, title: "Marks per question", text: s.scheme_approved ? "Approved" : s.papers ? "Check the marks Flairbary read, then approve" : "Comes after the paper", btn: s.papers ? `<a class="btn small" href="#/papers/${esc(latestPaper ? latestPaper.id : "")}/scheme">Check marks</a>` : "" },
+      { done: s.scheme_approved, title: "Questions and marks", text: s.scheme_approved ? "Approved" : s.papers ? "Check what Flairbary read, then approve" : "Comes after the paper", btn: s.papers ? `<a class="btn small" href="#/papers/${esc(latestPaper ? latestPaper.id : "")}/scheme">Check questions</a>` : "" },
       { done: s.scanned, title: "Scan the copies", text: s.scanned ? "Copies are coming in" : s.roll_list && s.papers ? "Turn the pages under your phone" : "Needs the roll list and the paper first", btn: s.roll_list && s.papers ? `<button class="btn small scan" data-scan="">Open scanner</button>` : "" },
     ];
     const nextIdx = stepDefs.findIndex((x) => !x.done);
@@ -241,7 +241,7 @@
   function paperPane(pane, p, tab, info) {
     const has = p.copies.all > 0;
     const t = tab || (!p.scheme_approved ? "scheme" : has ? "results" : "scan");
-    const tabs = [["results", "Results"], ["questions", "Question analysis"], ["scheme", "Marks per question"], ["scan", "Scans"]];
+    const tabs = [["results", "Results"], ["questions", "Question analysis"], ["scheme", "Questions and marks"], ["scan", "Scans"]];
     const scanBlocked = !info.students.length ? (school() ? "This division has no roll list yet." : "Add the roll list first.") : "";
     pane.innerHTML = `<div class="ph"><div class="grow"><h2>${esc(subjectName(p.subject))} test</h2>
         <p class="muted" style="margin:4px 0 0">${esc(dt(p.created_at, { weekday: "short", day: "numeric", month: "short", year: "numeric" }))}${p.scheme_total ? ` · out of ${p.scheme_total} marks` : ""} · ${p.question_pages} page${p.question_pages === 1 ? "" : "s"}${p.key_pages ? ` + answer key` : ""}</p></div>
@@ -261,31 +261,193 @@
     return resultsTab(body, p);
   }
 
-  function schemeTab(body, p) {
-    if (!p.scheme) { body.innerHTML = `<p class="muted">The marks appear here once the paper is read.</p>`; return; }
-    body.innerHTML = `<section class="sheet">
-      <p class="muted">${p.scheme_approved ? "These are the marks for each question. You can still change them." : "Check the marks for each question, then approve. Copies are marked with these."} Students answer in their own words: an answer gets full marks when the idea is right. Tick <b>Exact</b> for questions that need the exact words, like definitions.</p>
-      <div class="table-wrap"><table class="data scheme"><thead><tr><th>Q</th><th>Marks</th><th>Exact</th><th>Topic</th><th>What earns the marks</th></tr></thead><tbody>
-      ${p.scheme.map((s) => `<tr style="cursor:default"><td><b>${esc(s.q)}</b></td>
-        <td><input type="number" min="0.5" max="100" step="0.5" value="${s.max}" data-q="${esc(s.q)}" aria-label="Marks for question ${esc(s.q)}"></td>
-        <td><input type="checkbox" data-exact="${esc(s.q)}"${s.exact ? " checked" : ""} aria-label="Question ${esc(s.q)} needs exact wording"></td>
-        <td>${s.topic ? esc(s.topic) : '<span class="faint">–</span>'}</td><td class="muted">${esc(s.points.join("; "))}</td></tr>`).join("")}
-      </tbody></table></div>
-      <p style="display:flex;gap:10px;flex-wrap:wrap;margin:16px 0 0;align-items:center"><button class="btn" id="sc-ok">${p.scheme_approved ? "Save changes" : "Approve the marks"}</button>
-        <button class="btn ghost" id="sc-re">Read the paper again</button><span class="muted" id="sc-total">Total ${p.scheme_total} marks</span></p></section>`;
-    const total = () => $$("input[data-q]", body).reduce((n, i) => n + (Number(i.value) || 0), 0);
-    body.addEventListener("input", () => ($("#sc-total").textContent = `Total ${total()} marks`));
-    $("#sc-ok").addEventListener("click", async () => {
-      const max = {}, exact = {};
-      $$("input[data-q]", body).forEach((i) => (max[i.dataset.q] = Number(i.value)));
-      $$("input[data-exact]", body).forEach((i) => (exact[i.dataset.exact] = i.checked));
-      const r = await act("scheme_save", { paper_id: p.id, max, exact });
-      if (r) { toast(`Marks approved · ${r.total} in all`); FB.go(`#/papers/${p.id}/${p.copies.all ? "results" : "scan"}`); }
+  // ---------- questions, marks and how each is marked ----------
+  let KINDS = null;
+  async function kinds() { return KINDS || (KINDS = await api("question_kinds")); }
+  const byLabel = (list, key) => (list.find((x) => x.key === key) || {}).label || key;
+
+  async function schemeTab(body, p) {
+    if (!p.scheme) { body.innerHTML = `<p class="muted">The questions appear here once the paper is read.</p>`; return; }
+    const K = await kinds();
+    let items = p.scheme.map((x) => ({ ...x, points: [...(x.points || [])] }));
+    let rules = null;
+    try { rules = await api("rules", { paper_id: p.id }); } catch { /* shown without rules */ }
+    const typeOpts = (v) => K.types.map((t) => `<option value="${t.key}"${t.key === v ? " selected" : ""}>${esc(t.label)}</option>`).join("");
+    const byOpts = (v) => K.mark_by.map((t) => `<option value="${t.key}"${t.key === v ? " selected" : ""}>${esc(t.label)}</option>`).join("");
+    const total = () => {
+      let t = 0;
+      const groups = {};
+      for (const i of items) {
+        if (i.group && i.attempt) (groups[i.group] = groups[i.group] || { n: i.attempt, m: [] }).m.push(Number(i.max) || 0);
+        else t += Number(i.max) || 0;
+      }
+      for (const g of Object.values(groups)) t += g.m.sort((a, b) => b - a).slice(0, g.n).reduce((a, b) => a + b, 0);
+      return Math.round(t * 2) / 2;
+    };
+    const card = (i, k) => `<details class="qcard" data-k="${k}"${i._open ? " open" : ""}>
+      <summary><span class="ql">${esc(i.q)}</span><span class="qk">${esc(byLabel(K.types, i.type))}</span>
+        <span class="qb ${i.mark_by}">${esc(byLabel(K.mark_by, i.mark_by))}</span><span class="qm num">${i.max} mark${i.max === 1 ? "" : "s"}</span>
+        <span class="qt">${esc(i.question || (i.points || [])[0] || "")}</span></summary>
+      <div class="qgrid">
+        <label class="field">Label<input data-f="q" value="${esc(i.q)}" maxlength="12"></label>
+        <label class="field">Kind of question<select data-f="type">${typeOpts(i.type)}</select></label>
+        <label class="field">Marks<input data-f="max" type="number" min="0.5" max="100" step="0.5" value="${i.max}"></label>
+        <label class="field">How it's marked<select data-f="mark_by">${byOpts(i.mark_by)}</select></label>
+      </div>
+      <p class="qhelp">${esc((K.mark_by.find((x) => x.key === i.mark_by) || {}).text || "")}</p>
+      <label class="field">Question<textarea data-f="question" rows="2" maxlength="600">${esc(i.question || "")}</textarea></label>
+      <div class="qgrid2">
+        <label class="field">Correct answer <small>option, word or pairs; leave empty if it varies</small><input data-f="answer" value="${esc(i.answer || "")}" maxlength="300" placeholder="${i.type === "mcq" ? "(b) 7.5 cm" : i.type === "match" ? "a-3, b-1, c-4, d-2" : i.type === "true_false" ? "False" : ""}"></label>
+        ${i.mark_by === "each" ? `<label class="field">Parts <small>blanks, pairs or labels</small><input data-f="items" type="number" min="1" max="40" value="${i.items || ""}"></label>
+          <label class="field">Marks for each part<input data-f="per_item" type="number" min="0.5" step="0.5" value="${i.per_item || ""}"></label>` : ""}
+        ${["word_limit", "long", "short", "essay", "comprehension"].includes(i.type) ? `<label class="field">Word limit <small>optional</small><input data-f="word_limit" type="number" min="5" max="2000" value="${i.word_limit || ""}"></label>` : ""}
+      </div>
+      <label class="field">What earns the marks <small>one per line, with its marks, e.g. "Correct formula (1)"</small><textarea data-f="points" rows="3">${esc((i.points || []).join("\n"))}</textarea></label>
+      <div class="qgrid2">
+        <label class="field">Topic or chapter<input data-f="topic" value="${esc(i.topic || "")}" maxlength="60"></label>
+        <label class="field">Choice group <small>e.g. Q3, for "answer any 4"</small><input data-f="group" value="${esc(i.group || "")}" maxlength="20"></label>
+        <label class="field">Answers that count in the group<input data-f="attempt" type="number" min="1" max="20" value="${i.attempt || ""}"></label>
+      </div>
+      <p class="qacts"><button class="btn quiet small" data-move="-1">Move up</button><button class="btn quiet small" data-move="1">Move down</button>
+        <button class="btn quiet small" data-add>Add a question below</button><button class="btn danger small" data-del>Delete</button></p></details>`;
+    const rulesLine = () => {
+      if (!rules) return "";
+      const mine = rules.paper == null;
+      const on = (mine ? rules.teacher : rules.paper);
+      return `<div class="notice" style="background:#f3fbfc;border-color:#cdebef"><p><b>Rules for checking:</b> ${mine ? "your own rules" : "rules for this paper only"} · ${on.on.length + on.custom.length} on</p><button class="btn small ghost" id="sc-rules">See or change</button></div>`;
+    };
+    const draw = () => {
+      body.innerHTML = `${rulesLine()}<section class="sheet">
+        <p class="muted">Check what Flairbary read from the paper. Open a question to change its kind, marks, how it's marked, the answer or what earns the marks. Students answer in their own words wherever a question is marked by ideas.</p>
+        <div class="qlist">${items.map(card).join("")}</div>
+        <p style="margin:12px 0 0"><button class="btn ghost small" id="sc-add">${icon("plus")}Add a question</button></p>
+        <div class="qsave"><span class="muted" id="sc-total">Out of <b class="num">${total()}</b> marks · ${plural(items.length, "question")}</span>
+          <span class="qsp" style="flex:1"></span><button class="btn ghost" id="sc-re">Read the paper again</button><button class="btn" id="sc-ok">${p.scheme_approved ? "Save changes" : "Approve the questions"}</button></div></section>`;
+    };
+    draw();
+    const read = (el) => {
+      const k = Number(el.dataset.k);
+      const i = items[k];
+      el.querySelectorAll("[data-f]").forEach((f) => {
+        const key = f.dataset.f;
+        let v = f.value;
+        if (["max", "items", "per_item", "word_limit", "attempt"].includes(key)) v = v === "" ? null : Number(v);
+        if (key === "points") v = f.value.split("\n").map((x) => x.trim()).filter(Boolean);
+        i[key] = v;
+      });
+      i._open = el.open;
+    };
+    const readAll = () => $$(".qcard", body).forEach(read);
+    body.addEventListener("change", (e) => {
+      const el = e.target.closest(".qcard");
+      if (!el) return;
+      read(el);
+      const f = e.target.dataset.f;
+      if (f === "type") {
+        const kind = K.types.find((t) => t.key === items[Number(el.dataset.k)].type);
+        if (kind) items[Number(el.dataset.k)].mark_by = kind.by;
+      }
+      if (f === "type" || f === "mark_by") { readAll(); draw(); }
+      else $("#sc-total").innerHTML = `Out of <b class="num">${total()}</b> marks · ${plural(items.length, "question")}`;
     });
-    $("#sc-re").addEventListener("click", async () => {
-      if (await act("paper_ready", { paper_id: p.id }, "Reading the paper again…")) FB.go(`#/papers/${p.id}/scheme`);
+    body.addEventListener("input", (e) => {
+      const el = e.target.closest(".qcard");
+      if (el && ["max", "group", "attempt"].includes(e.target.dataset.f)) { read(el); $("#sc-total").innerHTML = `Out of <b class="num">${total()}</b> marks · ${plural(items.length, "question")}`; }
+    });
+    body.addEventListener("toggle", (e) => { const el = e.target.closest && e.target.closest(".qcard"); if (el) items[Number(el.dataset.k)]._open = el.open; }, true);
+    body.addEventListener("click", async (e) => {
+      const el = e.target.closest(".qcard");
+      const k = el ? Number(el.dataset.k) : -1;
+      const nextLabel = () => { const last = items[items.length - 1]; const n = parseInt(String(last ? last.q : "0").replace(/\D+/g, ""), 10); return String((Number.isFinite(n) ? n : items.length) + 1); };
+      if (e.target.closest("[data-move]")) {
+        readAll();
+        const to = k + Number(e.target.closest("[data-move]").dataset.move);
+        if (to < 0 || to >= items.length) return;
+        [items[k], items[to]] = [items[to], items[k]];
+        draw();
+      } else if (e.target.closest("[data-del]")) {
+        if (!confirm(`Delete question ${items[k].q}?`)) return;
+        readAll();
+        items.splice(k, 1);
+        draw();
+      } else if (e.target.closest("[data-add]") || e.target.closest("#sc-add")) {
+        readAll();
+        const at = k >= 0 ? k + 1 : items.length;
+        items.splice(at, 0, { q: nextLabel(), max: 1, type: "short", mark_by: "points", points: [], _open: true });
+        draw();
+      } else if (e.target.closest("#sc-ok")) {
+        readAll();
+        const r = await act("scheme_edit", { paper_id: p.id, items: items.map(({ _open, ...x }) => x) });
+        if (!r) return;
+        toast(`Saved · out of ${r.total} marks`);
+        if (r.marked && confirm(`${plural(r.marked, "copy has", "copies have")} already been marked. Mark ${r.marked === 1 ? "it" : "them"} again with these changes? (The pages are not read again.)`)) {
+          const q = await act("remark", { paper_id: p.id });
+          if (q) toast(`Marking ${plural(q.queued, "copy", "copies")} again; new marks appear in a minute or two.`);
+        }
+        FB.go(`#/papers/${p.id}/${p.copies.all ? "results" : "scan"}`);
+      } else if (e.target.closest("#sc-re")) {
+        if (!confirm("Read the question paper again? Your changes to the questions will be replaced.")) return;
+        if (await act("paper_ready", { paper_id: p.id }, "Reading the paper again…")) FB.go(`#/papers/${p.id}/scheme`);
+      } else if (e.target.closest("#sc-rules")) {
+        rulesDrawer(p, () => schemeTab(body, p));
+      }
     });
   }
+
+  /** The rules for checking: the teacher's own set, or a set for one paper. */
+  async function rulesDrawer(p, after) {
+    const r = await api("rules", p ? { paper_id: p.id } : {});
+    const mineNow = !p || r.paper == null;
+    const cur = mineNow ? r.teacher : r.paper;
+    const on = new Set(cur.on);
+    const groups = [...new Set(r.rules.map((x) => x.group))];
+    const d = FB.drawer(p ? "Rules for checking this paper" : "Your rules for checking", `
+      <p class="muted">Copies are checked by these rules. Tick the ones you follow; add your own at the end.${p ? " Changes here apply to this paper only." : " They apply to all your papers, unless a paper has its own."}</p>
+      ${p ? `<div class="seg" role="group" style="margin:0"><button data-mode="mine" aria-selected="${mineNow}">Use my rules</button><button data-mode="paper" aria-selected="${!mineNow}">Rules for this paper</button></div>` : ""}
+      <div id="rl">${groups.map((g) => `<section class="sheet"><header><h2>${esc(g)}</h2></header><div class="rules">${r.rules.filter((x) => x.group === g).map((x) =>
+        `<label class="check"><input type="checkbox" value="${x.id}"${on.has(x.id) ? " checked" : ""}><span>${esc(x.text)}</span></label>`).join("")}</div></section>`).join("")}
+        <section class="sheet"><header><h2>Your own rules</h2></header><label class="field">One rule per line<textarea id="rl-custom" rows="4" placeholder="A diagram drawn in pen loses half a mark">${esc(cur.custom.join("\n"))}</textarea></label></section></div>
+      <p style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" id="rl-save">${p ? "Save for this paper" : "Save my rules"}</button>${p ? `<button class="btn ghost" id="rl-mine">Save as my rules for all papers</button>` : ""}<button class="btn quiet" id="rl-reset">Back to the usual rules</button></p>`);
+    let mode = mineNow ? "mine" : "paper";
+    const setMode = (m) => {
+      mode = m;
+      $$("[data-mode]", d).forEach((b) => b.setAttribute("aria-selected", String(b.dataset.mode === m)));
+      $("#rl", d).style.opacity = p && m === "mine" ? ".45" : "1";
+      $$("#rl input, #rl textarea", d).forEach((x) => (x.disabled = Boolean(p && m === "mine")));
+    };
+    setMode(mode);
+    const chosen = () => ({ on: $$("#rl input[type=checkbox]:checked", d).map((x) => x.value), custom: $("#rl-custom", d).value.split("\n").map((x) => x.trim()).filter(Boolean) });
+    d.addEventListener("click", async (e) => {
+      const m = e.target.closest("[data-mode]");
+      if (m) return setMode(m.dataset.mode);
+      if (e.target.closest("#rl-reset")) {
+        const def = new Set(r.rules.filter((x) => x.on).map((x) => x.id));
+        $$("#rl input[type=checkbox]", d).forEach((x) => (x.checked = def.has(x.value)));
+        $("#rl-custom", d).value = "";
+        if (p) setMode("paper");
+        return;
+      }
+      if (e.target.closest("#rl-save")) {
+        const body = p ? { paper_id: p.id, use_mine: mode === "mine", rules: chosen() } : { rules: chosen() };
+        const out = await act("rules_save", body, "Rules saved");
+        if (!out) return;
+        FB.closeDrawer();
+        if (p && p.copies && (p.copies.done || p.copies.to_confirm) && confirm("Mark this paper's copies again with these rules? (The pages are not read again.)")) {
+          const q = await act("remark", { paper_id: p.id });
+          if (q) toast(`Marking ${plural(q.queued, "copy", "copies")} again.`);
+        }
+        if (after) after();
+      }
+      if (e.target.closest("#rl-mine")) {
+        if (await act("rules_save", { rules: chosen() }, "Saved as your rules for all papers")) {
+          await act("rules_save", { paper_id: p.id, use_mine: true, rules: {} });
+          FB.closeDrawer();
+          if (after) after();
+        }
+      }
+    });
+  }
+  FB.rulesDrawer = rulesDrawer;
 
   function scanTab(body, p, info, blocked) {
     const scans = info.scans.filter((s) => s.paper_id === p.id);
@@ -706,7 +868,10 @@
           <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600;font-size:14.5px;margin-bottom:6px">Standards you teach</legend><div class="stds">
             ${[5, 6, 7, 8, 9, 10, 11, 12].map((n) => `<label><input type="checkbox" value="${n}"${stds.has(n) ? " checked" : ""}><span>${n}</span></label>`).join("")}</div></fieldset>
           <div><button class="btn" id="cs-save">Save</button></div></div></section>`;
-    view.innerHTML = `<div class="settings">${classForm}<div id="acct"></div></div>`;
+    view.innerHTML = `<div class="settings">${classForm}
+      <section class="sheet"><header><h2>Rules for checking</h2></header><p class="muted">How your copies are checked: spelling, units, method marks, MCQs, choice questions, half marks and more. Choose the rules you follow, or add your own.</p>
+        <p><button class="btn ghost" id="cs-rules">See or change my rules</button></p></section><div id="acct"></div></div>`;
+    $("#cs-rules").addEventListener("click", () => rulesDrawer(null));
     ($("#cs-save") || { addEventListener() {} }).addEventListener("click", async () => {
       const body = t.institution ? { division_id: $("#cs-div").value } : {
         class_name: $("#cs-name").value, board: $("#cs-board").value, town: $("#cs-town").value,

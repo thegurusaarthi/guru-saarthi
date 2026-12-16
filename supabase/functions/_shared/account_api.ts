@@ -10,6 +10,18 @@ import type { Teacher } from "./types.ts";
 import { type Board, BOARDS } from "./types.ts";
 import { classActionFor, type ClassCtx, ClassError, type TrialDeps } from "./trials.ts";
 import {
+  addChild,
+  copyDetail,
+  linkRequest,
+  ownSide,
+  type ParentStore,
+  planRequest,
+  saveChild,
+  signUpParent,
+  uploadNew,
+  uploadReady,
+} from "./parent_api.ts";
+import {
   AuthError,
   changeEmail,
   changePassword,
@@ -26,6 +38,7 @@ import {
 export interface AccountDeps extends TrialDeps {
   users: UserStore;
   accounts: Accounts;
+  parents: ParentStore;
   /** Network address of the person (for rate limits); empty when unknown. */
   ip: string;
   fileLink?: (fileId: string, name: string) => Promise<string>;
@@ -52,6 +65,11 @@ const CLASS_ACTIONS = new Set([
   "lesson_subjects",
   "lesson_chapters",
   "lesson_plan",
+  "question_kinds",
+  "scheme_edit",
+  "remark",
+  "rules",
+  "rules_save",
 ]);
 
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
@@ -69,6 +87,8 @@ export async function accountAction(action: string, b: Record<string, unknown>, 
       return await signIn(d.users, b, d.ip, d.now);
     case "signup":
       return await signUpTeacher(d.users, d.repo, b, d.ip, d.now);
+    case "signup_parent":
+      return await signUpParent(b, pd(d));
     case "link_info":
       return await linkInfo(d.users, d.repo, String(b.k ?? ""), d.now);
     case "link_set":
@@ -96,6 +116,20 @@ export async function accountAction(action: string, b: Record<string, unknown>, 
     }
     case "p_home":
       return await parentHome(contactId, d);
+    case "p_child_add":
+      return await addChild(contactId, b, pd(d));
+    case "p_child_save":
+      return await saveChild(contactId, b, pd(d));
+    case "p_upload_new":
+      return await uploadNew(contactId, b, pd(d));
+    case "p_upload_ready":
+      return await uploadReady(contactId, b, pd(d));
+    case "p_copy":
+      return await copyDetail(contactId, b, pd(d));
+    case "p_link_request":
+      return await linkRequest(contactId, b, pd(d));
+    case "p_plan_request":
+      return await planRequest(contactId, b, pd(d));
     case "i_home":
       return await institutionHome(contactId, d);
   }
@@ -126,6 +160,16 @@ export async function accountAction(action: string, b: Record<string, unknown>, 
   }
   throw new AuthError(400, "unknown action");
 }
+
+const pd = (d: AccountDeps) => ({
+  repo: d.repo,
+  accounts: d.accounts,
+  users: d.users,
+  parents: d.parents,
+  scans: d.scans,
+  now: d.now,
+  ip: d.ip,
+});
 
 // ---------- who is signed in ----------
 
@@ -430,6 +474,7 @@ async function parentHome(contactId: string, d: AccountDeps) {
   const links = await d.repo.getParentLinks(parent.id);
   return {
     ...data,
+    ...(await ownSide(contactId, pd(d))),
     referral_code: parent.referral_code ?? null,
     children_count: new Set(links.map((l) => l.child_ref ?? l.student.id)).size,
   };

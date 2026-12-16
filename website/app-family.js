@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   const FB = window.FB;
-  const { $, esc, api, act, toast, icon, chart, tcol, n, dt, plural, subjectName } = FB;
+  const { $, $$, esc, api, act, toast, icon, chart, tcol, n, dt, plural, subjectName } = FB;
   const WA = "919820543299";
   const waLink = (text) => `https://wa.me/${WA}?text=${encodeURIComponent(text)}`;
 
@@ -42,64 +42,265 @@
   // ---------- parents ----------
   let P = null;
   let childIdx = 0;
+  const PRICES = { school: [["s_four", "Basic", "₹169 a month", "Any 4 subjects · 10 tests a month you check yourself"], ["s_all", "Complete", "₹219 a month", "All subjects · 25 tests a month you check yourself"], ["s_yearly", "Yearly", "₹1,699 a year", "Everything in Complete, 12 months"]],
+    degree: [["d_four", "Basic", "₹349 a month", "Any 4 course subjects · 10 tests a month"], ["d_all", "Complete", "₹499 a month", "All course subjects · 25 tests a month"], ["d_yearly", "Yearly", "₹2,499 a year", "Everything in Complete, 12 months"]] };
+  const classOf = (k) => (k.standard ? `Std ${k.standard}` : k.standard_label || "");
+  const statusWord = (st) => ({ uploading: "Uploading", queued: "Checking", received: "Checking", reading: "Checking", marking: "Checking", batch_wait: "Checking", needs_teacher: "Marked", done: "Marked", photo_rejected: "Photo unclear", cancelled: "Cancelled" })[st] || st;
+
   async function parentToday(view) {
     P = await api("p_home");
-    if (P.locked) return parentLocked(view);
-    const kids = P.children || [];
+    const own = P.own_children || [];
+    const linked = (P.children || []);
+    // Children: the parent's own records first, then children known only through a class (WhatsApp join).
+    const kids = [...own.map((k) => ({ own: k, dash: linked.find((c) => c.id === k.id) || null, name: k.display_name, cls: classOf(k) })),
+      ...linked.filter((c) => !own.some((k) => k.id === c.id)).map((c) => ({ own: null, dash: c, name: c.name, cls: c.class }))];
+    const first = (FB.me.name || "").split(" ")[0];
     if (!kids.length) {
-      FB.head(`${FB.greet()}`, "");
-      view.innerHTML = `<section class="sheet empty"><h3>No child linked yet</h3><p>Your child's teacher or school shares a Flairbary join link. Open it on WhatsApp to link your child.</p></section>`;
+      FB.head(`${FB.greet()}${first ? `, ${first}` : ""}`, "");
+      view.innerHTML = P.locked ? lockedHtml(null) : `<section class="sheet empty"><h3>No child added yet</h3><p>Add your child to check their tests here.</p><button class="btn" id="kid-add">${icon("plus")}Add your child</button></section>`;
+      bind(view, kids);
       return;
     }
     childIdx = Math.min(childIdx, kids.length - 1);
     const k = kids[childIdx];
-    const first = (FB.me.name || "").split(" ")[0];
-    FB.head(`${FB.greet()}${first ? `, ${first}` : ""}`, `${esc(k.name)}${k.class ? ` · ${esc(k.class)}` : ""}`);
-    const marked = k.results.filter((r) => r.max);
+    FB.head(`${FB.greet()}${first ? `, ${first}` : ""}`, `${esc(k.name)}${k.cls ? ` · ${esc(k.cls)}` : ""}`,
+      k.own && k.own.uploads_allowed ? `<button class="btn scan" data-check="${k.own.id}">${icon("camera")}Check a test</button>` : "");
+    const marked = k.dash ? k.dash.results.filter((r) => r.max) : [];
     const last = marked[marked.length - 1];
-    // Subjects: latest score and the change since the previous test of the same subject.
+    const tabs = `<div class="kids" role="group" aria-label="Your children">${kids.map((c, i) => `<button data-kid="${i}" aria-pressed="${i === childIdx}">${esc(c.name)}</button>`).join("")}
+      <button data-kid-add>${icon("plus", ' style="width:15px;height:15px;vertical-align:-2px"')} Add a child</button></div>`;
+    let html = tabs;
+    if (k.own) {
+      const o = k.own;
+      if (o.plan) {
+        const pct = o.uploads_allowed ? Math.round((o.uploads_used / o.uploads_allowed) * 100) : 0;
+        html += `<section class="sheet checkbox"><div class="ck"><div><h2 style="font-size:22px">Check a test yourself</h2>
+            <p class="muted" style="margin:4px 0 0">Photograph the question paper, the answer key if you have it, and ${esc(o.display_name)}'s answer pages. Marks come back in a few minutes.</p></div>
+            <div class="ckq"><b class="num">${o.uploads_used}</b><span> of ${o.uploads_allowed} this month</span><div class="meter${pct >= 100 ? " full" : pct >= 80 ? " warn" : ""}"><i style="width:${Math.min(100, pct)}%"></i></div></div>
+            <button class="btn scan" data-check="${o.id}"${o.uploads_used >= o.uploads_allowed ? " disabled" : ""}>${icon("camera")}Check a test</button></div>
+          ${o.uploads.length ? `<div class="people" style="margin-top:12px">${o.uploads.slice(0, 8).map((u) => `<button data-copy="${u.copy_id}"><span class="roll" style="font-size:12px">${esc(dt(u.created_at, { day: "numeric", month: "short" }))}</span>
+            <span><b>${esc(subjectName(u.subject))}</b><br><small class="muted">${esc(statusWord(u.status))}</small></span>
+            ${u.total != null && u.max_total ? `<b class="num" style="color:${tcol(Math.round((u.total / u.max_total) * 100))}">${u.total}/${u.max_total}</b>` : `<span class="spin"></span>`}</button>`).join("")}</div>` : ""}</section>`;
+      } else html += lockedHtml(o);
+    }
+    if (last) {
+      html += `<section class="sheet" style="margin-top:18px"><div class="pulse">${FB.redmark(last.pct, `last test · ${subjectName(last.subject)}`)}
+          <div><h2 style="font-size:22px;margin-bottom:6px">${esc(k.name)} scored ${last.total} out of ${last.max} in ${esc(subjectName(last.subject))}</h2>
+          <p class="muted">${esc(dt(last.date, { weekday: "long", day: "numeric", month: "long" }))}${last.weakest_topic ? ` · needs practice in <b>${esc(last.weakest_topic)}</b>` : ""}</p>
+          ${k.dash.repeated_weak_topics.length ? `<p style="display:flex;gap:8px;flex-wrap:wrap;margin:0">${k.dash.repeated_weak_topics.slice(0, 4).map((t) => `<span class="chip mango">${esc(t.topic)} · ${t.times} tests</span>`).join("")}</p>` : ""}</div></div></section>`;
+      html += subjectsHtml(marked);
+      if (marked.length > 1) html += `<section class="sheet" style="margin-top:18px"><header><h2>Every test</h2><span class="side-note">hover a point for the subject</span></header><div id="pk-line" data-label="Scores over time"></div></section>`;
+      html += `<section class="sheet" style="margin-top:18px"><header><h2>Results</h2><span class="side-note">tap a test for its marks</span></header><div class="table-wrap" style="border:0"><table class="data"><thead><tr><th>Date</th><th>Subject</th><th class="r">Marks</th><th>Needs practice</th><th></th></tr></thead><tbody>
+        ${[...k.dash.results].reverse().map((r) => `<tr data-copy="${esc(r.copy_id || "")}"><td style="white-space:nowrap">${esc(dt(r.date))}</td><td>${esc(subjectName(r.subject))}</td>
+          <td class="r"><b style="color:${tcol(r.pct)}">${r.total}/${r.max}</b></td><td>${r.weakest_topic ? esc(r.weakest_topic) : '<span class="faint">–</span>'}</td>
+          <td>${r.download ? `<a href="${esc(r.download)}">Download copy</a>` : ""}</td></tr>`).join("")}</tbody></table></div></section>`;
+    } else if (!k.own && P.locked) html += lockedHtml(null);
+    else if (k.own && k.own.plan && !k.own.uploads.length) html += `<section class="sheet empty" style="margin-top:18px"><h3>No tests checked yet</h3><p>Press <b>Check a test</b> after ${esc(k.name)}'s next test, or when the school returns a corrected paper.</p></section>`;
+    if (k.own) html += ownCards(k.own);
+    if (P.referral_code && !P.locked) html += `<section class="sheet" style="margin-top:18px"><header><h2>Invite other parents</h2></header><p class="muted">When 10 parents you invite start a plan, you get ₹300 off your next payment. Your code: <b>${esc(P.referral_code)}</b></p></section>`;
+    view.innerHTML = html;
+    if (marked.length > 1) chart.line($("#pk-line"), marked.map((r) => ({ label: dt(r.date), y: r.pct, tip: `<b>${r.pct}%</b> ${esc(subjectName(r.subject))}<br><span>${esc(dt(r.date))} · ${r.total}/${r.max}</span>` })));
+    const hb = $("#acts [data-check]");
+    if (hb) hb.onclick = () => checkDrawer(k.own, view);
+    bind(view, kids);
+  }
+
+  function subjectsHtml(marked) {
     const bySub = new Map();
     for (const r of marked) { const a = bySub.get(r.subject || "test") || []; a.push(r); bySub.set(r.subject || "test", a); }
     const subjects = [...bySub.entries()].map(([s, list]) => {
-      const l = list[list.length - 1];
-      const prev = list[list.length - 2];
+      const l = list[list.length - 1], prev = list[list.length - 2];
       return { s, last: l.pct, change: prev ? l.pct - prev.pct : null, series: list.map((x) => x.pct), n: list.length };
     }).sort((a, b) => a.last - b.last);
-    view.innerHTML = `${kids.length > 1 ? `<div class="kids" role="group" aria-label="Your children">${kids.map((c, i) => `<button data-kid="${i}" aria-pressed="${i === childIdx}">${esc(c.name)}</button>`).join("")}</div>` : ""}
-      ${last ? `<section class="sheet"><div class="pulse">${FB.redmark(last.pct, `last test · ${subjectName(last.subject)}`)}
-          <div><h2 style="font-size:22px;margin-bottom:6px">${esc(k.name)} scored ${last.total} out of ${last.max} in ${esc(subjectName(last.subject))}</h2>
-          <p class="muted">${esc(dt(last.date, { weekday: "long", day: "numeric", month: "long" }))}${last.weakest_topic ? ` · needs practice in <b>${esc(last.weakest_topic)}</b>` : ""}</p>
-          ${k.repeated_weak_topics.length ? `<p style="display:flex;gap:8px;flex-wrap:wrap;margin:0">${k.repeated_weak_topics.slice(0, 4).map((t) => `<span class="chip mango">${esc(t.topic)} · ${t.times} tests</span>`).join("")}</p>` : ""}</div></div></section>`
-        : `<section class="sheet empty"><h3>No marked tests yet</h3><p>When ${esc(k.name)}'s copies are checked, the marks appear here and on WhatsApp.</p></section>`}
-      ${subjects.length ? `<h2 style="font-size:19px;margin:22px 0 12px">Subjects</h2><div class="subjects">${subjects.map((x) => `<div class="subj"><b>${esc(subjectName(x.s))}</b>
-          <span class="v" style="color:${x.last < 35 ? "#b42323" : "inherit"}">${x.last}%</span>
-          <span class="chg ${x.change > 0 ? "up" : x.change < 0 ? "down" : "muted"}">${x.change == null ? `${plural(x.n, "test")} so far` : `${x.change > 0 ? "+" : ""}${x.change} since the last test`}</span>${x.n > 1 ? chart.spark(x.series) : ""}</div>`).join("")}</div>` : ""}
-      ${marked.length > 1 ? `<section class="sheet" style="margin-top:18px"><header><h2>Every test</h2><span class="side-note">hover a point for the subject</span></header><div id="pk-line" data-label="Scores over time"></div></section>` : ""}
-      <section class="sheet" style="margin-top:18px"><header><h2>Results</h2></header>${k.results.length ? `<div class="table-wrap" style="border:0"><table class="data"><thead><tr><th>Date</th><th>Subject</th><th class="r">Marks</th><th>Needs practice</th><th></th></tr></thead><tbody>
-        ${[...k.results].reverse().map((r) => `<tr style="cursor:default"><td style="white-space:nowrap">${esc(dt(r.date))}</td><td>${esc(subjectName(r.subject))}</td>
-          <td class="r"><b style="color:${tcol(r.pct)}">${r.total}/${r.max}</b></td><td>${r.weakest_topic ? esc(r.weakest_topic) : '<span class="faint">–</span>'}</td>
-          <td>${r.download ? `<a href="${esc(r.download)}">Download copy</a>` : ""}</td></tr>`).join("")}</tbody></table></div>` : `<p class="muted">No results yet.</p>`}</section>
-      ${P.referral_code ? `<section class="sheet" style="margin-top:18px"><header><h2>Invite other parents</h2></header><p class="muted">When 10 parents you invite start a plan, you get ₹300 off your next payment. Your code: <b>${esc(P.referral_code)}</b></p></section>` : ""}`;
-    if (marked.length > 1) chart.line($("#pk-line"), marked.map((r) => ({ label: dt(r.date), y: r.pct, tip: `<b>${r.pct}%</b> ${esc(subjectName(r.subject))}<br><span>${esc(dt(r.date))} · ${r.total}/${r.max}</span>` })));
-    view.addEventListener("click", (e) => {
-      const b = e.target.closest("[data-kid]");
-      if (b) { childIdx = Number(b.dataset.kid); parentToday(view); }
-    }, { once: true });
+    return `<h2 style="font-size:19px;margin:22px 0 12px">Subjects</h2><div class="subjects">${subjects.map((x) => `<div class="subj"><b>${esc(subjectName(x.s))}</b>
+      <span class="v" style="color:${x.last < 35 ? "#b42323" : "inherit"}">${x.last}%</span>
+      <span class="chg ${x.change > 0 ? "up" : x.change < 0 ? "down" : "muted"}">${x.change == null ? `${plural(x.n, "test")} so far` : `${x.change > 0 ? "+" : ""}${x.change} since the last test`}</span>${x.n > 1 ? chart.spark(x.series) : ""}</div>`).join("")}</div>`;
   }
-  function parentLocked(view) {
-    FB.head(`${FB.greet()}`, "");
-    view.innerHTML = `<section class="sheet"><div class="locked"><div><h2 style="font-size:26px;margin-bottom:8px">Your child's copies are checked free</h2>
-        <p class="muted">You get the marks on WhatsApp the evening after each test. With a plan, you see everything here too:</p>
-        <ul><li>The full report as soon as a copy is checked, with a voice note in Marathi, Hindi or English</li><li>Progress in every subject, test after test</li>
-        <li>Practice questions every evening for the topics your child got wrong</li><li>A short test at home every week</li></ul>
-        <p style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn" href="/parents.html#plans">See the plans</a><a class="btn ghost" href="${waLink("I'd like a Flairbary plan for my child")}" target="_blank" rel="noopener">${icon("wa")}Ask us</a></p></div>
-      <div class="sheet" style="background:var(--foam)"><p class="muted" style="margin:0 0 4px">Plans start at</p><div style="font-family:var(--display);font-size:44px;font-weight:800;letter-spacing:-0.03em">₹169<small style="font-size:18px;color:var(--muted);font-weight:600"> a month</small></div>
-        <p class="muted" style="margin:6px 0 0">Cancel any time. Full refund within 7 days of the first payment.</p></div></div></section>`;
+
+  function lockedHtml(o) {
+    const plans = PRICES[o && o.track === "degree" ? "degree" : "school"];
+    return `<section class="sheet"><div class="locked"><div><h2 style="font-size:26px;margin-bottom:8px">${o ? `Start ${esc(o.display_name)}'s plan` : "Your child's copies are checked free"}</h2>
+        <p class="muted">${o ? "With a plan you check tests yourself and see everything here:" : "You get the marks on WhatsApp the evening after each test. With a plan, you see everything here too:"}</p>
+        <ul><li>Check tests yourself: the question paper, the answer key and your child's answers</li><li>The full report as soon as a copy is checked, question by question</li>
+        <li>Progress in every subject, test after test</li><li>Practice for the topics your child got wrong</li></ul>
+        <p class="muted" style="font-size:14px">Cancel any time. Full refund within 7 days of the first payment.</p></div>
+      <div class="plans">${plans.map(([code, name, price, line]) => `<div class="plan"><div><b>${name}</b><span class="price">${price}</span><small class="muted">${line}</small></div>
+        ${o ? `<button class="btn ${code.endsWith("all") ? "" : "ghost"} small" data-plan="${code}" data-kid-id="${o.id}">Choose</button>` : ""}</div>`).join("")}
+        ${o ? "" : `<a class="btn" href="/parents.html#plans">See the plans</a>`}</div></div></section>`;
   }
+
+  function ownCards(o) {
+    const d = o.details || {};
+    const reqs = o.link_requests || [];
+    return `<div class="grid g-2e" style="margin-top:18px">
+      <section class="sheet"><header><h2>School and classes</h2><button class="btn quiet small" data-edit-kid="${o.id}" style="margin-left:auto">Edit</button></header>
+        <dl class="facts"><dt>School or college</dt><dd>${esc(d.school_name || "–")}${d.school_area ? `, ${esc(d.school_area)}` : ""}</dd>
+          <dt>Class</dt><dd>${esc(classOf(o) || "–")}${o.board ? ` · ${esc(FB.BOARDS[o.board] || o.board)}` : ""}${d.medium ? ` · ${esc(d.medium)} medium` : ""}</dd>
+          <dt>Tuition</dt><dd>${d.tuition_name ? `${esc(d.tuition_name)}${d.tuition_teacher ? ` (${esc(d.tuition_teacher)})` : ""}${d.tuition_area ? `, ${esc(d.tuition_area)}` : ""}` : "–"}</dd></dl></section>
+      <section class="sheet"><header><h2>Link to a class on Flairbary</h2></header>
+        <p class="muted" style="font-size:15px">If ${esc(o.display_name)}'s school or tuition class uses Flairbary, link them here with the class code from the class's join link. We check with the class first${o.plan ? "; your plan carries on as it is" : ""}.</p>
+        ${reqs.length ? `<div class="people">${reqs.map((r) => `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line-2)"><span style="flex:1"><b>${esc(r.target_label || "Class")}</b> · roll ${esc(r.roll_no)}</span>
+          <span class="chip ${r.status === "approved" ? "ok" : r.status === "rejected" ? "red" : "mango"}">${r.status === "approved" ? "Linked" : r.status === "rejected" ? "Not linked" : "Being checked"}</span></div>`).join("")}</div>` : ""}
+        <div class="row2" style="display:grid;grid-template-columns:1fr 110px auto;gap:8px;margin-top:10px;align-items:end">
+          <label class="field">Class code<input id="ln-code-${o.id}" placeholder="e.g. 4f7a2c9e" autocomplete="off"></label>
+          <label class="field">Roll no.<input id="ln-roll-${o.id}" maxlength="12"></label>
+          <button class="btn ghost" data-link="${o.id}">Ask to link</button></div></section></div>`;
+  }
+
+  function childForm(o) {
+    const d = (o && o.details) || {};
+    const stdOpts = [5, 6, 7, 8, 9, 10, 11, 12].map((n) => `<option value="${n}"${o && o.standard === n ? " selected" : ""}>Std ${n}</option>`).join("");
+    return `<div class="form">
+      <label class="field">Child's first name<input data-c="child_name" value="${esc(o ? o.display_name || "" : "")}" maxlength="40"></label>
+      <div class="row2"><label class="field">Class<select data-c="standard"><option value="">Choose</option>${stdOpts}<option value="degree"${o && o.track === "degree" ? " selected" : ""}>Degree college</option></select></label>
+        <label class="field">Board<select data-c="board">${Object.entries(FB.BOARDS).map(([k, v]) => `<option value="${k}"${o && o.board === k ? " selected" : ""}>${v}</option>`).join("")}</select></label></div>
+      <label class="field" data-deg${o && o.track === "degree" ? "" : " hidden"}>Course and year<input data-c="course" value="${esc(o && o.standard_label || "")}" placeholder="FY BCom" maxlength="40"></label>
+      <label class="field">School or college<input data-c="school_name" value="${esc(d.school_name || "")}" maxlength="100"></label>
+      <div class="row2"><label class="field">Area or town<input data-c="school_area" value="${esc(d.school_area || "")}" maxlength="80"></label>
+        <label class="field">Medium<select data-c="medium">${["English", "Marathi", "Hindi", "Semi-English", "Other"].map((m) => `<option${d.medium === m ? " selected" : ""}>${m}</option>`).join("")}</select></label></div>
+      <label class="field">Tuition class <small>optional</small><input data-c="tuition_name" value="${esc(d.tuition_name || "")}" maxlength="100"></label>
+      <div class="row2"><label class="field">Tuition teacher <small>optional</small><input data-c="tuition_teacher" value="${esc(d.tuition_teacher || "")}" maxlength="60"></label>
+        <label class="field">Tuition area <small>optional</small><input data-c="tuition_area" value="${esc(d.tuition_area || "")}" maxlength="80"></label></div>
+      ${o ? "" : `<label class="check"><input type="checkbox" data-c="agree"> <span>I am this child's parent or legal guardian, and I agree that Flairbary checks their answer copies and reports to me.</span></label>`}
+      <p><button class="btn" data-save-kid="${o ? o.id : ""}">${o ? "Save" : "Add the child"}</button></p></div>`;
+  }
+  function readChild(root) {
+    const v = (k) => { const el = root.querySelector(`[data-c=${k}]`); return el ? (el.type === "checkbox" ? el.checked : el.value.trim()) : undefined; };
+    const std = v("standard");
+    return { child_name: v("child_name"), standard: std === "degree" ? null : Number(std) || null, course: std === "degree" ? v("course") : "", board: v("board"), school_name: v("school_name"), school_area: v("school_area"), medium: v("medium"), tuition_name: v("tuition_name"), tuition_teacher: v("tuition_teacher"), tuition_area: v("tuition_area"), agree: v("agree") };
+  }
+
+  function checkDrawer(o, view) {
+    const opts = Object.entries(FB.SUBJECTS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+    const d = FB.drawer(`Check ${esc(o.display_name)}'s test`, `
+      <p class="muted">${o.uploads_allowed - o.uploads_used} of ${o.uploads_allowed} tests left this month. Clear, flat photos in good light work best.</p>
+      <div class="form">
+        <div class="row2"><label class="field">Subject<select id="ck-sub">${opts}<option value="other">Another subject…</option></select></label>
+          <label class="field" id="ck-other-w" hidden>Subject name<input id="ck-other" maxlength="40"></label></div>
+        <div class="drop-zone"><label class="field">1. Question paper <small>1 to 12 photos, in order</small><input id="ck-q" type="file" accept="image/*" multiple></label></div>
+        <div class="drop-zone"><label class="field">2. Answer key or model answers <small>optional; marking follows them closely</small><input id="ck-k" type="file" accept="image/*" multiple></label></div>
+        <div class="drop-zone"><label class="field">3. ${esc(o.display_name)}'s answer pages <small>1 to 24 photos, in order</small><input id="ck-c" type="file" accept="image/*" multiple></label></div>
+        <div class="progress" id="ck-bar" hidden><i></i></div>
+        <p><button class="btn scan" id="ck-go">${icon("upload")}Send for checking</button></p>
+        <p class="muted" style="font-size:14px">Flairbary reads the paper, works out the marks for each question (objective questions on the answer only, sums on their steps, written answers on their ideas) and checks every page twice.</p></div>`);
+    $("#ck-sub", d).addEventListener("change", (e) => ($("#ck-other-w", d).hidden = e.target.value !== "other"));
+    $("#ck-go", d).addEventListener("click", async (e) => {
+      const q = [...$("#ck-q", d).files], k = [...$("#ck-k", d).files], c = [...$("#ck-c", d).files];
+      if (!q.length) return toast("Add the photos of the question paper.", true);
+      if (!c.length) return toast(`Add the photos of ${o.display_name}'s answers.`, true);
+      if (q.length > 12 || k.length > 12 || c.length > 24) return toast("Too many photos: up to 12 of the paper and key, 24 of the answers.", true);
+      const sv = $("#ck-sub", d).value;
+      const subject = sv === "other" ? $("#ck-other", d).value.trim() : sv;
+      if (!subject) return toast("Type the subject.", true);
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      const bar = $("#ck-bar", d);
+      bar.hidden = false;
+      try {
+        const r = await api("p_upload_new", { student_id: o.id, subject, question_pages: q.length, key_pages: k.length, copy_pages: c.length });
+        const jobs = [...q.map((f, i) => [f, r.question_urls[i]]), ...k.map((f, i) => [f, r.key_urls[i]]), ...c.map((f, i) => [f, r.copy_urls[i]])];
+        let n = 0;
+        const next = async () => { while (jobs.length) { const [f, url] = jobs.shift(); await putPhoto(url, await shrinkPhoto(f)); $("i", bar).style.width = `${Math.round((++n / (q.length + k.length + c.length)) * 100)}%`; } };
+        await Promise.all([next(), next(), next()]);
+        await api("p_upload_ready", { copy_id: r.copy_id });
+        FB.closeDrawer();
+        toast("Sent. Marks come back in a few minutes; this page updates by itself.");
+        parentToday(view);
+      } catch (err) {
+        if (err.message !== "signin") toast(err.message, true);
+        btn.disabled = false;
+        bar.hidden = true;
+      }
+    });
+  }
+  async function shrinkPhoto(file) {
+    let bmp;
+    try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch { throw new Error(`Couldn't open ${file.name}. Use JPG or PNG photos.`); }
+    const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k);
+    c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    return await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.85));
+  }
+  async function putPhoto(url, blob) {
+    const r = await fetch(url, { method: "PUT", headers: { "content-type": "image/jpeg", "x-upsert": "true" }, body: blob });
+    if (!r.ok) throw new Error("A photo didn't upload. Check your internet and try again.");
+  }
+
+  async function copyDrawer(copyId) {
+    const d = FB.drawer("Test", `<div class="loading"><span class="spin"></span>Loading…</div>`);
+    let r;
+    try { r = await api("p_copy", { copy_id: copyId }); } catch (e) { $(".body", d).innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
+    $("h2", d).textContent = `${subjectName(r.subject)} test`;
+    const pct = r.total != null && r.max_total ? Math.round((r.total / r.max_total) * 100) : null;
+    $(".body", d).innerHTML = pct == null ? `<div class="wait"><span class="spin"></span>${esc(statusWord(r.status))}… marks come back in a few minutes.</div>`
+      : `<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">${FB.redmark(`${r.total}/${r.max_total}`, `${pct}% · ${dt(r.created_at)}`, "")}
+          <div style="display:grid;gap:8px">${r.weakest_topic ? `<span class="chip mango">Needs practice: ${esc(r.weakest_topic)}</span>` : ""}</div></div>
+        <section class="sheet"><header><h2>Question by question</h2></header><div class="marks">${r.marks.map((m) => `<div class="mk${m.unsure ? " flag" : ""}">
+          <span class="q">Q${esc(String(m.q).replace(/^q/i, ""))}</span><div>${m.question ? `<p style="color:var(--sea)">${esc(m.question)}</p>` : ""}<p>${esc(m.lost || m.good || "")}${m.unsure ? ` <b style="color:#b42323">(handwriting unclear: this mark may change)</b>` : ""}</p></div>
+          <span class="m${m.awarded === m.max ? " full" : ""}">${m.awarded}/${m.max}</span></div>`).join("")}</div></section>
+        ${r.practice.length ? `<section class="sheet"><header><h2>Practice for this week</h2></header><ol style="margin:0;padding-left:20px">${r.practice.map((q) => `<li style="margin-bottom:6px">${esc(q)}</li>`).join("")}</ol></section>` : ""}`;
+  }
+
+  function bind(view, kids) {
+    view.onclick = async (e) => {
+      const t = e.target;
+      const kidBtn = t.closest("[data-kid]");
+      if (kidBtn) { childIdx = Number(kidBtn.dataset.kid); return parentToday(view); }
+      if (t.closest("[data-kid-add], #kid-add")) {
+        const d = FB.drawer("Add a child", childForm(null));
+        const std = $("[data-c=standard]", d);
+        std.addEventListener("change", () => ($("[data-deg]", d).hidden = std.value !== "degree"));
+        $("[data-save-kid]", d).addEventListener("click", async () => {
+          if (await act("p_child_add", readChild(d), "Child added")) { FB.closeDrawer(); childIdx = 999; parentToday(view); }
+        });
+        return;
+      }
+      const ed = t.closest("[data-edit-kid]");
+      if (ed) {
+        const o = (P.own_children || []).find((x) => x.id === ed.dataset.editKid);
+        const d = FB.drawer(`${esc(o.display_name)}'s school and classes`, childForm(o));
+        const std = $("[data-c=standard]", d);
+        std.addEventListener("change", () => ($("[data-deg]", d).hidden = std.value !== "degree"));
+        $("[data-save-kid]", d).addEventListener("click", async () => {
+          if (await act("p_child_save", { student_id: o.id, ...readChild(d) }, "Saved")) { FB.closeDrawer(); parentToday(view); }
+        });
+        return;
+      }
+      const ck = t.closest("[data-check]");
+      if (ck) return checkDrawer((P.own_children || []).find((x) => x.id === ck.dataset.check), view);
+      const cp = t.closest("[data-copy]");
+      if (cp && cp.dataset.copy) return copyDrawer(cp.dataset.copy);
+      const pl = t.closest("[data-plan]");
+      if (pl) {
+        const r = await act("p_plan_request", { student_id: pl.dataset.kidId, plan: pl.dataset.plan });
+        if (r) {
+          FB.drawer("Your plan", `<p>Thank you. We'll send you the payment link for <b>${esc(r.label)}</b> (₹${(r.amount_paise / 100).toLocaleString("en-IN")}) on WhatsApp or email, usually within a few hours. Your plan starts as soon as it's paid.</p>
+            <p><a class="btn" href="${waLink(`I'd like the ${r.label} plan for my child`)}" target="_blank" rel="noopener">${icon("wa")}Message us now</a></p>`);
+        }
+        return;
+      }
+      const ln = t.closest("[data-link]");
+      if (ln) {
+        const id = ln.dataset.link;
+        const r = await act("p_link_request", { student_id: id, code: $(`#ln-code-${id}`).value, roll: $(`#ln-roll-${id}`).value });
+        if (r) { toast(`Asked to link to ${r.label}. We'll check with the class and confirm.`); parentToday(view); }
+      }
+    };
+    // Tests being checked: refresh every 20 seconds until they're marked.
+    const own = P.own_children || [];
+    clearInterval(bind.t);
+    if (own.some((o) => o.uploads.some((u) => !["done", "needs_teacher", "photo_rejected", "cancelled"].includes(u.status)))) {
+      bind.t = setInterval(() => { if (!document.hidden && !document.querySelector(".drawer") && location.hash.startsWith("#/today")) parentToday(view); }, 20000);
+    }
+    void kids;
+  }
+  window.addEventListener("hashchange", () => clearInterval(bind.t));
 
   FB.views.parent = {
     short: "Parent",
-    ident: (me) => `<b>${esc(me.name || "Parent")}</b><span>${me.parent && me.parent.has_plan ? "Plan active" : "Free checking"}</span>`,
+    ident: (me) => `<b>${esc(me.name || "Parent")}</b><span>${me.parent && me.parent.has_plan ? "Plan active" : "No plan yet"}</span>`,
     mobileTitle: (me) => `<b>${esc(me.name || "Flairbary")}</b><span>Parent</span>`,
     nav: [{ id: "today", label: "My child", icon: "child" }, { id: "settings", label: "Settings", icon: "settings" }],
     tabs: [{ id: "today", label: "My child", icon: "child" }, { id: "settings", label: "Settings", icon: "settings" }],

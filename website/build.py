@@ -17,7 +17,7 @@ BUSINESS = {
     "phone": "+91 98205 43299",
     "wa": "919820543299",
     "domain": "flairbary.in",
-    "updated": "12 December 2026",
+    "updated": "17 December 2026",
 }
 B = BUSINESS
 
@@ -58,6 +58,11 @@ standard (or year of a degree course) for one academic year.</p>
 <p><strong>Copy limits.</strong> Copies of students on a paid plan are unlimited. Copies of other students count towards the monthly
 limit of the teacher's or institution's plan. For schools and colleges, each division starts with 500 such copies a month plus 100 for
 every paying parent or student in that division, up to the limit of the plan.</p>
+<p><strong>Tests parents check themselves.</strong> Parents on a paid plan can upload a question paper, its answer key and their
+child's answer pages on flairbary.in to have the test checked: up to 10 tests a month on Basic and 25 a month on Complete and Yearly, for each
+child on a plan. The count starts again on the first day of each month; unused tests do not carry over.</p>
+<p><strong>Linking to a class later.</strong> A parent who signed up on the website can ask to link their child to a tuition class, school or
+college that uses Flairbary. We link only after checking with the class that the child belongs to it. The parent's plan continues unchanged.</p>
 <p><strong>Second class for the same child.</strong> If a child on a paid plan is also linked through a second tuition class,
 school or college, full reports for that second class need the second-class plan at half the price of the child's plan. The first
 payment covers only the days left on the current plan; after that both plans renew on the same date. Without it, copies from the second
@@ -65,7 +70,10 @@ class are still checked and the marks are shared.</p>
 <p><strong>Checking times.</strong> Copies of students on a paid plan are usually checked within minutes, and their parents get the report
 straight away. Copies of other students are checked within 24 hours, and their parents get the marks at 6 pm on the day after the copy
 was sent.</p>
-<p><strong>Dashboards and email.</strong> Teachers, Principals, Heads of Department and parents on a paid plan can open a private
+<p><strong>Accounts.</strong> Teachers, parents, Principals and Heads of Department can sign in at flairbary.in with their mobile
+number or email and a password. Keep your password private; you are responsible for activity on your account. Tuition teachers and parents
+can create an account themselves; others get a one-time link to set their password.</p>
+<p><strong>Dashboards and email.</strong> Teachers, Principals, Heads of Department and parents on a paid plan can also open a private
 dashboard through a link sent on WhatsApp, valid for 7 days. Teachers and Principals may ask for the link by email every week. Do not
 forward these links: they show students' marks.</p>
 <p><strong>Paper Maker.</strong> Paper Maker writes new model question papers and answer keys automatically. Teachers must check every
@@ -137,15 +145,20 @@ India's Digital Personal Data Protection Act, 2023.</p>
 <li>Email addresses that teachers, Principals and Heads of Department give us for the weekly dashboard email, sent through our email
 provider (Brevo).</li>
 <li>For schools and colleges: the institution's name, standards, divisions and the contact details of the staff who use the service.</li>
+<li>For accounts on flairbary.in: mobile number, email, a securely hashed password (we never see or store the password itself), and
+sign-in records.</li>
+<li>For parents who sign up on the website: the child's first name, class, board and medium, and the names and areas of the child's school or
+college and tuition class (and the tuition teacher's name and number, if given).</li>
 </ul>
 
 <h2>2. Children's data and parental consent</h2>
-<p>We process a child's answer copies only after a parent or legal guardian has given consent on WhatsApp. We do not use children's
+<p>We process a child's answer copies only after a parent or legal guardian has given consent, on WhatsApp or when signing up on flairbary.in. We do not use children's
 data for advertising, tracking or profiling, and we do not sell it.</p>
 
 <h2>3. Why we use it</h2>
 <p>To check answer copies, send results and reports, take payments, provide support, keep records required by law, and improve
-checking accuracy. Corrected answers are stored without names to improve accuracy; parents can opt out at any time by sending
+checking accuracy. We use the names of the school and tuition class a parent gives us to tell those schools and classes about Flairbary; we
+do not share the parent's or the child's details with them unless the parent asks us to link the child to that class. Corrected answers are stored without names to improve accuracy; parents can opt out at any time by sending
 “optout” on WhatsApp.</p>
 
 <h2>4. Who we share it with</h2>

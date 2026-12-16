@@ -110,7 +110,7 @@ export class SupabaseRepo implements Repo {
     const rows = must(
       await this.db.from("parent_students")
         .select(
-          "subjects, learning_opt_out, course_subjects, keep_year, free_report_used, child_ref, referred_by_parent, joined_at, students(*)",
+          "subjects, learning_opt_out, course_subjects, keep_year, free_report_used, child_ref, referred_by_parent, joined_at, students!parent_students_student_id_fkey(*)",
         )
         .eq("parent_id", parentId).order("joined_at", { ascending: true }),
     ) as unknown as (Omit<ParentLink, "student"> & { students: Student })[];
@@ -122,7 +122,9 @@ export class SupabaseRepo implements Repo {
   async getParentsOfStudent(studentId: string): Promise<ParentOfStudent[]> {
     const rows = must(
       await this.db.from("parent_students")
-        .select("subjects, learning_opt_out, course_subjects, keep_year, free_report_used, parents(*, contacts(wa_id))")
+        .select(
+          "subjects, learning_opt_out, course_subjects, keep_year, free_report_used, parents!parent_students_parent_id_fkey(*, contacts(wa_id))",
+        )
         .eq("student_id", studentId),
     ) as unknown as {
       subjects: Subject[];

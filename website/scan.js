@@ -107,6 +107,30 @@
       o.stop(audio.currentTime + 0.13);
     } catch { /* no sound */ }
   }
+  /** A camera shutter: two short clicks of filtered noise. */
+  function shutterSound() {
+    if (!S.sound) return;
+    try {
+      audio ||= new (window.AudioContext || window.webkitAudioContext)();
+      const t0 = audio.currentTime;
+      const len = Math.floor(audio.sampleRate * 0.05);
+      const buf = audio.createBuffer(1, len, audio.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+      for (const [at, gain, freq] of [[0, 0.55, 3200], [0.075, 0.38, 2200]]) {
+        const src = audio.createBufferSource();
+        src.buffer = buf;
+        const f = audio.createBiquadFilter();
+        f.type = "bandpass";
+        f.frequency.value = freq;
+        f.Q.value = 0.8;
+        const g = audio.createGain();
+        g.gain.value = gain;
+        src.connect(f).connect(g).connect(audio.destination);
+        src.start(t0 + at);
+      }
+    } catch { /* no sound */ }
+  }
   function say(text) {
     if (!S.sound || !("speechSynthesis" in window)) return;
     const u = new SpeechSynthesisUtterance(text);
@@ -150,7 +174,7 @@
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
-        video: { facingMode: { ideal: "environment" }, width: { ideal: 3840 }, height: { ideal: 2160 } },
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 2048 }, height: { ideal: 1536 }, frameRate: { ideal: 30 } },
       });
     } catch {
       $("#err").hidden = false;
@@ -186,14 +210,20 @@
   }
 
   // ---------- deciding when a page is ready ----------
-  // A page is taken when: the picture moved a lot since the last page (a page was turned), it has been still for
-  // a moment, it differs from the last page taken, it is bright enough, and it is not blurred.
-  const STILL = 2.4, TURN = 7, NEW = 3, STILL_MS = 450, DARK = 38;
+  // A page is taken when: the picture moved a lot since the last page (a page was turned), it has settled for a
+  // moment, it differs from the last page taken, it is bright enough, and it is not blurred. "Settled" adapts to the
+  // phone: the shake of a hand-held phone and the camera's own noise are learned, so a page is taken without the
+  // shutter. A picture that stays nearly settled for a second is taken too.
+  const NEW = 3, STILL_MS = 320, RELAXED_MS = 900, DARK = 38;
+  let noise = 1.4; // usual frame-to-frame change while nothing moves
+  const stillT = () => Math.min(6, Math.max(1.8, noise * 2.2));
+  const turnT = () => Math.max(6.5, stillT() * 2.6);
+  let nearMs = 0;
   const small = document.createElement("canvas");
   const sctx = small.getContext("2d", { willReadFrequently: true });
   const mid = document.createElement("canvas");
   const mctx = mid.getContext("2d", { willReadFrequently: true });
-  let prev = null, lastShot = null, stillMs = 0, peak = 99, lastT = 0, blurMs = 0, busy = false;
+  let prev = null, lastShot = null, stillMs = 0, peak = 99, lastT = 0, blurMs = 0, busy = false, lastTick = 0;
   const sharpHist = [];
 
   function gray() {
@@ -261,17 +291,24 @@
 
   function tick(t) {
     if (!running) return;
+    requestAnimationFrame(tick);
+    if (t - lastTick < 60) return; // about 15 checks a second
+    lastTick = t;
     const dt = lastT ? Math.min(250, t - lastT) : 0;
     lastT = t;
     if (video.readyState >= 2 && video.videoWidth && !busy) {
       const { g, mean } = gray();
-      const motion = diff(g, prev);
+      const motion = pageDiff(g, prev); // ignores the camera changing its brightness
       prev = g;
+      if (motion < stillT() * 1.2) noise = noise * 0.97 + Math.min(motion, 4) * 0.03;
+      const STILL = stillT(), TURN = turnT();
       if (motion > TURN) peak = Math.max(peak, motion);
       stillMs = motion < STILL ? stillMs + dt : 0;
+      nearMs = motion < STILL * 1.8 ? nearMs + dt : 0;
       const novel = pageDiff(g, lastShot);
+      const settled = stillMs >= STILL_MS || nearMs >= RELAXED_MS;
       if (mean < DARK) status("More light needed", "warn");
-      else if (stillMs < STILL_MS) {
+      else if (!settled) {
         if (motion >= STILL) status(peak >= TURN ? "Hold still…" : "Turn the page");
       } else if (peak < TURN || novel < NEW) status(S.newCopy ? "Next page starts a new copy" : "Turn the page");
       else {
@@ -288,7 +325,6 @@
         }
       }
     }
-    setTimeout(() => requestAnimationFrame(tick), 80);
   }
 
   // ---------- taking a page ----------
@@ -335,6 +371,99 @@
     return jpeg(s, 0.8);
   }
 
+  // Pages are rotated, shrunk and made into JPEG files in a background worker, so the camera never stutters.
+  const WORKER_SRC = `
+    const enc = (c, q) => c.convertToBlob({ type: "image/jpeg", quality: q });
+    function scaled(src, w0, h0, max) {
+      const k = Math.min(1, max / Math.max(w0, h0));
+      const c = new OffscreenCanvas(Math.round(w0 * k), Math.round(h0 * k));
+      const x = c.getContext("2d");
+      x.imageSmoothingQuality = "high";
+      x.drawImage(src, 0, 0, c.width, c.height);
+      return c;
+    }
+    onmessage = async (e) => {
+      const { id, bmp, rot, halves } = e.data;
+      try {
+        const side = rot % 180 !== 0;
+        const W = side ? bmp.height : bmp.width, H = side ? bmp.width : bmp.height;
+        const k = Math.min(1, 2000 / Math.max(W, H));
+        const full = new OffscreenCanvas(Math.round(W * k), Math.round(H * k));
+        const x = full.getContext("2d");
+        x.imageSmoothingQuality = "high";
+        x.translate(full.width / 2, full.height / 2);
+        x.rotate((rot * Math.PI) / 180);
+        x.scale(k, k);
+        x.drawImage(bmp, -bmp.width / 2, -bmp.height / 2);
+        bmp.close();
+        const parts = [];
+        const pieces = halves ? [0, 1] : [null];
+        for (const p of pieces) {
+          let c = full;
+          if (p !== null) {
+            const w = Math.floor(full.width / 2);
+            c = new OffscreenCanvas(w, full.height);
+            c.getContext("2d").drawImage(full, p * w, 0, w, full.height, 0, 0, w, full.height);
+          }
+          const sh = Math.round(c.height * 0.3);
+          const strip = new OffscreenCanvas(900, Math.max(60, Math.round((sh * 900) / c.width)));
+          strip.getContext("2d").drawImage(c, 0, 0, c.width, sh, 0, 0, strip.width, strip.height);
+          parts.push({
+            full: await enc(c, 0.74),
+            thumb: await enc(scaled(c, c.width, c.height, 240), 0.6),
+            strip: await enc(strip, 0.8),
+          });
+        }
+        postMessage({ id, parts });
+      } catch (err) {
+        postMessage({ id, error: String(err) });
+      }
+    };`;
+  let worker = null;
+  try {
+    if (typeof OffscreenCanvas !== "undefined" && new OffscreenCanvas(1, 1).convertToBlob) {
+      worker = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: "text/javascript" })));
+    }
+  } catch { worker = null; }
+  const waiting = new Map();
+  let jobId = 0;
+  if (worker) {
+    worker.onmessage = (e) => {
+      const w = waiting.get(e.data.id);
+      waiting.delete(e.data.id);
+      if (w) e.data.error ? w.no(new Error(e.data.error)) : w.ok(e.data.parts);
+    };
+  }
+  function encode(bmp, rot, twoPages) {
+    return new Promise((ok, no) => {
+      const id = ++jobId;
+      waiting.set(id, { ok, no });
+      worker.postMessage({ id, bmp, rot, halves: twoPages }, [bmp]);
+    });
+  }
+  /** Adds pages whose files are ready (from the worker or the main thread), in the order they were taken. */
+  function addPrepared(seqs, parts) {
+    parts.forEach((p, i) => {
+      const it = { seq: seqs[i], newCopy: seqs.newCopy && i === 0, ...p, prepared: false, uploaded: false, read: false, readTries: 0, at: Date.now() };
+      S.items.set(it.seq, it);
+      keep(it);
+      const last = $("#last");
+      last.style.display = "block";
+      last.style.backgroundImage = `url(${URL.createObjectURL(it.thumb)})`;
+    });
+    counts();
+    kick();
+  }
+  function takeSeqs(n) {
+    const seqs = Array.from({ length: n }, () => S.nextSeq++);
+    seqs.newCopy = S.newCopy;
+    if (S.newCopy) setNewCopy(false);
+    try {
+      localStorage.setItem(`fbscan:${TOKEN}`, String(S.nextSeq));
+    } catch { /* private mode */ }
+    return seqs;
+  }
+
   async function addPage(c) {
     const seq = S.nextSeq++;
     try {
@@ -372,9 +501,27 @@
     f.classList.remove("on");
     void f.offsetWidth;
     f.classList.add("on");
-    beep();
-    navigator.vibrate?.(30);
+    shutterSound();
+    navigator.vibrate?.(25);
     status("✓ Captured", "ok");
+    if (worker) {
+      // Only grabbing the frame waits; shrinking and saving happen in the background.
+      let bmp = null;
+      try {
+        bmp = await createImageBitmap(video);
+      } catch { /* fall back below */ }
+      busy = false;
+      if (bmp) {
+        const seqs = takeSeqs(S.mode === 2 ? 2 : 1);
+        encode(bmp, S.rot, S.mode === 2).then((parts) => addPrepared(seqs, parts)).catch(() => {
+          status("That page didn't save: take it again", "warn");
+          lastShot = null;
+          peak = 99;
+        });
+        return;
+      }
+      busy = true;
+    }
     try {
       const frame = frameCanvas();
       for (const c of S.mode === 2 ? halves(frame) : [frame]) await addPage(c);
@@ -384,10 +531,23 @@
   }
 
   // ---------- sending ----------
-  let working = false;
+  // Three lanes run side by side: getting upload links, uploading pages (three at a time), and reading the tops of
+  // pages for the roll number (three pages in one image). Uploading never waits for reading.
+  const lanes = { prep: false, up: false, read: false };
+  let retryTimer = null;
   function kick() {
-    if (!working) work();
+    if (!navigator.onLine) return counts();
+    if (!lanes.prep) lanePrep();
+    if (!lanes.up) laneUp();
+    if (!lanes.read) laneRead();
   }
+  function laneFailed(e) {
+    if (fatal(e)) return showFatal(e);
+    counts();
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(kick, 2500);
+  }
+  const ordered = () => [...S.items.values()].sort((a, b) => a.seq - b.seq);
   async function put(url, blob) {
     const r = await fetch(url, { method: "PUT", headers: { "content-type": "image/jpeg", "x-upsert": "true" }, body: blob });
     if (!r.ok) {
@@ -449,7 +609,7 @@
       if (e.message === "already read") r = { results: [] };
       else if (fatal(e)) throw e;
       else {
-        // The server reads these pages itself later if the phone cannot get them read.
+        // The server reads these pages itself when the scan is sorted.
         for (const b of batch) if (++b.readTries >= 2 || S.finishing) b.read = true;
         for (const b of batch) await sent(b);
         throw e;
@@ -461,13 +621,11 @@
     }
     for (const x of r.results) showWho(x);
   }
-  async function work() {
-    working = true;
+  async function lanePrep() {
+    lanes.prep = true;
     try {
       for (;;) {
-        counts();
-        if (!navigator.onLine) break;
-        const list = [...S.items.values()].sort((a, b) => a.seq - b.seq);
+        const list = ordered();
         const undo = list.find((i) => i.removed && i.prepared && !i.undone);
         if (undo) {
           await call("undo", { seq: undo.seq });
@@ -475,63 +633,85 @@
           await forget(undo.seq);
           continue;
         }
-        const prep = list.filter((i) => !i.prepared && !i.removed).slice(0, 10);
-        if (prep.length) {
-          const r = await call("prepare", { items: prep.map((i) => ({ seq: i.seq, new_copy: i.newCopy })) });
-          for (const i of prep) {
-            i.urls = r.urls[i.seq];
-            i.prepared = true;
-          }
-          continue;
+        const prep = list.filter((i) => !i.prepared && !i.removed).slice(0, 12);
+        if (!prep.length) break;
+        const r = await call("prepare", { items: prep.map((i) => ({ seq: i.seq, new_copy: i.newCopy })) });
+        for (const i of prep) {
+          i.urls = r.urls[i.seq];
+          i.prepared = true;
         }
-        // Page tops are read three to an image (a third of the cost); a lone page waits up to 3.5 s for company.
-        const toRead = list.filter((i) => !i.read && !i.removed);
-        const waited = toRead.length ? Date.now() - (toRead[0].at || 0) : 0;
-        if (toRead.length >= 3 || (toRead.length && (waited > 3500 || S.finishing || !running))) {
-          await readTops(toRead.slice(0, 3));
-          continue;
-        }
-        const up = list.filter((i) => !i.uploaded && !i.removed && i.full).slice(0, 4);
-        if (up.length) {
-          for (const i of up) {
-            if (!i.urls) {
-              i.prepared = false;
-              continue;
-            }
-            i.done = false;
-            try {
-              await put(i.urls.full, i.full);
-              await put(i.urls.thumb, i.thumb);
-              i.done = true;
-            } catch (e) {
-              if (e.upload && e.upload < 500) i.prepared = false; // upload link expired: ask for a new one
-              throw e;
-            }
+        if (!lanes.up) laneUp();
+      }
+      lanes.prep = false;
+    } catch (e) {
+      lanes.prep = false;
+      return laneFailed(e);
+    }
+    finishCheck();
+  }
+  async function upOne(i) {
+    try {
+      await Promise.all([put(i.urls.full, i.full), put(i.urls.thumb, i.thumb)]);
+      return true;
+    } catch (e) {
+      if (e.upload && e.upload < 500) {
+        i.prepared = false; // the upload link expired: ask for a new one
+        i.urls = null;
+      }
+      return false;
+    }
+  }
+  async function laneUp() {
+    lanes.up = true;
+    try {
+      for (;;) {
+        counts();
+        const up = ordered().filter((i) => !i.uploaded && !i.removed && i.full && i.urls).slice(0, 3);
+        if (!up.length) break;
+        const ok = await Promise.all(up.map(upOne));
+        const done = up.filter((_, k) => ok[k]);
+        if (done.length) {
+          await call("uploaded", { seqs: done.map((i) => i.seq) });
+          for (const i of done) {
+            i.uploaded = true;
+            if (S.finishing) i.read = true; // the server reads the rest when the scan is sorted
+            await sent(i);
           }
-          const ok = up.filter((i) => i.done);
-          if (ok.length) {
-            await call("uploaded", { seqs: ok.map((i) => i.seq) });
-            for (const i of ok) {
-              i.uploaded = true;
-              await sent(i);
-            }
-          }
-          continue;
         }
-        if (toRead.length) {
+        if (done.length < up.length) throw new Error("upload");
+      }
+      lanes.up = false;
+    } catch (e) {
+      lanes.up = false;
+      if (ordered().some((i) => !i.prepared && !i.removed) && !lanes.prep) lanePrep();
+      return laneFailed(e);
+    }
+    counts();
+    finishCheck();
+  }
+  async function laneRead() {
+    lanes.read = true;
+    try {
+      for (;;) {
+        if (S.finishing) break; // when finishing, sending the pages is all that matters
+        // Page tops are read three to an image (a third of the cost); a lone page waits up to 3 s for company.
+        const toRead = ordered().filter((i) => !i.read && !i.removed && i.strip);
+        if (!toRead.length) break;
+        const waited = Date.now() - (toRead[0].at || 0);
+        if (toRead.length < 3 && waited < 3000 && running) {
           await sleep(400);
           continue;
         }
-        break;
+        await readTops(toRead.slice(0, 3));
       }
+      lanes.read = false;
     } catch (e) {
-      working = false;
-      if (fatal(e)) return showFatal(e);
-      counts();
-      await sleep(3000);
-      return kick();
+      lanes.read = false;
+      return laneFailed(e);
     }
-    working = false;
+    finishCheck();
+  }
+  function finishCheck() {
     counts();
     if (S.finishing) finishStep();
   }
@@ -570,14 +750,10 @@
     counts();
     kick();
   });
-  let finishArmed = 0;
-  $("#finish").addEventListener("click", () => {
-    if (Date.now() - finishArmed > 3000) {
-      finishArmed = Date.now();
-      status("Tap Done again to finish", "ok");
-      return;
-    }
-    finish();
+  $("#finish").addEventListener("click", () => finish());
+  $("#close").addEventListener("click", () => {
+    window.close(); // works when Flairbary opened the scanner
+    setTimeout(() => { location.href = "/app.html#/papers"; }, 300);
   });
   $("#back").addEventListener("click", async () => {
     S.finishing = false;
@@ -590,39 +766,55 @@
   // ---------- finishing ----------
   function progress() {
     const all = live();
-    const done = all.filter(sentAll).length;
+    const done = all.filter((i) => i.uploaded).length;
     $("#endCount").textContent = all.length;
     $("#endBar").style.width = `${all.length ? Math.round((100 * done) / all.length) : 100}%`;
     $("#endNote").textContent = navigator.onLine
       ? (done < all.length ? `${all.length - done} still to send.` : "")
       : "Waiting for the internet. Keep this page open; sending carries on by itself.";
   }
-  function finish() {
-    if (!live().length) return status("No pages yet: put a copy under the camera", "warn");
+  async function finish() {
+    if (!live().length && !waiting.size) {
+      stopCamera();
+      $("#camera").hidden = true;
+      $("#start").hidden = false;
+      return;
+    }
     stopCamera();
     S.finishing = true;
     $("#camera").hidden = true;
     $("#end").hidden = false;
     $("#back").hidden = false;
+    $("#endTitle").textContent = "Saving the pages";
+    $("#endText").textContent = "pages. Keep this page open until it says saved.";
+    // Pages still being made into files are waited for, so nothing taken is lost.
+    while (waiting.size) await sleep(100);
+    for (const i of live()) if (i.uploaded && !i.read) { i.read = true; await sent(i); }
     progress();
     kick();
+    finishStep();
   }
+  let finishing = false;
   async function finishStep() {
-    if (S.finished || S.preparing || live().some((i) => !sentAll(i))) return;
+    if (S.finished || finishing || S.preparing || waiting.size || live().some((i) => !i.uploaded)) return;
+    finishing = true;
     try {
       await call("done");
     } catch (e) {
+      finishing = false;
       if (fatal(e)) return showFatal(e);
       await sleep(3000);
       return finishStep();
     }
     S.finished = true;
+    for (const i of live()) await forget(i.seq);
     try {
       localStorage.removeItem(`fbscan:${TOKEN}`);
     } catch { /* ignore */ }
-    $("#endTitle").textContent = "Done";
+    $("#endTitle").textContent = "Saved";
     $("#endText").textContent =
-      "pages sent. The sorted list is ready in a few minutes, on WhatsApp or on the class page. You can close this page.";
+      "pages saved. Marking starts now; the sorted list is ready in a few minutes on your Flairbary page.";
+    $("#close").hidden = false;
     $("#endNote").textContent = S.skipped.length
       ? `Could not open: ${S.skipped.join(", ")}. Check the internet and choose ${S.skipped.length === 1 ? "it" : "them"} again with the same link.`
       : "";
@@ -710,6 +902,7 @@
   );
   $("#go").addEventListener("click", async () => {
     beep(0.0001); // unlocks sound on phones
+    try { audio && audio.resume(); } catch { /* ignore */ }
     $("#err").hidden = true;
     $("#start").hidden = true;
     $("#camera").hidden = false;

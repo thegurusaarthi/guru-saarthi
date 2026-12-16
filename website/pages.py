@@ -326,9 +326,9 @@ FEATURES = [
     dict(icon=F_TARGET, title="Weak-topic tracking", plans=["four", "all", "year"],
          what="Flairbary remembers every weak topic and tells you when it repeats across tests.",
          helps="Repeated weak topics are where a few focused hours make the biggest difference to the final result."),
-    dict(icon=F_UPLOAD, title="Upload school test copies", plans=["all", "year"],
-         what="Send photos of your child's school test copies yourself, with the subject as the caption, and get them checked too.",
-         helps="Tests that come home with just a total now come with a full explanation."),
+    dict(icon=F_UPLOAD, title="Check tests yourself", plans=["four", "all", "year"],
+         what="Photograph the question paper, the answer key if you have it, and your child's answer pages on flairbary.in, and they are marked question by question within minutes. Basic: 10 tests a month. Complete and Yearly: 25.",
+         helps="Works for any test, whether or not the school or tuition class uses Flairbary: tests that come home with just a total now come with a full explanation."),
     dict(icon=F_BOX, title="Copies kept for the school year", plans=["four", "all", "year"],
          what="Optional: keep every checked copy until the end of the academic year instead of deleting photos after 30 days.",
          helps="Before final exams, your child can revise from their own mistakes of the whole year."),
@@ -386,20 +386,20 @@ def plans_data(B: dict) -> dict:
     return {
         "school": {
             "free": P("Free", "₹0", "Marks, next evening", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
-            "four": P("Basic", "₹169<small> / month</small>", "Any 4 subjects", "The full Flairbary experience for the 4 subjects you choose."),
-            "all": P("Complete", "₹219<small> / month</small>", "All 8 subjects", "Everything, for every subject, including school test copies you upload."),
+            "four": P("Basic", "₹169<small> / month</small>", "Any 4 subjects", "The full Flairbary experience for the 4 subjects you choose, and 10 tests a month you check yourself."),
+            "all": P("Complete", "₹219<small> / month</small>", "All 8 subjects", "Everything, for every subject, and 25 tests a month you check yourself."),
             "year": P("Yearly", "₹1,699<small> / year</small>", "All subjects, 12 months", "All subjects for a full year. Saves ₹929 compared with paying monthly."),
         },
         "junior": {
             "free": P("Free", "₹0", "Marks, next evening", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
-            "four": P("Basic", "₹169<small> / month</small>", "Any 4 subjects of your stream", "The full Flairbary experience for 4 subjects of Science, Commerce or Arts."),
-            "all": P("Complete", "₹219<small> / month</small>", "All subjects of your stream", "Everything, for every subject of your stream, including test copies you upload."),
+            "four": P("Basic", "₹169<small> / month</small>", "Any 4 subjects of your stream", "The full Flairbary experience for 4 subjects of Science, Commerce or Arts, and 10 tests a month you check yourself."),
+            "all": P("Complete", "₹219<small> / month</small>", "All subjects of your stream", "Everything, for every subject of your stream, and 25 tests a month you check yourself."),
             "year": P("Yearly", "₹1,699<small> / year</small>", "All subjects, 12 months", "All subjects of your stream for a full year. Saves ₹929 compared with paying monthly."),
         },
         "degree": {
             "free": P("Free", "₹0", "Marks, next evening", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
-            "four": P("Basic", "₹349<small> / month</small>", "Any 4 course subjects", "The full Flairbary experience for the 4 course subjects you choose."),
-            "all": P("Complete", "₹499<small> / month</small>", "All course subjects", "Everything, for every subject of your course."),
+            "four": P("Basic", "₹349<small> / month</small>", "Any 4 course subjects", "The full Flairbary experience for the 4 course subjects you choose, and 10 tests a month you check yourself."),
+            "all": P("Complete", "₹499<small> / month</small>", "All course subjects", "Everything, for every subject of your course, and 25 tests a month you check yourself."),
             "year": P("Yearly", "₹2,499<small> / year</small>", "All course subjects, 12 months", "All course subjects for a full year. Saves ₹3,489 compared with paying monthly."),
         },
         "features": FEATURES,
@@ -409,8 +409,8 @@ def plans_data(B: dict) -> dict:
 def plan_card(key: str, ribbon: str = "", best: bool = False) -> str:
     feats = {
         "free": ["Every copy checked", "Marks and weak topic, next evening", "First full report free"],
-        "four": ["Full report within minutes", "Voice notes and study helper", "Practice every evening", "Weekly home mini-test", "Live progress page"],
-        "all": ["Everything in Basic", "Every subject", "Upload school test copies"],
+        "four": ["Full report within minutes", "Check 10 tests a month yourself", "Voice notes and study helper", "Practice every evening", "Live progress page"],
+        "all": ["Everything in Basic", "Every subject", "Check 25 tests a month yourself"],
         "year": ["Everything in Complete", "12 months, one payment", "Biggest saving"],
     }[key]
     rib = f'<span class="ribbon">{ribbon}</span>' if ribbon else ""
@@ -432,7 +432,7 @@ def parents(B: dict) -> str:
         ("Revision before logged tests", "n", "y", "y", "y"),
         ("Live progress page", "n", "y", "y", "y"),
         ("Subjects", "n", "Any 4", "All", "All"),
-        ("Upload school test copies", "n", "n", "y", "y"),
+        ("Tests you check yourself", "n", "10 a month", "25 a month", "25 a month"),
         ("Copies kept for the school year", "n", "y", "y", "y"),
     ]
 
@@ -448,6 +448,7 @@ def parents(B: dict) -> str:
       <h1>Know where every mark went</h1>
       <p class="lead">Every answer copy is checked for every student. A plan turns those marks into a full report, a voice note, a study helper,
       practice every evening and a weekly home mini-test, so your child keeps improving between tests too.</p>
+      <p style="display:flex;gap:12px;flex-wrap:wrap"><a class="btn" href="login.html#parent">Create a parent account</a><a class="btn secondary" href="#plans">See the plans</a></p>
     </div>
     <div class="fart water" data-tilt="8">{REPORT_ART}</div>
   </div>
@@ -474,6 +475,20 @@ def parents(B: dict) -> str:
     <div class="scroll-x reveal"><table class="compare">
       <thead><tr><th>What you get</th><th>Free</th><th>Basic</th><th>Complete</th><th>Yearly</th></tr></thead>
       <tbody>{table}</tbody></table></div>
+  </div>
+</section>
+<section class="band-sand">
+  <div class="wrap grid2">
+    <div class="reveal"><h2>Your child's school isn't on Flairbary? Check tests yourself</h2>
+      <p class="lead">Create an account on the website, add your child, and photograph any test: the question paper, the answer key if you have one,
+      and your child's answer pages. Flairbary reads the paper, knows an MCQ from a sum from a long answer, and marks each question the way a board
+      examiner would, usually within minutes.</p>
+      <p class="lead">Basic: 10 tests a month. Complete and Yearly: 25. If your child's school or tuition class joins Flairbary later, you can link your
+      account to it; we check with the class first, and your plan carries on.</p>
+      <a class="btn" href="login.html#parent">Create a parent account</a></div>
+    <div class="card reveal" data-tilt="6"><h3>What you send</h3><ol style="margin:0;padding-left:20px;line-height:1.8">
+      <li>Photos of the question paper</li><li>The answer key or model answers, if you have them</li><li>Photos of your child's answer pages</li></ol>
+      <p class="muted" style="margin-top:12px">You get the marks for every question, what was missing, the topic to practise, and practice questions.</p></div>
   </div>
 </section>
 <section>
@@ -804,6 +819,8 @@ def about(B: dict) -> str:
 FAQ = [
     ("Parents", [
         ("Is it really free to have my child's copies checked?", "Yes. Every copy the teacher sends is checked for every student. Without a plan you get the marks and the topic to practise on WhatsApp at 6 pm the next day, and the first full report for each child is free."),
+        ("Can I use Flairbary if my child's school or tuition class doesn't?", "Yes. Create a parent account at <a href='login.html#parent'>flairbary.in</a>, add your child and choose a plan. Then photograph any test: the question paper, the answer key if you have it, and your child's answer pages. Basic includes 10 such tests a month; Complete and Yearly include 25."),
+        ("My child's class joined Flairbary after I signed up. Can I link it?", "Yes. On your child's page, enter the class code from the class's Flairbary join link and your child's roll number. We check with the class before linking. Your plan carries on as it is and also covers that class's copies."),
         ("What does a plan add?", "The full report within minutes of checking, a voice note in your language, the study helper on WhatsApp, practice every evening at 9 pm, a weekly home mini-test, revision before logged tests, a live progress page and the option to keep copies for the school year. See <a href='parents.html'>parent plans</a>."),
         ("Does my child have to write the exact words of the answer key?", "No. Answers in your child's own words get full marks when the idea is right and complete. Facts such as dates, names, numbers, units and formulas must be correct, and a teacher can mark a question that needs exact wording, such as a definition. Where it is unclear whether an answer shows the idea, the teacher checks it."),
         ("What do we get on days without a test?", "On a plan: at 9 pm, one question to ask your child and 3 short practice questions from chapters already taught; send your child's answers and they are checked. Once a week, send “mini test” for a 20-minute home test built around your child's own mistakes, checked straight away. To stop the 9 pm message, send “practice off”."),

@@ -23,6 +23,7 @@ export interface Division {
 }
 
 export interface ResultSummary {
+  copy_id?: string;
   subject: string | null;
   total: number;
   max_total: number;

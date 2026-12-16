@@ -58,6 +58,7 @@ export interface Teacher {
   lesson_planner_until?: string | null; // Lesson planner add-on paid until
   logo_path?: string | null;
   display_name?: string | null; // tuition class name shown on reports
+  check_rules?: { on: string[]; custom: string[] } | null; // rules for checking (questions.ts); null = defaults
 }
 
 export interface Student {
@@ -90,6 +91,14 @@ export interface SchemeItem {
   points: string[]; // the ideas that earn marks, in order (not wording the student must copy)
   topic?: string; // chapter or topic, e.g. "Fractions"; used for "taught so far" and practice
   exact?: boolean; // teacher asked for exact wording (definitions, terms the board wants word for word)
+  /** How it is marked: final answer only, each part, steps, each idea, exact words, overall quality (questions.ts). */
+  mark_by?: "final" | "each" | "steps" | "points" | "exact" | "judgement";
+  answer?: string; // expected answer or correct option, e.g. "(b) 7.5 cm", "True", "a-3, b-1, c-4"
+  items?: number; // "each": how many blanks, pairs or parts
+  per_item?: number; // "each": marks for each part
+  word_limit?: number; // "answer in about 50 words"
+  group?: string; // choice group, e.g. "Q3": answer any `attempt` of the questions in the group
+  attempt?: number;
 }
 
 /** What the AI read for one question. */
@@ -108,6 +117,8 @@ export interface QuestionMark {
   good: string; // what was done well
   needs_teacher: boolean;
   reason_for_flag?: string;
+  /** false for an extra answer in a choice question ("answer any 4") that does not count. */
+  counted?: boolean;
 }
 
 export interface MarkingResult {

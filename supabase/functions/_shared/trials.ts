@@ -11,6 +11,16 @@ import { type Board, BOARDS, type MarkingResult, type Subject, SUBJECTS } from "
 import { dayIST } from "./billing.ts";
 import { LESSON_LOOKBACK_DAYS, lessonForClass, type OutlineFn, testedTopics } from "./lessonplan.ts";
 import type { ClassRef, PracticeStore } from "./practice.ts";
+import {
+  CHECK_RULES,
+  cleanRules,
+  cleanTeacherScheme,
+  DEFAULT_RULES,
+  defaultMarkBy,
+  MARK_BY,
+  QUESTION_TYPES,
+  schemeTotal,
+} from "./questions.ts";
 
 export const TRIAL_DAYS = 7;
 export const MAX_STUDENTS = 150;
@@ -328,11 +338,20 @@ function paperView(p: PaperRow, copies: CopyRow[]) {
       q: s.q,
       max: s.max,
       type: s.type,
-      points: s.points.slice(0, 4),
+      mark_by: s.mark_by ?? defaultMarkBy(s.type),
+      question: s.question ?? null,
+      answer: s.answer ?? null,
+      points: s.points.slice(0, 10),
       topic: s.topic ?? null,
       exact: Boolean(s.exact),
+      items: s.items ?? null,
+      per_item: s.per_item ?? null,
+      word_limit: s.word_limit ?? null,
+      group: s.group ?? null,
+      attempt: s.attempt ?? null,
     })) ?? null,
-    scheme_total: scheme ? scheme.reduce((n, s) => n + s.max, 0) : null,
+    scheme_total: scheme ? schemeTotal(scheme) : null,
+    check_rules: p.check_rules ?? null,
     scheme_approved: p.scheme_approved,
     copies: {
       all: copies.filter((c) => c.status !== "cancelled").length,
@@ -464,11 +483,57 @@ export async function classActionFor(
       const scheme = p.scheme.map((s) => {
         const v = Number(maxes[s.q]);
         const item = Number.isFinite(v) && v > 0 && v <= 100 ? { ...s, max: Math.round(v * 2) / 2 } : { ...s };
-        if (s.q in exact) item.exact = exact[s.q] === true;
+        if (s.q in exact) {
+          item.exact = exact[s.q] === true;
+          item.mark_by = item.exact ? "exact" : item.mark_by === "exact" ? defaultMarkBy(item.type) : item.mark_by;
+        }
         return item;
       });
       await repo.updatePaper(p.id, { scheme, scheme_approved: true });
-      return { ok: true, total: scheme.reduce((n, s) => n + s.max, 0) };
+      return { ok: true, total: schemeTotal(scheme) };
+    }
+
+    // ---------- the full question editor and the rules for checking ----------
+    case "question_kinds":
+      return {
+        types: Object.entries(QUESTION_TYPES).map(([key, v]) => ({ key, label: v.label, by: v.by })),
+        mark_by: Object.entries(MARK_BY).map(([key, v]) => ({ key, label: v.label, text: v.help })),
+      };
+    case "scheme_edit": {
+      const p = await ownPaper(t, b.paper_id, d);
+      let scheme;
+      try {
+        scheme = cleanTeacherScheme(b.items);
+      } catch (e) {
+        throw new ClassError(400, (e as Error).message);
+      }
+      await repo.updatePaper(p.id, { scheme, scheme_approved: true });
+      const marked = (await trials.copies(p.id)).filter((c) => c.result && c.status !== "cancelled").length;
+      return { ok: true, total: schemeTotal(scheme), marked };
+    }
+    case "remark": {
+      // Marks this paper's copies again with the edited questions and rules (from the stored readings).
+      const p = await ownPaper(t, b.paper_id, d);
+      const copies = (await trials.copies(p.id)).filter((c) => c.result && c.status !== "cancelled");
+      for (const c of copies) await repo.enqueue("remark_copy", { copy_id: c.id });
+      return { queued: copies.length };
+    }
+    case "rules": {
+      const teacher = await repo.getTeacher(t.teacher_id);
+      const p = b.paper_id ? await ownPaper(t, b.paper_id, d) : null;
+      return {
+        rules: CHECK_RULES,
+        teacher: teacher?.check_rules ?? DEFAULT_RULES,
+        paper: p ? p.check_rules ?? null : null,
+      };
+    }
+    case "rules_save": {
+      const rules = cleanRules(b.rules);
+      if (b.paper_id) {
+        const p = await ownPaper(t, b.paper_id, d);
+        await repo.updatePaper(p.id, { check_rules: b.use_mine === true ? null : rules });
+      } else await repo.updateTeacher(t.teacher_id, { check_rules: rules });
+      return { ok: true, on: rules.on.length + rules.custom.length };
     }
 
     case "scan_start": {

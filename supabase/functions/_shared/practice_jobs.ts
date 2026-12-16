@@ -679,7 +679,9 @@ export async function recordCopyTopics(copy: Copy, paper: Paper | null, scheme: 
   if (!topics.length) return;
   let scope: Scope;
   if (paper?.division_id) scope = { division_id: paper.division_id };
-  else if (paper) scope = { teacher_id: paper.teacher_id, standard: paper.standard ? String(paper.standard) : null };
+  else if (paper?.teacher_id) {
+    scope = { teacher_id: paper.teacher_id, standard: paper.standard ? String(paper.standard) : null };
+  } // a parent's own paper: what the child has been taught
   else if (copy.student_id) scope = { student_id: copy.student_id };
   else return;
   try {

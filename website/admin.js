@@ -487,13 +487,75 @@
     }
   });
 
+  // ---------- parents who signed up on the website ----------
+  const PLAN_NAMES = { s_four: "Basic", s_all: "Complete", s_yearly: "Yearly", d_four: "Degree Basic", d_all: "Degree Complete", d_yearly: "Degree Yearly" };
+  const cls = (st) => (st ? (st.standard ? `Std ${st.standard}` : st.standard_label || "") : "");
+  const who = (p) => { const c = p && p.contacts; return c ? `${esc(c.name || "")} <small class="muted">+${esc(String(c.wa_id || "").replace(/^web:/, ""))}</small>` : ""; };
+  async function parentsBox() {
+    const r = await call("parents_overview");
+    const pending = r.links.filter((x) => x.status === "pending");
+    const done = r.links.filter((x) => x.status !== "pending").slice(0, 10);
+    const openPlans = r.plans.filter((x) => !x.handled_at);
+    const groups = new Map();
+    for (const l of r.leads) {
+      for (const [kind, name, area] of [["School", l.school_name, l.school_area], ["Tuition", l.tuition_name, l.tuition_area]]) {
+        if (!name) continue;
+        const key = `${kind}|${name.toLowerCase().replace(/\s+/g, " ").trim()}`;
+        const g = groups.get(key) || { kind, name, areas: new Set(), rows: [] };
+        if (area) g.areas.add(area);
+        g.rows.push(l);
+        groups.set(key, g);
+      }
+    }
+    const lead = [...groups.values()].sort((a, b) => b.rows.length - a.rows.length);
+    $("#parentsBox").innerHTML = `
+      <h3>Asking to link to a class (${pending.length})</h3>
+      ${pending.length ? `<table><tr><th>Parent</th><th>Child</th><th>Class</th><th>Roll</th><th></th></tr>${pending.map((x) => `<tr>
+        <td>${who(x.parents)}</td><td>${esc((x.own && x.own.display_name) || "")} <small class="muted">${esc(cls(x.own))}</small></td><td>${esc(x.target_label || "")}</td>
+        <td><input value="${esc(x.roll_no)}" data-roll="${x.id}" style="width:80px" aria-label="Roll number"></td>
+        <td><div class="row"><button class="btn go" data-link-ok="${x.id}">Approve</button><button class="btn warn" data-link-no="${x.id}">Not this class</button></div></td></tr>`).join("")}</table>` : `<p class="muted">None waiting.</p>`}
+      ${done.length ? `<details><summary class="muted">Decided recently</summary><table>${done.map((x) => `<tr><td>${who(x.parents)}</td><td>${esc((x.own && x.own.display_name) || "")}</td><td>${esc(x.target_label || "")} · roll ${esc(x.roll_no)}</td><td><span class="tag${x.status === "approved" ? "" : " off"}">${esc(x.status)}</span></td></tr>`).join("")}</table></details>` : ""}
+      <h3 style="margin-top:18px">Asking for a plan (${openPlans.length})</h3>
+      ${openPlans.length ? `<table><tr><th>Parent</th><th>Child</th><th>Plan</th><th>Asked</th><th></th></tr>${openPlans.map((x) => `<tr>
+        <td>${who(x.parents)}</td><td>${esc((x.students && x.students.display_name) || "")} <small class="muted">${esc(cls(x.students))}</small></td><td>${esc(PLAN_NAMES[x.plan] || x.plan)}</td><td>${esc(day(x.created_at))}</td>
+        <td><div class="row"><button class="btn alt" data-open-person="${x.parents && x.parents.contact_id}">Open (give the plan there)</button>
+          ${x.parents && x.parents.contacts ? `<a class="btn alt" target="_blank" rel="noopener" href="https://wa.me/${esc(String(x.parents.contacts.wa_id).replace(/^web:/, ""))}?text=${encodeURIComponent(`Hello from Flairbary! Here is the payment link for the ${PLAN_NAMES[x.plan] || ""} plan: `)}">WhatsApp</a>` : ""}
+          <button class="btn alt" data-plan-done="${x.id}">Done</button></div></td></tr>`).join("")}</table>` : `<p class="muted">None waiting.</p>`}
+      <h3 style="margin-top:18px">Schools and classes parents named (${lead.length})</h3>
+      ${lead.length ? `<table><tr><th></th><th>Name</th><th>Area</th><th>Families</th></tr>${lead.slice(0, 80).map((g) => `<tr><td><span class="tag">${g.kind}</span></td>
+        <td><details><summary><b>${esc(g.name)}</b></summary>${g.rows.map((l) => `<div class="muted" style="font-size:14px">${who(l.parents)} · ${esc((l.students && l.students.display_name) || "")} ${esc(cls(l.students))}${g.kind === "Tuition" && l.tuition_teacher ? ` · teacher ${esc(l.tuition_teacher)}` : ""}${g.kind === "Tuition" && l.tuition_phone ? ` · +${esc(l.tuition_phone)}` : ""}</div>`).join("")}</details></td>
+        <td>${esc([...g.areas].slice(0, 3).join(", "))}</td><td><b>${g.rows.length}</b></td></tr>`).join("")}</table>` : `<p class="muted">No parents yet.</p>`}`;
+  }
+  $("#parentsBox").addEventListener("click", async (e) => {
+    const ok = e.target.closest("[data-link-ok]");
+    const no = e.target.closest("[data-link-no]");
+    const pd = e.target.closest("[data-plan-done]");
+    const op = e.target.closest("[data-open-person]");
+    if (ok) {
+      const roll = ($(`[data-roll="${ok.dataset.linkOk}"]`) || {}).value;
+      if (!confirm("Approve? Have you checked with the class that this child is in it with this roll number?")) return;
+      await act("link_decide", { id: ok.dataset.linkOk, approve: true, roll }, "Linked");
+      parentsBox();
+    } else if (no) {
+      const note = prompt("Why not? (optional, for our notes)") ?? "";
+      await act("link_decide", { id: no.dataset.linkNo, approve: false, note }, "Marked as not linked");
+      parentsBox();
+    } else if (pd) {
+      await act("plan_request_done", { id: pd.dataset.planDone }, "Marked as done");
+      parentsBox();
+    } else if (op && op.dataset.openPerson) {
+      person(op.dataset.openPerson);
+      $("#detail").scrollIntoView({ behavior: "smooth" });
+    }
+  });
+
   async function open() {
     $("#login").hidden = true;
     $("#app").hidden = false;
     $("#out").hidden = false;
     try {
       await overview();
-      await Promise.all([trials(), admins()]);
+      await Promise.all([trials(), admins(), parentsBox()]);
     } catch (e) {
       if (e.message !== "signed out") toast(e.message, true);
     }

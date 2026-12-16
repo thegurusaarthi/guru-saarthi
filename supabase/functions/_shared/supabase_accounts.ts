@@ -154,6 +154,7 @@ export class SupabaseAccounts implements Accounts {
       );
     if (excludeCopyId) q = q.neq("id", excludeCopyId);
     const rows = must(await q) as unknown as {
+      id: string;
       subject: string | null;
       subject_name: string | null;
       total: number;
@@ -165,6 +166,7 @@ export class SupabaseAccounts implements Accounts {
       papers: { subject: string | null; subject_name: string | null } | null;
     }[];
     return rows.slice(0, limit).map((r): ResultSummary => ({
+      copy_id: r.id,
       drive_file_id: r.drive_file_id,
       drive_name: r.drive_name,
       // Copies a teacher sends carry the subject on their question paper.

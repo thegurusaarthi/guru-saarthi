@@ -52,7 +52,8 @@
       <div id="pane-main">
         <div class="seg" role="tablist" aria-label="Sign in or create an account">
           <button role="tab" id="tab-in" aria-selected="true" aria-controls="form-in">Sign in</button>
-          <button role="tab" id="tab-up" aria-selected="false" aria-controls="form-up">New teacher account</button>
+          <button role="tab" id="tab-pa" aria-selected="false" aria-controls="form-pa">New parent</button>
+          <button role="tab" id="tab-up" aria-selected="false" aria-controls="form-up">New teacher</button>
         </div>
 
         <form class="form" id="form-in" role="tabpanel" aria-labelledby="tab-in" novalidate>
@@ -63,9 +64,41 @@
           <button class="btn" type="submit" id="in-go">Sign in</button>
           <div class="help-box">
             <h3>First time here, or forgot your password?</h3>
-            <p>Parents, school teachers and Principals get a link to set their password. Send <b>login</b> to Flairbary on WhatsApp, or ask your school or us for a link.</p>
+            <p>Already on Flairbary through your child's class, or a school teacher or Principal? Send <b>login</b> to Flairbary on WhatsApp for a link to set your password, or ask us.</p>
             <p><a href="mailto:help@flairbary.in?subject=Flairbary%20sign-in%20link">help@flairbary.in</a> · +91 98205 43299</p>
           </div>
+        </form>
+
+        <form class="form" id="form-pa" role="tabpanel" aria-labelledby="tab-pa" hidden novalidate>
+          <div><h2>Check your child's tests</h2><p class="lead">Upload the question paper and your child's answers; Flairbary marks them question by question. Works whether or not the school uses Flairbary.</p></div>
+          <label class="field">Your name<input name="name" autocomplete="name" required maxlength="60"></label>
+          <div class="row2">
+            <label class="field">Mobile number<input name="phone" type="tel" autocomplete="tel" inputmode="tel" required placeholder="98200 12345"></label>
+            <label class="field">Email<input name="email" type="email" autocomplete="email" required></label>
+          </div>
+          <label class="field">Password <small>at least 8 characters</small><span class="pw"><input id="pa-pw" type="password" name="password" autocomplete="new-password" required minlength="8"><button type="button" data-show="pa-pw">Show</button></span></label>
+          <fieldset class="kidset"><legend>Your child</legend>
+            <div class="row2">
+              <label class="field">First name<input name="child_name" required maxlength="40" autocomplete="off"></label>
+              <label class="field">Class<select name="standard"><option value="">Choose</option><option value="5">Std 5</option><option value="6">Std 6</option><option value="7">Std 7</option><option value="8">Std 8</option><option value="9">Std 9</option><option value="10">Std 10</option><option value="11">Std 11</option><option value="12">Std 12</option><option value="degree">Degree college</option></select></label>
+            </div>
+            <label class="field" id="pa-course" hidden>Course and year<input name="course" placeholder="FY BCom" maxlength="40"></label>
+            <div class="row2">
+              <label class="field">Board<select name="board"><option value="STATE">State board</option><option value="CBSE">CBSE</option><option value="ICSE">ICSE</option></select></label>
+              <label class="field">Medium<select name="medium"><option>English</option><option>Marathi</option><option>Hindi</option><option>Semi-English</option><option>Other</option></select></label>
+            </div>
+            <label class="field">School or college<input name="school_name" required maxlength="100" placeholder="Name of the school or college"></label>
+            <label class="field">Area or town<input name="school_area" maxlength="80" placeholder="Chembur, Mumbai"></label>
+            <label class="field">Tuition class <small>optional</small><input name="tuition_name" maxlength="100"></label>
+            <div class="row2">
+              <label class="field">Tuition teacher <small>optional</small><input name="tuition_teacher" maxlength="60"></label>
+              <label class="field">Tuition area <small>optional</small><input name="tuition_area" maxlength="80"></label>
+            </div>
+          </fieldset>
+          <label class="check"><input type="checkbox" name="agree"> <span>I am this child's parent or legal guardian. I agree to the <a href="/terms.html" target="_blank">Terms</a> and the <a href="/privacy.html" target="_blank">Privacy Policy</a>, and that Flairbary checks my child's answer copies and reports to me.</span></label>
+          <p class="err" id="pa-err" role="alert"></p>
+          <button class="btn" type="submit" id="pa-go">Create my account</button>
+          <p class="fine">Plans start at ₹169 a month. Checking tests yourself: 10 a month on Basic, 25 on Complete and Yearly. You choose a plan after signing up.</p>
         </form>
 
         <form class="form" id="form-up" role="tabpanel" aria-labelledby="tab-up" hidden novalidate>

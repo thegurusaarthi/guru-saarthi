@@ -44,19 +44,45 @@
   });
 
   // Tabs.
-  function tab(which) {
-    const up = which === "up";
-    $("#tab-in").setAttribute("aria-selected", String(!up));
-    $("#tab-up").setAttribute("aria-selected", String(up));
-    $("#form-in").hidden = up;
-    $("#form-up").hidden = !up;
-    (up ? $("#form-up [name=name]") : $("#in-id")).focus();
-    history.replaceState(null, "", up ? "#new" : location.pathname + location.search);
+  const TABS = ["in", "pa", "up"];
+  let cur = "in";
+  function tab(which, focus = true) {
+    cur = which;
+    for (const t of TABS) {
+      $(`#tab-${t}`).setAttribute("aria-selected", String(t === which));
+      $(`#form-${t}`).hidden = t !== which;
+    }
+    if (focus) (which === "in" ? $("#in-id") : $(`#form-${which} [name=name]`)).focus();
+    history.replaceState(null, "", which === "up" ? "#new" : which === "pa" ? "#parent" : location.pathname + location.search);
   }
-  $("#tab-in").addEventListener("click", () => tab("in"));
-  $("#tab-up").addEventListener("click", () => tab("up"));
+  for (const t of TABS) $(`#tab-${t}`).addEventListener("click", () => tab(t));
   $(".seg").addEventListener("keydown", (e) => {
-    if (e.key === "ArrowRight" || e.key === "ArrowLeft") tab($("#tab-in").getAttribute("aria-selected") === "true" ? "up" : "in");
+    const k = TABS.indexOf(cur);
+    if (e.key === "ArrowRight") tab(TABS[(k + 1) % 3]);
+    if (e.key === "ArrowLeft") tab(TABS[(k + 2) % 3]);
+  });
+  $("#form-pa [name=standard]").addEventListener("change", (e) => ($("#pa-course").hidden = e.target.value !== "degree"));
+
+  $("#form-pa").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    const err = $("#pa-err");
+    err.textContent = "";
+    const v = (n) => f.elements[n].value.trim();
+    const std = v("standard");
+    const body = {
+      name: v("name"), phone: v("phone"), email: v("email"), password: f.elements.password.value, agree: f.elements.agree.checked,
+      child: { child_name: v("child_name"), standard: std === "degree" ? null : Number(std) || null, course: std === "degree" ? v("course") : "", board: v("board"), medium: v("medium"),
+        school_name: v("school_name"), school_area: v("school_area"), tuition_name: v("tuition_name"), tuition_teacher: v("tuition_teacher"), tuition_area: v("tuition_area") },
+    };
+    const miss = !body.name ? "Enter your name." : !body.phone ? "Enter your mobile number." : !body.email ? "Enter your email." : body.password.length < 8 ? "Use at least 8 characters for the password."
+      : !body.child.child_name ? "Enter your child's first name." : !std ? "Choose your child's class." : std === "degree" && !body.child.course ? "Type the course and year." : !body.child.school_name ? "Enter your child's school or college."
+      : !body.agree ? "Please confirm you are the child's parent or guardian." : "";
+    if (miss) { err.textContent = miss; return; }
+    const btn = $("#pa-go");
+    busy(btn, true, "Creating your account…");
+    try { done(await call("signup_parent", body)); }
+    catch (x) { err.textContent = x.message; busy(btn, false); }
   });
 
   $("#form-in").addEventListener("submit", async (e) => {
@@ -127,6 +153,7 @@
       // Already signed in on this device: go straight in (the app sends people back here if the session ended).
       call("me", { s: store.get() }).then(() => location.replace(next())).catch(() => store.set(null));
     }
-    if (location.hash === "#new") tab("up");
+    if (location.hash === "#new") tab("up", false);
+    if (location.hash === "#parent") tab("pa", false);
   }
 })();

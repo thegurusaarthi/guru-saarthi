@@ -21,6 +21,8 @@ import { authUrl, type DriveSettings } from "./drive.ts";
 import { createTrial, endTrial, extendTrial, listTrials, type TrialDeps, trialLink } from "./trials.ts";
 import { SupabaseUsers } from "./supabase_users.ts";
 import { newLoginLink } from "./user_auth.ts";
+import { approveLink, type LinkRequest } from "./parent_api.ts";
+import { SupabaseAccounts } from "./supabase_accounts.ts";
 
 export { AdminError };
 
@@ -136,7 +138,7 @@ export async function adminAction(token: string, action: string, b: Record<strin
       const parentsOf = students.length
         ? must(
           await db.from("parent_students").select(
-            "student_id, parents(contact_id, contacts(id, wa_id, name, role, ui_lang))",
+            "student_id, parents!parent_students_parent_id_fkey(contact_id, contacts(id, wa_id, name, role, ui_lang))",
           )
             .in("student_id", students.map((x) => x.id)),
         ) as unknown as { student_id: string; parents: { contacts: Record<string, unknown> | null } | null }[]
@@ -182,7 +184,7 @@ export async function adminAction(token: string, action: string, b: Record<strin
         out.children = must(
           await db.from("parent_students")
             .select(
-              "student_id, subjects, course_subjects, keep_year, free_report_used, child_ref, students(id, roll_no, display_name, standard, standard_label, teacher_id, division_id)",
+              "student_id, subjects, course_subjects, keep_year, free_report_used, child_ref, students!parent_students_student_id_fkey(id, roll_no, display_name, standard, standard_label, teacher_id, division_id)",
             ).eq("parent_id", parent.id),
         );
         out.subscriptions = must(
@@ -450,6 +452,80 @@ export async function adminAction(token: string, action: string, b: Record<strin
         days_left: out.trial.days_left,
       });
       return out;
+    }
+    // ---------- parents who signed up on the website ----------
+    case "parents_overview": {
+      const links = must(
+        await db.from("link_requests").select(
+          "id, parent_id, own_student_id, target_kind, target_id, target_label, roll_no, status, note, created_at, decided_at, own:students!link_requests_own_student_id_fkey(display_name, standard, standard_label), parents(contacts(name, wa_id))",
+        ).order("created_at", { ascending: false }).limit(60),
+      );
+      const plans = must(
+        await db.from("plan_requests").select(
+          "id, plan, created_at, handled_at, student_id, students(display_name, standard, standard_label), parents(contact_id, contacts(name, wa_id))",
+        ).order("created_at", { ascending: false }).limit(60),
+      );
+      const leads = must(
+        await db.from("child_details").select(
+          "school_name, school_area, medium, tuition_name, tuition_teacher, tuition_area, tuition_phone, created_at, students(display_name, standard, standard_label), parents(contact_id, contacts(name, wa_id))",
+        ).order("created_at", { ascending: false }).limit(500),
+      );
+      return { links, plans, leads };
+    }
+    case "link_decide": {
+      const rid = id(b.id, "request");
+      const r = must(await db.from("link_requests").select("*").eq("id", rid).maybeSingle()) as
+        | (LinkRequest & { status: string })
+        | null;
+      if (!r) throw new AdminError(404, "not found");
+      if (r.status !== "pending") throw new AdminError(409, "This request was already decided.");
+      if (b.approve !== true) {
+        must(
+          await db.from("link_requests").update({
+            status: "rejected",
+            note: text(b.note, 200),
+            decided_at: now.toISOString(),
+            decided_by: `admin:${me.id}`,
+          }).eq("id", rid),
+        );
+        await log(db, me.id, "link_reject", `parent:${r.parent_id}`, { request: rid });
+        return { ok: true };
+      }
+      const own = must(
+        await db.from("students").select("display_name, board, standard, standard_label").eq("id", r.own_student_id)
+          .single(),
+      ) as { display_name: string | null; board: null; standard: number | null; standard_label: string | null };
+      const roll = text(b.roll, 12) ?? r.roll_no;
+      const out = await approveLink(
+        { ...r, roll_no: roll },
+        own,
+        { repo: td.repo, accounts: new SupabaseAccounts(db), now },
+        async (parentId, studentId, coveredBy) => {
+          must(
+            await db.from("parent_students").update({ covered_by: coveredBy }).eq("parent_id", parentId).eq(
+              "student_id",
+              studentId,
+            ),
+          );
+        },
+      );
+      must(
+        await db.from("link_requests").update({
+          status: "approved",
+          roll_no: roll,
+          linked_student_id: out.student_id,
+          note: text(b.note, 200),
+          decided_at: now.toISOString(),
+          decided_by: `admin:${me.id}`,
+        }).eq("id", rid),
+      );
+      await log(db, me.id, "link_approve", `parent:${r.parent_id}`, { request: rid, student: out.student_id });
+      return { ok: true };
+    }
+    case "plan_request_done": {
+      const rid = id(b.id, "request");
+      must(await db.from("plan_requests").update({ handled_at: now.toISOString() }).eq("id", rid));
+      return { ok: true };
     }
     case "login_link": {
       // A one-time link (7 days) for a teacher, parent, Principal or Head of Department to set their password.

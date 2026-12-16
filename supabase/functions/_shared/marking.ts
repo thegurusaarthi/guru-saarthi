@@ -2,6 +2,7 @@
 // The answer key is never shown while reading, so the AI cannot "see" a correct answer
 // in handwriting that does not contain it.
 
+import { cleanItem, conventionsText, QUESTION_TYPES, ruleOn, type RulesChoice, rulesText } from "./questions.ts";
 import type { AIProvider, ImagePart } from "./ai.ts";
 import { type Agreement, compareReadings } from "./compare.ts";
 import type { Correction } from "./repo.ts";
@@ -110,6 +111,8 @@ export interface MarkContext {
   memory: Correction[]; // similar past corrections
   teacherRules: string[];
   confirmTypes?: Set<string>;
+  /** The teacher's rules for checking (null = the defaults). */
+  checkRules?: RulesChoice | null;
 }
 
 interface RawMark {
@@ -153,6 +156,7 @@ export async function markCopy(ai: AIProvider, ctx: MarkContext): Promise<Markin
     ).join("\n")
     : "None yet.";
   const rules = ctx.teacherRules.length ? ctx.teacherRules.map((r) => `- ${r}`).join("\n") : "None yet.";
+  const checking = rulesText(ctx.checkRules).map((r) => `- ${r}`).join("\n");
   const board = ctx.board === "STATE" ? "Maharashtra State Board" : ctx.board ?? "the school's board";
 
   const raw = await ai.json<RawMarking>({
@@ -160,12 +164,14 @@ export async function markCopy(ai: AIProvider, ctx: MarkContext): Promise<Markin
     purpose: "mark",
     system: `You are an experienced ${board} examiner for Std ${ctx.standard ?? "5-12"} ${
       ctx.subject ?? ""
-    }. You mark for understanding: students write answers in their own words, so the marking scheme lists the ideas each answer needs, not words to match. You give step marks the way board examiners do, use only whole or half marks, and never give more than the maximum. You mark only what the student wrote (the transcription), never what they probably meant. Write feedback in simple English for a parent.`,
+    }. You mark each question the way its "mark_by" says: objective questions on the final answer only and numericals on their steps; for written answers you mark for understanding, in the student's own words. You use only whole or half marks and never give more than the maximum. You mark only what the student wrote (the transcription), never what they probably meant. Write feedback in simple English for a parent.`,
     prompt: [
-      `Marking scheme (JSON). "points" are the ideas that earn marks; "exact": true means the teacher wants exact wording for that question:\n${
+      `Marking scheme (JSON). "points" are the ideas or steps that earn marks, "type" is the kind of question and "mark_by" says how it is marked:\n${
         JSON.stringify(ctx.scheme)
       }`,
+      conventionsText(ctx.scheme),
       MARKING_RULES,
+      `Rules for checking chosen by the teacher. Follow them; where one conflicts with the general guidance above, the teacher's rule wins:\n${checking}`,
       `Student's answers as transcribed (JSON; [?] = unreadable word):\n${JSON.stringify(ctx.readings)}`,
       `Past corrections by teachers for similar questions. Follow them where they apply:\n${memoryText}`,
       `This teacher's marking preferences:\n${rules}`,
@@ -181,12 +187,14 @@ export async function markCopy(ai: AIProvider, ctx: MarkContext): Promise<Markin
 /** Clamp, round, and decide which questions need the teacher. Exported for tests. */
 export function finaliseMarks(raw: RawMarking, ctx: MarkContext): MarkingResult {
   const confirm = ctx.confirmTypes ?? DEFAULT_CONFIRM_TYPES;
+  const halves = ruleOn(ctx.checkRules, "half_marks");
+  const round = (n: number) => (halves ? roundHalf(n) : Math.round(n));
   const agreeByQ = new Map(ctx.agreement.map((a) => [a.q.toLowerCase(), a]));
   const rawByQ = new Map(raw.marks.map((m) => [String(m.q).toLowerCase(), m]));
 
   const marks: QuestionMark[] = ctx.scheme.map((item) => {
     const r = rawByQ.get(item.q.toLowerCase());
-    const awarded = r ? Math.max(0, Math.min(item.max, roundHalf(Number(r.awarded) || 0))) : 0;
+    const awarded = r ? Math.max(0, Math.min(item.max, round(Number(r.awarded) || 0))) : 0;
     const confidence = r ? Math.max(0, Math.min(1, Number(r.confidence) || 0)) : 0;
     const agree = agreeByQ.get(item.q.toLowerCase());
     let reason: string | undefined;
@@ -194,7 +202,10 @@ export function finaliseMarks(raw: RawMarking, ctx: MarkContext): MarkingResult 
     else if (agree?.illegible) reason = "illegible";
     else if (agree && !agree.agree && awarded > 0) reason = "two readings disagree";
     else if (confidence < CONFIDENCE_FLOOR) reason = "low confidence";
-    else if (confirm.has(item.type) || (ctx.subject === "sanskrit" && item.type === "translation")) {
+    else if (
+      confirm.has(item.type) || item.mark_by === "judgement" ||
+      (ctx.subject === "sanskrit" && item.type === "translation")
+    ) {
       reason = "question type in teacher-confirm mode";
     }
     return {
@@ -208,13 +219,41 @@ export function finaliseMarks(raw: RawMarking, ctx: MarkContext): MarkingResult 
       reason_for_flag: reason,
     };
   });
-  const total = marks.reduce((s, m) => s + m.awarded, 0);
-  const max_total = marks.reduce((s, m) => s + m.max, 0);
+  // Choice questions ("answer any 4 of these 5"): only the best (or the first answered) count.
+  const best = ruleOn(ctx.checkRules, "choice_best");
+  const answered = new Set(
+    (ctx.readings ?? []).filter((r) => r.text.trim() && !/^\[?(blank|none|not answered)\]?$/i.test(r.text.trim()))
+      .map((r) => r.q.toLowerCase()),
+  );
+  const groups = new Map<string, { attempt: number; idx: number[] }>();
+  ctx.scheme.forEach((it, k) => {
+    if (!it.group || !it.attempt) return;
+    const g = groups.get(it.group) ?? { attempt: it.attempt, idx: [] };
+    g.idx.push(k);
+    groups.set(it.group, g);
+  });
+  for (const g of groups.values()) {
+    const isAns = (k: number) => answered.has(ctx.scheme[k].q.toLowerCase());
+    const order = best
+      ? [...g.idx].sort((a, b) => marks[b].awarded - marks[a].awarded || a - b)
+      : [...g.idx].sort((a, b) => Number(!isAns(a)) - Number(!isAns(b)) || a - b);
+    order.slice(g.attempt).forEach((k) => {
+      marks[k].counted = false;
+      marks[k].needs_teacher = false;
+    });
+  }
+  const counted = marks.filter((m) => m.counted !== false);
+  let total = counted.reduce((s, m) => s + m.awarded, 0);
+  if (ruleOn(ctx.checkRules, "round_total")) total = Math.ceil(total);
+  let max_total = marks.filter((_, k) => !ctx.scheme[k].group || !ctx.scheme[k].attempt).reduce((s, m) => s + m.max, 0);
+  for (const g of groups.values()) {
+    max_total += g.idx.map((k) => marks[k].max).sort((a, b) => b - a).slice(0, g.attempt).reduce((a, b) => a + b, 0);
+  }
   return {
     marks,
     total,
     max_total,
-    needs_teacher: marks.some((m) => m.needs_teacher),
+    needs_teacher: marks.some((m) => m.needs_teacher && m.counted !== false),
     handwriting_score: Math.max(1, Math.min(5, Math.round(Number(raw.handwriting_score) || 3))),
     weakest_topic: raw.weakest_topic ?? "",
     practice_questions: (raw.practice_questions ?? []).slice(0, 3),
@@ -231,6 +270,7 @@ export interface PipelineInput {
   scheme: SchemeItem[];
   handwritingNotes: string[];
   teacherRules: string[];
+  checkRules?: RulesChoice | null;
   findMemory: (item: SchemeItem) => Promise<Correction[]>;
 }
 
@@ -276,6 +316,7 @@ export async function runPipeline(ai: AIProvider, input: PipelineInput): Promise
     agreement,
     memory: memory.slice(0, 6),
     teacherRules: input.teacherRules,
+    checkRules: input.checkRules,
   });
   return { status: result.needs_teacher ? "needs_teacher" : "done", readingA, readingB, agreement, result };
 }
@@ -306,7 +347,13 @@ export async function draftScheme(
         ? `The next ${keyPages.length} image(s) are the teacher's answer key. Use it for the ideas and facts each answer needs and for the marks; students will write in their own words, so turn each model answer into its points rather than copying its sentences.`
         : "There is no answer key; write the expected points yourself.",
       'Identify board ("STATE", "CBSE" or "ICSE", or null), standard (5-12 or null), subject (one of english, hindi, marathi, sanskrit, science, maths, history, geography; or null) and a short title.',
-      'For every question return {"q": label as printed, "max": marks, "type": one of mcq, short, long, numerical, diagram, map, construction, essay, grammar, translation, "question": question text, "topic": the chapter or topic it tests in 2 to 5 words, "exact": true only for definitions or terms the board expects word for word (otherwise false), "points": ordered list of the ideas that earn marks, each written as the idea (not a sentence to copy) and ending with its marks like "(1)"}.',
+      'Read every question and sub-question separately: Q1 (A) 1, Q1 (A) 2, Q1 (B) i and so on are separate items, each with its own marks as printed (marks are often in brackets at the right, or given once for a whole set, like "(5 × 1 = 5)").',
+      `Decide what kind each one is. "type" is one of: ${
+        Object.entries(QUESTION_TYPES).map(([k, v]) => `${k} (${v.label})`).join(", ")
+      }.`,
+      'Decide how it is marked. "mark_by" is one of: final (only the final answer or chosen option counts; for MCQ, true or false, fill in the blank, one word, complete the pair, odd one out, most grammar), each (each blank, pair, label or part earns its own marks; for match the columns, map work, a set of blanks given as one question; also give "items" = number of parts and "per_item" = marks for each), steps (method marks then the answer; numericals, constructions), points (each idea earns marks; one sentence, give reasons, answer in brief, long answers, diagrams), exact (exact textbook words; definitions and terms), judgement (overall quality; essays, letters, stories, writing tasks).',
+      'For each item return {"q": label as printed, e.g. "1(A)(i)", "max": marks, "type", "mark_by", "question": the question text (for MCQ include the options), "answer": the correct option or expected short answer when it is known from the key or certain (for match the columns, the pairs like "a-3, b-1"), "items" and "per_item" for mark_by each, "word_limit" when the question says "in about N words", "topic": the chapter or topic in 2 to 5 words, "points": ordered list of the ideas or steps that earn marks, each ending with its marks like "(1)" (for final-answer questions, one point: the answer)}.',
+      'Choice questions: when the paper says "Solve any 4" or "Attempt any two" for a set of sub-questions, give each of those items "group": the question label (e.g. "Q3") and "attempt": how many to answer.',
       'Return JSON {"board", "standard", "subject", "title", "items": [...]}.',
     ].join("\n"),
     images: [...questionPages, ...keyPages],
@@ -314,15 +361,7 @@ export async function draftScheme(
   return { ...d, items: cleanScheme(d.items ?? []) };
 }
 
-/** Tidies AI scheme items: whole or half marks, a short topic, and "exact" only when explicitly true. */
+/** Tidies AI scheme items: known kinds and conventions, whole or half marks, a short topic (see questions.ts). */
 export function cleanScheme(items: SchemeItem[]): SchemeItem[] {
-  return items.map((i) => ({
-    q: String(i.q),
-    max: roundHalf(Number(i.max) || 0),
-    type: String(i.type ?? "short"),
-    ...(i.question ? { question: String(i.question) } : {}),
-    points: (i.points ?? []).map(String),
-    ...(i.topic ? { topic: String(i.topic).trim().slice(0, 60) } : {}),
-    exact: i.exact === true,
-  }));
+  return (items ?? []).map((i) => cleanItem(i as unknown as Record<string, unknown>)).filter((i) => i.max > 0);
 }

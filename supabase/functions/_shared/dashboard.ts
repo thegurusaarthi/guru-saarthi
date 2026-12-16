@@ -105,6 +105,7 @@ export async function parentDashboard(parentId: string, d: DashboardDeps) {
       name: l.student.display_name ?? `Roll ${l.student.roll_no}`,
       class: l.student.standard_label ?? (l.student.standard ? `Std ${l.student.standard}` : ""),
       results: (await Promise.all(results.map(async (r) => ({
+        copy_id: r.copy_id ?? null,
         date: r.created_at.slice(0, 10),
         subject: r.subject,
         total: r.total,
@@ -130,6 +131,6 @@ export async function parentDashboard(parentId: string, d: DashboardDeps) {
     kind: "parent" as const,
     locked: false,
     generated_at: d.now.toISOString(),
-    children: children.map(({ key: _key, ...c }) => c),
+    children: children.map(({ key, ...c }) => ({ id: key, ...c })),
   };
 }

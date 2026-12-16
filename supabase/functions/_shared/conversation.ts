@@ -1,6 +1,7 @@
 // WhatsApp conversation engine: sign-up for teachers and parents, copy intake, corrections.
 // Pure logic over the Repo and MediaStore interfaces; returns the messages to send.
 
+import { defaultMarkBy } from "./questions.ts";
 import { type Accounts, type Division, hashToken, newToken } from "./accounts.ts";
 import { SCAN_LINK_DAYS, type ScanStore } from "./scan_api.ts";
 import {
@@ -1340,6 +1341,7 @@ async function teacherPracticeCommand(
     const item = paper.scheme.find((i) => i.q.toLowerCase().replace(/^q\.?\s*/, "") === q);
     if (!item) return [text(to, t(lang, "exact_usage"))];
     item.exact = !item.exact;
+    item.mark_by = item.exact ? "exact" : item.mark_by === "exact" ? defaultMarkBy(item.type) : item.mark_by;
     await deps.repo.updatePaper(paper.id, { scheme: paper.scheme });
     return [text(to, t(lang, "exact_set", { q: item.q.replace(/^q\.?\s*/i, ""), state: item.exact ? "ON" : "OFF" }))];
   }

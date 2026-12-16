@@ -56,8 +56,8 @@
   .status.warn { background: rgba(222,59,59,.9); }
   .status.ok { background: rgba(7,123,144,.95); }
   .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
-  .flash.on { animation: flash .35s ease-out; }
-  @keyframes flash { from { opacity: .55; } to { opacity: 0; } }
+  .flash.on { animation: flash .3s ease-out; }
+  @keyframes flash { 0% { opacity: .9; } 100% { opacity: 0; } }
   .who { position: absolute; left: 12px; right: 12px; bottom: 136px; display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-radius: 16px;
     background: rgba(241,251,252,.96); color: var(--sea); box-shadow: 0 10px 30px rgba(0,0,0,.35); transform: translateY(20px); opacity: 0; transition: .3s; }
   .who.on { transform: none; opacity: 1; }
@@ -97,7 +97,7 @@
       <ol class="how">
         <li><b>1</b><span>Put the phone on a stand, or rest it on a steel glass, with the camera looking down at the desk.</span></li>
         <li><b>2</b><span>Lay the first copy under it, front page up. Students write their name and roll number there; that is how copies are sorted.</span></li>
-        <li><b>3</b><span>Turn the pages. Each page is captured on its own when it lies still. You will hear a soft beep.</span></li>
+        <li><b>3</b><span>Turn the pages. Each page is taken by itself as soon as it settles: you'll hear a camera click and see a flash. Press <b style="font:inherit;color:inherit">Finish</b> when the last copy is done.</span></li>
       </ol>
       <div class="mode" role="group" aria-label="Pages in each photo">
         <button type="button" data-mode="1" aria-pressed="true"><svg viewBox="0 0 44 30" aria-hidden="true"><rect x="13" y="2" width="18" height="26" rx="2" fill="none" stroke="currentColor" stroke-width="2"/></svg>One page<span>Loose sheets</span></button>
@@ -120,7 +120,7 @@
     <span class="lbl" id="label2"></span>
     <span class="count" id="pages">0<small>pages</small></span>
     <span class="net" id="net"></span>
-    <button class="done" id="finish">Done</button>
+    <button class="done" id="finish">Finish</button>
   </div>
   <div class="status" id="status" role="status" aria-live="polite">Starting camera…</div>
   <div class="last" id="last"></div>
@@ -147,7 +147,8 @@
     <p id="endText">pages. Keep this page open until it says done.</p>
     <div class="bar"><i id="endBar"></i></div>
     <p class="small" id="endNote"></p>
-    <button class="secondary" id="back" hidden>Back to the camera</button>
+    <button class="primary" id="close" hidden>Close the scanner</button>
+    <button class="secondary" id="back" hidden>Scan more pages</button>
   </div>
 </section>
 

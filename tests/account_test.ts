@@ -16,6 +16,7 @@ import { MemoryScans } from "./memory_scan.ts";
 import { MemoryPractice } from "./memory_practice.ts";
 import { MemTrials } from "./memory_trials.ts";
 import { MemoryUsers } from "./memory_users.ts";
+import { MemoryParents } from "./memory_parents.ts";
 
 const NOW = new Date("2026-12-17T10:00:00Z");
 const assertRejects = (fn: () => Promise<unknown>, cls?: unknown) => rejects(fn, cls as never) as Promise<void>;
@@ -34,6 +35,7 @@ function setup(now = NOW) {
     scans,
     trials,
     users,
+    parents: new MemoryParents(repo, () => clock.now),
     practice,
     ip,
     now: clock.now,
