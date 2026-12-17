@@ -15,10 +15,8 @@ import {
   rejectPractice,
 } from "../supabase/functions/_shared/practice_papers.ts";
 import { pensFor } from "../supabase/functions/_shared/redpen.ts";
-import type { InMsg, SchemeItem } from "../supabase/functions/_shared/types.ts";
-import { MemoryAccounts } from "./memory_accounts.ts";
+import type { SchemeItem } from "../supabase/functions/_shared/types.ts";
 import { MemoryPracticeBank } from "./memory_practice_bank.ts";
-import { MemoryMedia, MemoryRepo } from "./memory_repo.ts";
 
 const NOW = new Date("2026-12-17T12:00:00Z");
 
