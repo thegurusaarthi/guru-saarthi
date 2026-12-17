@@ -6,6 +6,7 @@
 // Every family of a trial class or school (and a trial parent's children) has the Complete plan until the trial ends:
 // subscriptions with provider 'trial' (₹0, no commission, not counted as paying). See migration 20261217000005.
 
+import { CORRECTED_REPORT_DELAY_S, correctedReportDue } from "./report_again.ts";
 import { pensFor } from "./redpen.ts";
 import { type Owner, type StaffStore, subjectAllowed } from "./staff.ts";
 import { ensureBatches } from "./batches.ts";
@@ -700,6 +701,27 @@ export async function classActionFor(
       return { saved: list.length };
     }
 
+    case "students_remove": {
+      // Roll numbers added by mistake (a typo, or "1-40" for a class of 38). A student with copies or a parent
+      // stays, so no results or family link are lost.
+      if (t.division_id) {
+        throw new ClassError(400, "Your school or college keeps this roll list. Ask the office to change it.");
+      }
+      const ids = new Set((Array.isArray(b.ids) ? b.ids : []).map(String).slice(0, MAX_STUDENTS));
+      const mine = (await trials.students(t.teacher_id, t.division_id, t.batch_id)).filter((s) => ids.has(s.id));
+      const removed: string[] = [];
+      const kept: string[] = [];
+      for (const s of mine) {
+        const busy = (await repo.latestCopyForStudent(s.id)) || (await repo.getParentsOfStudent(s.id)).length;
+        if (busy) kept.push(s.roll_no);
+        else {
+          await repo.deleteStudent(s.id);
+          removed.push(s.roll_no);
+        }
+      }
+      return { removed, kept };
+    }
+
     case "paper_new": {
       const q = Math.round(Number(b.question_pages));
       const k = Math.round(Number(b.key_pages) || 0);
@@ -736,6 +758,17 @@ export async function classActionFor(
       const p = await ownPaper(t, b.paper_id, d);
       await repo.updatePaper(p.id, { scheme: null, scheme_approved: false });
       await repo.enqueue("draft_scheme", { paper_id: p.id, teacher_contact_id: t.contact_id });
+      return { ok: true };
+    }
+
+    case "paper_remove": {
+      // A paper added by mistake, or one whose photos didn't upload. Papers with copies stay, so results aren't lost.
+      const p = await ownPaper(t, b.paper_id, d);
+      const copies = (await trials.copies(p.id)).filter((c) => c.status !== "cancelled");
+      if (copies.length) {
+        throw new ClassError(409, "This paper has copies, so it stays with their results.");
+      }
+      await repo.deletePaper(p.id);
       return { ok: true };
     }
 
@@ -894,17 +927,25 @@ export async function classActionFor(
       const mark = Math.max(0, Math.min(item.max, Math.round(Number(b.mark) * 2) / 2));
       if (!Number.isFinite(mark)) throw new ClassError(400, "Enter the marks.");
       const reason = str(b.reason, 200) ?? "";
+      // The parent's report goes once: when the last doubtful answer is settled. A copy already reported isn't
+      // sent again for every changed mark (the family sees the new marks on their dashboard).
+      const wasWaiting = Boolean(copy.result.needs_teacher);
       const aiMark = item.awarded;
       item.awarded = mark;
       item.needs_teacher = false;
       copy.result.total = copy.result.marks.reduce((n, m) => n + m.awarded, 0);
       copy.result.needs_teacher = copy.result.marks.some((m) => m.needs_teacher);
+      const again = !wasWaiting && copy.status === "done" && aiMark !== mark && correctedReportDue(copy.result, d.now);
       await repo.updateCopy(copy.id, {
         result: copy.result,
         total: copy.result.total,
         ...(copy.result.needs_teacher ? {} : { status: "done" }),
       });
-      if (aiMark !== mark) {
+      // Families who opted out of learning: their child's answers aren't kept as examples.
+      const optedOut = copy.student_id
+        ? (await repo.getParentsOfStudent(copy.student_id)).some((x) => x.learning_opt_out)
+        : false;
+      if (aiMark !== mark && !optedOut) {
         const scheme = paper.scheme?.find((s) => sameQ(s.q, item.q));
         const reading = copy.reading_a?.find((r) => sameQ(r.q, item.q));
         await repo.saveCorrection({
@@ -923,13 +964,15 @@ export async function classActionFor(
         });
         if (reason) await repo.enqueue("learn_from_fix", { teacher_id: t.teacher_id, reason, ai_mark: aiMark, mark });
       }
-      if (!copy.result.needs_teacher) await repo.enqueue("send_report", { copy_id: copy.id });
+      if (wasWaiting && !copy.result.needs_teacher) await repo.enqueue("send_report", { copy_id: copy.id });
+      if (again) await repo.enqueue("send_report", { copy_id: copy.id }, CORRECTED_REPORT_DELAY_S);
       return { total: copy.result.total, to_confirm: copy.result.needs_teacher };
     }
 
     case "copy_ok": {
       const { copy } = await ownCopy(t, b.copy_id, d);
       if (!copy.result) throw new ClassError(409, "This copy is not marked yet.");
+      if (!copy.result.needs_teacher) return { ok: true }; // already accepted and reported
       for (const m of copy.result.marks) m.needs_teacher = false;
       copy.result.needs_teacher = false;
       await repo.updateCopy(copy.id, { result: copy.result, status: "done" });

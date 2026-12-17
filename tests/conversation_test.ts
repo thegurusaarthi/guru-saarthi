@@ -95,6 +95,7 @@ Deno.test("teacher fix updates marks and stores a correction", async () => {
   await env.send(wa, { text: "done" });
   const copy = [...env.repo.copies.values()][0];
   await env.repo.updateCopy(copy.id, {
+    status: "done", // already reported to the family
     reading_a: [{ q: "3", text: "v = 20", illegible: false }],
     result: {
       marks: [{ q: "3", awarded: 2, max: 2, confidence: 0.9, lost: "", good: "", needs_teacher: false }],
@@ -113,7 +114,12 @@ Deno.test("teacher fix updates marks and stores a correction", async () => {
   assertEquals(env.repo.corrections.length, 1);
   assertEquals(env.repo.corrections[0].reason, "unit missing");
   assertEquals(env.repo.corrections[0].student_answer_text, "v = 20");
-  assert(env.repo.jobs.some((j) => j.kind === "send_report"));
+  // One corrected report, a little later; a second fix soon after doesn't add another.
+  const reports = () => env.repo.jobs.filter((j) => j.kind === "send_report" && j.payload.copy_id === copy.id);
+  assertEquals(reports().length, 1);
+  await env.send(wa, { text: "fix 12 q3 1.5 unit missing" });
+  assertEquals(env.repo.copies.get(copy.id)!.result?.total, 1.5);
+  assertEquals(reports().length, 1);
 });
 
 Deno.test("parent joins through the link, consents and picks languages", async () => {

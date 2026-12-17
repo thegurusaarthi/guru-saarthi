@@ -35,7 +35,6 @@ export interface ScanStore {
     rows: { seq: number; path: string; thumb_path: string; new_copy: boolean }[],
   ): Promise<void>;
   updatePage(sessionId: string, seq: number, patch: Partial<ScanPage>): Promise<void>;
-  /** Students of the class: the division for schools and colleges, the teacher's students for tuition. */
   /** The class's students: a division's, a tuition batch's, or (no batch) all the teacher's. */
   roster(teacherId: string, divisionId: string | null, batchId?: string | null): Promise<RosterEntry[]>;
   /** One-time upload links to the private bucket. */

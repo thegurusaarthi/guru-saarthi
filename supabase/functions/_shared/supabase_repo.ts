@@ -202,6 +202,12 @@ export class SupabaseRepo implements Repo {
   async updatePaper(id: string, patch: Partial<Paper>) {
     must(await this.db.from("papers").update(patch).eq("id", id));
   }
+  async deleteStudent(id: string) {
+    must(await this.db.from("students").delete().eq("id", id));
+  }
+  async deletePaper(id: string) {
+    must(await this.db.from("papers").delete().eq("id", id));
+  }
   async latestPaper(teacherId: string, batchId?: string | null) {
     const q = this.db.from("papers").select("*").eq("teacher_id", teacherId);
     return must(

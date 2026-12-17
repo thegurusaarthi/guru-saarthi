@@ -7,7 +7,7 @@ import type { MakePractice, PracticeBank } from "./practice_papers.ts";
 import { cleanBatch, ensureBatches, MAX_BATCHES } from "./batches.ts";
 import type { Accounts } from "./accounts.ts";
 import { dayIST, DIVISION_CAP, divisionAllowance, monthStartIST, teacherAllowance, teacherIsPro } from "./billing.ts";
-import { institutionDashboard, parentDashboard, teacherDashboard } from "./dashboard.ts";
+import { institutionDashboard, parentDashboard, weeklyTrend } from "./dashboard.ts";
 import type { Teacher } from "./types.ts";
 import { type Board, BOARDS } from "./types.ts";
 import { classActionFor, type ClassCtx, ClassError, classScopeOf, clsOf, type TrialDeps } from "./trials.ts";
@@ -76,8 +76,10 @@ export interface AccountDeps extends TrialDeps {
 const CLASS_ACTIONS = new Set([
   "info",
   "students_save",
+  "students_remove",
   "paper_new",
   "paper_ready",
+  "paper_remove",
   "scheme_save",
   "scan_start",
   "review_link",
@@ -234,6 +236,12 @@ export async function accountAction(action: string, b: Record<string, unknown>, 
         throw new AuthError(403, "Only the class owner adds or changes batches.");
       }
       return action === "t_batch_save" ? await saveBatch(teacher, b, d) : await removeBatch(teacher, b, d);
+    // The class's logo on parents' reports (Teacher Pro and free trials; the class owner only).
+    case "t_logo":
+    case "t_logo_upload":
+    case "t_logo_save":
+    case "t_logo_remove":
+      return await classLogo(action, teacher, b, d);
     // A tuition class's own staff (the owner only).
     case "t_staff":
     case "t_staff_add":
@@ -362,6 +370,40 @@ async function planOf(teacher: Teacher, d: AccountDeps) {
     paper_maker: trial || live(teacher.paper_maker_until, now),
     lesson_planner: trial || live(teacher.lesson_planner_until, now),
   };
+}
+
+async function classLogo(action: string, teacher: Teacher, b: Record<string, unknown>, d: AccountDeps) {
+  if (isStaff(teacher)) {
+    throw new AuthError(
+      403,
+      teacher.institution_id ? "Your school's logo is set by the office." : "Only the class owner sets the logo.",
+    );
+  }
+  const allowed = teacherIsPro(teacher.plan, teacher.plan_until ?? null, d.now) || live(teacher.trial_until, d.now);
+  const prefix = `logos/${teacher.id}/web-`;
+  switch (action) {
+    case "t_logo": {
+      const url = teacher.logo_path ? (await d.scans.viewUrls([teacher.logo_path], 600))[0] ?? null : null;
+      return { allowed, url };
+    }
+    case "t_logo_upload": {
+      if (!allowed) throw new AuthError(402, "Your own logo on reports is part of Teacher Pro.");
+      const path = `${prefix}${d.now.getTime()}.jpg`;
+      return { path, url: (await d.scans.uploadUrls([path]))[0] };
+    }
+    case "t_logo_save": {
+      const path = String(b.path ?? "");
+      if (!allowed) throw new AuthError(402, "Your own logo on reports is part of Teacher Pro.");
+      if (!path.startsWith(prefix) || !/^\d+\.jpg$/.test(path.slice(prefix.length))) {
+        throw new AuthError(400, "Upload the logo again.");
+      }
+      await d.repo.updateTeacher(teacher.id, { logo_path: path });
+      return { ok: true };
+    }
+    default:
+      await d.repo.updateTeacher(teacher.id, { logo_path: null });
+      return { ok: true };
+  }
 }
 
 export async function teacherCtx(teacher: Teacher, contactId: string, d: AccountDeps): Promise<ClassCtx> {
@@ -549,10 +591,10 @@ const CHECKING = new Set(["received", "queued", "reading", "marking", "batch_wai
 
 /** Everything the teacher's home screen needs, in one call. */
 async function teacherHome(_teacher: Teacher, ctx: ClassCtx, d: AccountDeps) {
-  const [dash, students, allPapers] = await Promise.all([
-    teacherDashboard(ctx.teacher_id, { repo: d.repo, accounts: d.accounts, now: d.now, fileLink: d.fileLink }),
+  // Everything on Today comes from the class being viewed (its batch or division) and its own papers.
+  const [students, allPapers] = await Promise.all([
     d.trials.students(ctx.teacher_id, ctx.division_id, ctx.batch_id),
-    d.trials.papers(ctx.teacher_id, 20, clsOf(ctx)),
+    d.trials.papers(ctx.teacher_id, 30, clsOf(ctx)),
   ]);
   const papers = allPapers.filter((p) => subjectAllowed(ctx.subjects, p.subject, p.subject_name ?? null));
   const who = new Map(students.map((s) => [s.id, s]));
@@ -563,11 +605,18 @@ async function teacherHome(_teacher: Teacher, ctx: ClassCtx, d: AccountDeps) {
   let checking = 0;
   let latest: Record<string, unknown> | null = null;
   const paperRows = [];
+  // Every marked copy of the class's students: for the weekly average and each student's trend.
+  const stats: { student_id: string; created_at: string; total: number; max_total: number }[] = [];
   for (const p of recent) {
     const copies = (await d.trials.copies(p.id)).filter((c) => c.status !== "cancelled");
     toConfirm += copies.filter((c) => c.result?.needs_teacher).length;
     checking += copies.filter((c) => CHECKING.has(c.status)).length;
     const marked = copies.filter((c) => c.total !== null && c.max_total);
+    for (const c of marked) {
+      if (c.student_id && who.has(c.student_id)) {
+        stats.push({ student_id: c.student_id, created_at: c.created_at, total: c.total!, max_total: c.max_total! });
+      }
+    }
     const topicOf = new Map((p.scheme ?? []).map((s) => [s.q.toLowerCase().replace(/^q/, ""), s.topic ?? null]));
     for (const c of marked) {
       for (const m of c.result?.marks ?? []) {
@@ -622,15 +671,26 @@ async function teacherHome(_teacher: Teacher, ctx: ClassCtx, d: AccountDeps) {
 
   const tests = d.practice ? await d.practice.listTests(classScopeOf(ctx), dayIST(d.now)).catch(() => []) : [];
 
-  // Student rows with their ids, for opening a student.
-  const byRoll = new Map(students.map((s) => [s.roll_no, s]));
-  const rows = dash
-    ? dash.students.map((r) => ({
-      ...r,
-      id: byRoll.get(r.roll)?.id ?? null,
-      name: byRoll.get(r.roll)?.display_name ?? null,
-    }))
-    : [];
+  // Each student's results on the class's papers, oldest first: latest score, change since the first, trend.
+  const byStudent = new Map<string, { date: string; pct: number }[]>();
+  for (const x of stats) {
+    const list = byStudent.get(x.student_id) ?? [];
+    list.push({ date: x.created_at.slice(0, 10), pct: pct(x.total, x.max_total) });
+    byStudent.set(x.student_id, list);
+  }
+  const rows = [...byStudent.entries()].map(([id, scores]) => {
+    scores.sort((a, b) => a.date.localeCompare(b.date));
+    const s = who.get(id)!;
+    const last = scores.at(-1)!.pct;
+    return {
+      id,
+      roll: s.roll_no,
+      name: s.display_name ?? null,
+      scores,
+      latest_pct: last,
+      change: scores.length > 1 ? last - scores[0].pct : null,
+    };
+  }).sort((a, b) => a.roll.localeCompare(b.roll, undefined, { numeric: true }));
 
   return {
     class: ctx.view,
@@ -640,8 +700,13 @@ async function teacherHome(_teacher: Teacher, ctx: ClassCtx, d: AccountDeps) {
       scheme_approved: papers.some((p) => p.scheme_approved),
       scanned: paperRows.some((p) => p.copies > 0),
     },
-    overall: dash?.overall ?? { copies: 0 },
-    trend: dash?.trend ?? [],
+    overall: {
+      copies: stats.length,
+      ...(stats.length
+        ? { average_pct: pct(stats.reduce((n, x) => n + x.total, 0), stats.reduce((n, x) => n + x.max_total, 0)) }
+        : {}),
+    },
+    trend: weeklyTrend(stats as never),
     students: rows,
     roster: students.length,
     needs_help: rows.filter((r) => r.latest_pct < 35).map((r) => ({

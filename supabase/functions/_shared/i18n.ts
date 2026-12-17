@@ -83,6 +83,7 @@ const en: Dict = {
   pro_active:
     "✅ Teacher Pro is active until {date}. Send your logo as a photo with the caption *logo* to show it on reports.",
   logo_saved: "Logo saved ✅ It will appear on parents' reports.",
+  logo_school_office: "Your school's logo is changed by the office (the Principal or Head of Department).",
   logo_need_pro: "Your own logo on reports is part of Teacher Pro. Type *pro* to upgrade.",
   copies_none:
     "No kept copies yet. Copies are kept in Flairbary's Google Drive for parents on a plan, for 30 days or the whole school year (send *storage* to choose).",
@@ -245,6 +246,7 @@ const mr: Dict = {
   pro_link: "Teacher Pro: ₹499/महिना – महिन्याला 1,000 उत्तरपत्रिका, अहवालावर आपला लोगो आणि सविस्तर निकाल-पत्रक 👉 {url}",
   pro_active: "✅ Teacher Pro {date} पर्यंत सुरू आहे. अहवालावर लोगो दाखवण्यासाठी लोगोचा फोटो *logo* कॅप्शनसह पाठवा.",
   logo_saved: "लोगो जतन केला ✅ तो पालकांच्या अहवालावर दिसेल.",
+  logo_school_office: "शाळेचा लोगो कार्यालय (मुख्याध्यापक किंवा विभागप्रमुख) बदलते.",
   logo_need_pro: "अहवालावर स्वतःचा लोगो Teacher Pro मध्ये आहे. अपग्रेडसाठी *pro* लिहा.",
   copies_none:
     "अजून जपून ठेवलेल्या उत्तरपत्रिका नाहीत. प्लॅन असलेल्या पालकांसाठी उत्तरपत्रिका Flairbary च्या Google Drive मध्ये 30 दिवस किंवा संपूर्ण शैक्षणिक वर्ष ठेवल्या जातात (निवडण्यासाठी *storage* पाठवा).",
@@ -400,6 +402,7 @@ const hi: Dict = {
   pro_link: "Teacher Pro: ₹499/महीना – महीने में 1,000 कॉपियाँ, रिपोर्ट पर आपका लोगो और विस्तृत रिज़ल्ट शीट 👉 {url}",
   pro_active: "✅ Teacher Pro {date} तक चालू है। रिपोर्ट पर लोगो दिखाने के लिए लोगो का फ़ोटो *logo* कैप्शन के साथ भेजें।",
   logo_saved: "लोगो सेव हो गया ✅ यह अभिभावकों की रिपोर्ट पर दिखेगा।",
+  logo_school_office: "स्कूल का लोगो कार्यालय (प्रधानाचार्य या विभागाध्यक्ष) बदलता है।",
   logo_need_pro: "रिपोर्ट पर अपना लोगो Teacher Pro में है। अपग्रेड के लिए *pro* लिखें।",
   copies_none:
     "अभी कोई सँभाली हुई पुस्तिका नहीं है। प्लान वाले अभिभावकों के लिए पुस्तिकाएँ Flairbary के Google Drive में 30 दिन या पूरे शैक्षणिक वर्ष तक रखी जाती हैं (चुनने के लिए *storage* भेजें)।",

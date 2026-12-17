@@ -122,11 +122,13 @@
     const p = c.plan;
     const usedPct = p.copies_allowed ? Math.round((p.copies_used / p.copies_allowed) * 100) : 0;
     const ledger = `<div class="ledger">
-      <div><div class="v">${n(p.copies_used)}<small> / ${n(p.copies_allowed)}</small></div><div class="k">copies this month${p.kind === "free" ? ", checked within 24 hours" : ""}</div>
+      <div><div class="v">${n(p.copies_used)}<small> / ${n(p.copies_allowed)}</small></div><div class="k">copies this month${(c.batches || []).length > 1 ? ", all your classes" : ""}${p.kind === "free" ? ", checked within 24 hours" : ""}</div>
         <div class="meter${usedPct >= 100 ? " full" : usedPct >= 80 ? " warn" : ""}"><i style="width:${Math.min(100, usedPct)}%"></i></div></div>
       <div class="${h.to_confirm ? "red" : ""}"><a href="#/papers"><div class="v">${h.to_confirm}</div><div class="k">${h.to_confirm === 1 ? "answer waits" : "answers wait"} for your check</div></a></div>
       <div><div class="v">${h.checking}</div><div class="k">${h.checking === 1 ? "copy is" : "copies are"} being checked now</div></div>
-      <div class="${h.needs_help.length ? "red" : ""}"><a href="#/students"><div class="v">${h.needs_help.length}<small> / ${h.roster}</small></div><div class="k">students below 35% on their last test</div></a></div>
+      ${h.roster
+        ? `<div class="${h.needs_help.length ? "red" : ""}"><a href="#/students/low"><div class="v">${h.needs_help.length}<small> / ${h.roster}</small></div><div class="k">students below 35% on their last test</div></a></div>`
+        : `<div><div class="v">–</div><div class="k">students below 35%: add the roll list first</div></div>`}
     </div>`;
 
     const trendBox = pro()
@@ -140,7 +142,7 @@
         : lockPanel("Where your class lost marks", "Every topic, ranked by the marks the class lost on it, from your own marking schemes.");
     const help = h.needs_help.length
       ? `<div class="people">${[...h.needs_help].sort((a, b) => a.pct - b.pct).slice(0, 6).map((x) => `<button data-student="${esc(x.id || "")}"><span class="roll">${esc(x.roll)}</span><span>${esc(x.name || `Roll ${x.roll}`)}</span><span class="pct red num">${x.pct}%</span></button>`).join("")}</div>
-         ${h.needs_help.length > 6 ? `<p style="margin:10px 0 0"><a href="#/students">See all ${h.needs_help.length}</a></p>` : ""}`
+         ${h.needs_help.length > 6 ? `<p style="margin:10px 0 0"><a href="#/students/low">See all ${h.needs_help.length}</a></p>` : ""}`
       : `<p class="muted">${h.students.length ? "Nobody is below 35% on their last test." : "Students appear here after their copies are marked."}</p>`;
     const tests = h.tests.length
       ? `<div class="people">${h.tests.map((x) => `<a href="#/planner"><span class="roll" style="font-size:12px;line-height:1.1;text-align:center">${esc(dt(x.test_on, { day: "numeric" }))}<br>${esc(dt(x.test_on, { month: "short" }))}</span><span><b>${esc(subjectName(x.subject_key))}</b>${x.standard ? ` <small class="muted">· Std ${esc(x.standard)}</small>` : ""}<br><small class="muted">${esc((x.chapters || []).join(", ") || "Chapters not added")}</small></span><span class="faint">${esc(dt(x.test_on, { weekday: "short" }))}</span></a>`).join("")}</div>`
@@ -172,7 +174,11 @@
   // ---------- Papers ----------
   async function papers(view, params) {
     stopPoll();
+    stopPoll();
+    T.dirty = false;
     const info = await loadInfo();
+    // Keep the "to check" count beside Papers in step with what's on this page.
+    if (T.home) { T.home.to_confirm = info.papers.reduce((n, x) => n + (x.copies.to_confirm || 0), 0); FB.refreshNav(); }
     const id = params[0];
     const tab = params[1] || "";
     FB.head("Papers", `${plural(info.papers.length, "question paper")} · ${plural(info.students.length, "student")} on the roll list`,
@@ -188,10 +194,11 @@
     });
     const pane = $("#pane");
     if (!sel) return newPaper(pane, info);
-    paperPane(pane, sel, tab, info);
+    await paperPane(pane, sel, tab, info);
     if (info.papers.some((p) => !p.scheme || p.copies.checking)) {
       T.poll = setInterval(async () => {
-        if (document.hidden || document.querySelector(".drawer")) return;
+        // Not while a drawer is open or the teacher has unsaved changes to the questions.
+        if (document.hidden || document.querySelector(".drawer") || T.dirty) return;
         const before = JSON.stringify(T.info.papers.map((p) => [p.id, p.scheme_total, p.copies]));
         const fresh = await api("info").catch(() => null);
         if (fresh && JSON.stringify(fresh.papers.map((p) => [p.id, p.scheme_total, p.copies])) !== before) papers(view, params);
@@ -232,8 +239,9 @@
       btn.disabled = true;
       const bar = $("#np-bar");
       bar.hidden = false;
+      let r = null;
       try {
-        const r = await api("paper_new", { subject, question_pages: q.length, key_pages: k.length });
+        r = await api("paper_new", { subject, question_pages: q.length, key_pages: k.length });
         const jobs = [...q.map((f, i) => [f, r.question_urls[i]]), ...k.map((f, i) => [f, r.key_urls[i]])];
         let n = 0;
         for (const [f, url] of jobs) {
@@ -244,9 +252,12 @@
         toast("Paper uploaded. Reading it now; this takes about a minute.");
         FB.go(`#/papers/${r.paper_id}/scheme`);
       } catch (err) {
+        // A paper whose photos didn't all upload would wait for ever: take it away, so the teacher simply tries again.
+        if (r) await api("paper_remove", { paper_id: r.paper_id }).catch(() => null);
         if (err.message !== "signin") toast(err.message, true);
         btn.disabled = false;
         bar.hidden = true;
+        $("i", bar).style.width = "0";
       }
     });
   }
@@ -257,7 +268,11 @@
     const c = document.createElement("canvas");
     c.width = Math.round(bmp.width * k);
     c.height = Math.round(bmp.height * k);
-    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const g = c.getContext("2d");
+    // White under see-through parts (a PNG logo), which JPEG would otherwise turn black.
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(bmp, 0, 0, c.width, c.height);
     return await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.85));
   }
   async function put(url, blob) {
@@ -273,7 +288,7 @@
     pane.innerHTML = `<div class="ph"><div class="grow"><h2>${esc(subjectName(p.subject))} test</h2>
         <p class="muted" style="margin:4px 0 0">${esc(dt(p.created_at, { weekday: "short", day: "numeric", month: "short", year: "numeric" }))}${p.scheme_total ? ` · out of ${p.scheme_total} marks` : ""} · ${p.question_pages} page${p.question_pages === 1 ? "" : "s"}${p.key_pages ? ` + answer key` : ""}</p></div>
         ${statusChip(p)}</div>
-      ${!p.scheme ? `<div class="wait"><span class="spin"></span><span>Reading your question paper and working out the marks for each question. This takes about a minute; this page updates by itself.</span></div>` : ""}
+      ${!p.scheme ? `<div class="wait"><span class="spin"></span><span>Reading your question paper and working out the marks for each question. This takes about a minute; this page updates by itself.${Date.now() - new Date(p.created_at).getTime() > 6 * 60e3 ? ` Taking too long? <button class="btn quiet small" id="pp-reread">Read it again</button>` : ""}</span></div>` : ""}
       ${p.copies.to_confirm ? `<div class="notice red"><p><b>${plural(p.copies.to_confirm, "copy", "copies")}</b> ${p.copies.to_confirm === 1 ? "has an answer" : "have answers"} Flairbary wasn't sure about. Check them so parents get the marks.</p><a class="btn small" href="#/papers/${p.id}/results">Check now</a></div>` : ""}
       <div class="tabs" role="tablist">${tabs.map(([k, v]) => `<button role="tab" aria-selected="${k === t}" data-tab="${k}">${v}${k === "questions" && !pro() ? ` ${icon("lock", ' style="width:13px;height:13px;vertical-align:-1px"')}` : ""}</button>`).join("")}</div>
       <div id="tabbody"></div>`;
@@ -281,6 +296,16 @@
       const b = e.target.closest("[data-tab]");
       if (b) FB.go(`#/papers/${p.id}/${b.dataset.tab}`);
     });
+    if (!has) {
+      // A paper with no copies yet can be taken away (added by mistake, or the wrong photos).
+      pane.insertAdjacentHTML("beforeend", `<p class="pp-remove"><button class="btn quiet small" id="pp-remove">Remove this paper</button></p>`);
+      $("#pp-remove", pane).addEventListener("click", async () => {
+        if (!confirm(`Remove the ${subjectName(p.subject)} paper of ${dt(p.created_at)}? It has no copies yet.`)) return;
+        if (await act("paper_remove", { paper_id: p.id }, "Paper removed")) FB.go("#/papers");
+      });
+    }
+    const rr = $("#pp-reread", pane);
+    if (rr) rr.addEventListener("click", async () => { if (await act("paper_ready", { paper_id: p.id }, "Reading the paper again…")) FB.go(`#/papers/${p.id}/scheme`); });
     const body = $("#tabbody");
     if (t === "scheme") return schemeTab(body, p);
     if (t === "scan") return scanTab(body, p, info, scanBlocked);
@@ -368,6 +393,7 @@
     body.addEventListener("change", (e) => {
       const el = e.target.closest(".qcard");
       if (!el) return;
+      T.dirty = true;
       read(el);
       const f = e.target.dataset.f;
       if (f === "type") {
@@ -379,6 +405,7 @@
     });
     body.addEventListener("input", (e) => {
       const el = e.target.closest(".qcard");
+      if (el) T.dirty = true;
       if (el && ["max", "group", "attempt"].includes(e.target.dataset.f)) { read(el); $("#sc-total").innerHTML = `Out of <b class="num">${total()}</b> marks · ${plural(items.length, "question")}`; }
     });
     body.addEventListener("toggle", (e) => { const el = e.target.closest && e.target.closest(".qcard"); if (el) items[Number(el.dataset.k)]._open = el.open; }, true);
@@ -391,21 +418,25 @@
         const to = k + Number(e.target.closest("[data-move]").dataset.move);
         if (to < 0 || to >= items.length) return;
         [items[k], items[to]] = [items[to], items[k]];
+        T.dirty = true;
         draw();
       } else if (e.target.closest("[data-del]")) {
         if (!confirm(`Delete question ${items[k].q}?`)) return;
         readAll();
         items.splice(k, 1);
+        T.dirty = true;
         draw();
       } else if (e.target.closest("[data-add]") || e.target.closest("#sc-add")) {
         readAll();
         const at = k >= 0 ? k + 1 : items.length;
         items.splice(at, 0, { q: nextLabel(), max: 1, type: "short", mark_by: "points", points: [], _open: true });
+        T.dirty = true;
         draw();
       } else if (e.target.closest("#sc-ok")) {
         readAll();
         const r = await act("scheme_edit", { paper_id: p.id, items: items.map(({ _open, ...x }) => x) });
         if (!r) return;
+        T.dirty = false;
         toast(`Saved · out of ${r.total} marks`);
         if (r.marked && confirm(`${plural(r.marked, "copy has", "copies have")} already been marked. Mark ${r.marked === 1 ? "it" : "them"} again with these changes? (The pages are not read again.)`)) {
           const q = await act("remark", { paper_id: p.id });
@@ -416,7 +447,12 @@
         if (!confirm("Read the question paper again? Your changes to the questions will be replaced.")) return;
         if (await act("paper_ready", { paper_id: p.id }, "Reading the paper again…")) FB.go(`#/papers/${p.id}/scheme`);
       } else if (e.target.closest("#sc-rules")) {
-        rulesDrawer(p, () => schemeTab(body, p));
+        // Only the rules line changes; questions being edited stay as they are.
+        rulesDrawer(p, async () => {
+          readAll();
+          rules = await api("rules", { paper_id: p.id }).catch(() => rules);
+          draw();
+        });
       }
     });
   }
@@ -441,9 +477,16 @@
       $$("[data-mode]", d).forEach((b) => b.setAttribute("aria-selected", String(b.dataset.mode === m)));
       $("#rl", d).style.opacity = p && m === "mine" ? ".45" : "1";
       $$("#rl input, #rl textarea", d).forEach((x) => (x.disabled = Boolean(p && m === "mine")));
+      if (p) {
+        // The buttons say what saving will do in each mode.
+        $("#rl-save", d).textContent = m === "mine" ? "Use my rules for this paper" : "Save for this paper";
+        $("#rl-mine", d).hidden = m === "mine";
+        $("#rl-reset", d).hidden = m === "mine";
+      }
     };
-    setMode(mode);
     const chosen = () => ({ on: $$("#rl input[type=checkbox]:checked", d).map((x) => x.value), custom: $("#rl-custom", d).value.split("\n").map((x) => x.trim()).filter(Boolean) });
+    setMode(mode);
+    const start = JSON.stringify([mode, chosen()]);
     d.addEventListener("click", async (e) => {
       const m = e.target.closest("[data-mode]");
       if (m) return setMode(m.dataset.mode);
@@ -459,7 +502,8 @@
         const out = await act("rules_save", body, "Rules saved");
         if (!out) return;
         FB.closeDrawer();
-        if (p && p.copies && (p.copies.done || p.copies.to_confirm) && confirm("Mark this paper's copies again with these rules? (The pages are not read again.)")) {
+        const changed = JSON.stringify([mode, chosen()]) !== start;
+        if (changed && p && p.copies && (p.copies.done || p.copies.to_confirm) && confirm("Mark this paper's copies again with these rules? (The pages are not read again.)")) {
           const q = await act("remark", { paper_id: p.id });
           if (q) toast(`Marking ${plural(q.queued, "copy", "copies")} again.`);
         }
@@ -499,6 +543,9 @@
     });
   }
 
+  /** "Q3", "q 3" and "3" are the same question. */
+  const nqOf = (q) => String(q).trim().toLowerCase().replace(/^q\.?\s*/, "");
+
   async function resultsOf(p) {
     const r = await api("results", { paper_id: p.id });
     T.results[p.id] = r;
@@ -514,25 +561,36 @@
       return;
     }
     const qs = (p.scheme || []).map((s) => s.q);
-    const state = { q: "", filter: "all", sort: "roll", dir: 1 };
+    // The search, filter and sort stay while the teacher fixes copies one after another.
+    T.rs = T.rs || {};
+    const state = T.rs[p.id] = T.rs[p.id] || { q: "", filter: "all", sort: "roll", dir: 1 };
+    if (state.filter === "check" && !r.rows.some((x) => x.to_confirm)) state.filter = "all";
     const pctOf = (x) => (x.total != null && x.max_total ? Math.round((x.total / x.max_total) * 100) : null);
+    // The paper's questions, then any a copy was marked on that the paper no longer has (questions edited later).
+    const cellsOf = (x) => {
+      const known = new Set(qs.map(nqOf));
+      return [...qs, ...x.marks.map((m) => m.q).filter((q) => !known.has(nqOf(q)))];
+    };
+    // "1(A)(ii)" → "1A ii": short enough for a cell, still telling sub-questions apart.
+    const shortQ = (q) => String(q).replace(/^q\.?\s*/i, "").replace(/\(([^)]*)\)/g, " $1").replace(/\s+/g, " ").trim().replace(/^(\d+) ([A-Z])\b/, "$1$2").slice(0, 6);
     body.innerHTML = `${r.missing.length ? `<div class="notice"><p><b>No copy yet from ${plural(r.missing.length, "roll number")}:</b> ${esc(r.missing.slice(0, 30).join(", "))}${r.missing.length > 30 ? " …" : ""}</p></div>` : ""}
-      <div class="toolbar"><input type="search" id="rs-q" placeholder="Search roll or name" aria-label="Search roll or name">
-        <div class="seg" role="group" aria-label="Show" style="margin:0">${[["all", "All"], ["check", `To check (${r.rows.filter((x) => x.to_confirm).length})`], ["low", "Below 35%"]].map(([k, v]) => `<button data-f="${k}" aria-selected="${k === "all"}">${v}</button>`).join("")}</div>
+      <div class="toolbar"><input type="search" id="rs-q" placeholder="Search roll or name" aria-label="Search roll or name" value="${esc(state.q)}">
+        <div class="seg" role="group" aria-label="Show" style="margin:0">${[["all", "All"], ["check", `To check (${r.rows.filter((x) => x.to_confirm).length})`], ["low", "Below 35%"]].map(([k, v]) => `<button data-f="${k}" aria-selected="${k === state.filter}">${v}</button>`).join("")}</div>
         <span class="grow"></span><span class="muted">Class average <b class="num">${r.average_pct ?? "–"}%</b></span></div>
-      <div class="table-wrap"><table class="data"><thead><tr><th aria-sort="ascending" data-sort="roll"><button>Roll</button></th><th>Name</th><th data-sort="pct"><button>Score</button></th>
+      <div class="table-wrap"><table class="data"><thead><tr><th${state.sort === "roll" ? ` aria-sort="${state.dir === 1 ? "ascending" : "descending"}"` : ""} data-sort="roll"><button>Roll</button></th><th>Name</th><th data-sort="pct"${state.sort === "pct" ? ` aria-sort="${state.dir === 1 ? "ascending" : "descending"}"` : ""}><button>Score</button></th>
         <th>Questions <span class="legend" style="display:inline-flex;margin-left:6px"><span><i style="background:${tint(0)}"></i>lost</span><span><i style="background:${tint(1)}"></i>full</span></span></th><th>Status</th></tr></thead><tbody id="rs-body"></tbody></table></div>`;
     const draw = () => {
       let rows = r.rows.filter((x) => !state.q || x.roll.toLowerCase().includes(state.q) || (x.name || "").toLowerCase().includes(state.q));
       if (state.filter === "check") rows = rows.filter((x) => x.to_confirm);
       if (state.filter === "low") rows = rows.filter((x) => (pctOf(x) ?? 100) < 35);
       rows.sort((a, b) => state.sort === "pct" ? ((pctOf(a) ?? -1) - (pctOf(b) ?? -1)) * state.dir : a.roll.localeCompare(b.roll, undefined, { numeric: true }) * state.dir);
+      T.rsRows = rows.map((x) => x.id);
       $("#rs-body").innerHTML = rows.map((x) => {
         const pc = pctOf(x);
-        const byQ = new Map(x.marks.map((m) => [m.q, m]));
+        const byQ = new Map(x.marks.map((m) => [nqOf(m.q), m]));
         return `<tr data-copy="${x.id}" tabindex="0"><td><b>${esc(x.roll)}</b></td><td>${esc(x.name || "")}</td>
           <td>${pc == null ? `<span class="muted">${esc(statusText(x.status))}</span>` : `<div class="scorebar"><span class="track2"><i style="width:${pc}%;background:${col(pc)}"></i></span><b>${x.total}/${x.max_total}</b></div>`}</td>
-          <td><div class="qcells">${(qs.length ? qs : x.marks.map((m) => m.q)).map((q) => { const m = byQ.get(q); return `<i style="background:${m ? tint(m.max ? m.awarded / m.max : null) : "#eef4f5"};${m && m.flagged ? "outline:2px solid #de3b3b;outline-offset:-2px" : ""}" title="Q${esc(q)}${m ? `: ${m.awarded}/${m.max}` : ""}">${esc(String(q).replace(/^q/i, "").slice(0, 3))}</i>`; }).join("")}</div></td>
+          <td><div class="qcells">${cellsOf(x).map((q) => { const m = byQ.get(nqOf(q)); return `<i style="background:${m ? tint(m.max ? m.awarded / m.max : null) : "#eef4f5"};${m && m.flagged ? "outline:2px solid #de3b3b;outline-offset:-2px" : ""}" title="Q${esc(String(q).replace(/^q/i, ""))}${m ? `: ${m.awarded}/${m.max}` : ""}">${esc(shortQ(q))}</i>`; }).join("")}</div></td>
           <td>${x.to_confirm ? `<span class="chip red">Check</span>` : x.status === "done" ? `<span class="chip ok">Sent</span>` : `<span class="chip">${esc(statusText(x.status))}</span>`}</td></tr>`;
       }).join("") || `<tr><td colspan="5" class="muted" style="text-align:center;padding:24px">No copies match.</td></tr>`;
     };
@@ -584,36 +642,51 @@
         const b = e.target.closest("[data-fix]");
         const row = b.parentElement;
         const r = await act("copy_fix", { copy_id: x.id, q: b.dataset.fix, mark: Number(row.querySelector("input[type=number]").value), reason: row.querySelector("input[type=text]").value }, "Mark saved");
-        if (r) refreshAfterFix(p, x.id);
+        if (r) refreshAfterFix(p, x.id, !r.to_confirm && x.to_confirm);
       } else if (e.target.closest("[data-ok]")) {
-        if (await act("copy_ok", { copy_id: x.id }, "Marks accepted; the parent gets them now")) refreshAfterFix(p, x.id);
+        if (await act("copy_ok", { copy_id: x.id }, "Marks accepted; the parent gets them now")) refreshAfterFix(p, x.id, true);
       } else if (e.target.closest("[data-pages]")) {
         const r = await act("copy_pages", { copy_id: x.id });
         if (r) $("#pages", d).innerHTML = r.pages.length ? FB.redpen(r.pages, r.pens) : `<p class="muted">The photos of this copy are no longer kept.</p>`;
       }
     });
   }
-  async function refreshAfterFix(p, copyId) {
-    const r = await resultsOf(p);
-    const x = r.rows.find((y) => y.id === copyId);
+  /**
+   * After a mark is changed or a copy accepted: the whole paper (counts, chips, the result sheet) is drawn again.
+   * When the copy has just been settled, the next copy waiting for a check opens, so the teacher can go down the list.
+   */
+  async function refreshAfterFix(p, copyId, settled = false) {
+    const before = T.rsRows || [];
     FB.closeDrawer();
-    const body = $("#tabbody");
-    if (body) await resultsTab(body, { ...p, ...r.paper });
-    if (x) copyDrawer(p, x);
+    await papers($("#view"), [p.id, "results"]);
+    const r = T.results[p.id];
+    if (!r) return;
+    const fresh = (T.info.papers || []).find((y) => y.id === p.id) || p;
+    if (settled) {
+      const order = [...before.slice(before.indexOf(copyId) + 1), ...before.slice(0, before.indexOf(copyId))];
+      const next = order.map((id) => r.rows.find((y) => y.id === id)).find((y) => y && y.to_confirm) ||
+        r.rows.find((y) => y.to_confirm);
+      if (next) { toast(`Next copy to check: roll ${next.roll}`); return copyDrawer(fresh, next); }
+      return toast("All copies of this test are checked.");
+    }
+    const x = r.rows.find((y) => y.id === copyId);
+    if (x) copyDrawer(fresh, x);
   }
 
   async function questionsTab(body, p) {
     if (!pro()) { body.innerHTML = `<section class="sheet">${lockPanel("Question by question", "See which questions the class lost marks on, the topic behind each, and what to re-teach first.")}</section>`; return; }
     body.innerHTML = `<div class="loading"><span class="spin"></span>Working out the questions…</div>`;
-    const r = T.results[p.id] || (await resultsOf(p));
+    const r = await resultsOf(p);
     const marked = r.rows.filter((x) => x.marks.length);
     if (!marked.length) { body.innerHTML = `<div class="sheet empty"><h3>Nothing to analyse yet</h3><p>This appears after copies are marked.</p></div>`; return; }
-    const scheme = new Map((p.scheme || []).map((s) => [s.q, s]));
+    // "Q3" on the paper and "3" in a copy's marks are the same question.
+    const nq = (q) => String(q).trim().toLowerCase().replace(/^q\.?\s*/, "");
+    const scheme = new Map((p.scheme || []).map((s) => [nq(s.q), s]));
     const agg = new Map();
     for (const x of marked) for (const m of x.marks) {
-      const a = agg.get(m.q) || { got: 0, max: 0, zero: 0, n: 0 };
+      const a = agg.get(nq(m.q)) || { got: 0, max: 0, zero: 0, n: 0 };
       a.got += m.awarded; a.max += m.max; a.n++; if (m.awarded === 0) a.zero++;
-      agg.set(m.q, a);
+      agg.set(nq(m.q), a);
     }
     const items = [...agg.entries()].map(([q, a]) => {
       const pct = a.max ? Math.round((a.got / a.max) * 100) : 0;
@@ -621,7 +694,7 @@
       return { q, label: `Q${String(q).replace(/^q/i, "")}`, pct, topic, zero: a.zero, n: a.n,
         tip: `<b>Q${esc(String(q).replace(/^q/i, ""))}${topic ? ` · ${esc(topic)}` : ""}</b><br><span>class scored ${pct}% · ${a.zero} of ${a.n} got nothing</span>` };
     });
-    const order = (p.scheme || []).map((s) => s.q);
+    const order = (p.scheme || []).map((s) => nq(s.q));
     items.sort((a, b) => (order.indexOf(a.q) - order.indexOf(b.q)) || a.q.localeCompare(b.q, undefined, { numeric: true }));
     const worst = [...items].sort((a, b) => a.pct - b.pct).slice(0, 3);
     const topics = new Map();
@@ -641,7 +714,8 @@
 
   // ---------- Students ----------
   async function students(view, params) {
-    const [info, home] = await Promise.all([loadInfo(), T.home ? Promise.resolve(T.home) : api("t_home")]);
+    // Fresh scores every time: copies may have been marked since Today was opened.
+    const [info, home] = await Promise.all([loadInfo(), api("t_home")]);
     T.home = home;
     const scores = new Map(home.students.filter((s) => s.id).map((s) => [s.id, s]));
     const rows = info.students.map((s) => {
@@ -652,18 +726,21 @@
     const batch = (me.batches || []).find((b) => b.id === me.batch_id);
     FB.head("Students", `${plural(rows.length, "student")} on the roll list${batch && me.batches.length > 1 ? ` of ${batch.name}` : ""}`, school() ? "" : `${batch ? `<button class="btn ghost" id="st-invite">${icon("wa")}Parents' link</button>` : ""}<button class="btn ghost" id="st-add">${icon("plus")}Add students</button>`);
     setTimeout(() => { const b = document.getElementById("st-invite"); if (b) b.addEventListener("click", () => inviteDrawer(batch)); });
-    const state = { q: "", sort: "roll", dir: 1 };
+    // "low": opened from Today's "students who need help", so the lowest last-test scores come first.
+    const state = { q: "", sort: params[0] === "low" ? "latest" : "roll", dir: 1 };
     view.innerHTML = rows.length
       ? `<div class="toolbar"><input type="search" id="st-q" placeholder="Search roll or name" aria-label="Search roll or name"><span class="grow"></span>
           <span class="legend">${[["75%+", "#077b90"], ["50–74%", "#1cc6d8"], ["35–49%", "#f0a12a"], ["below 35%", "#de3b3b"]].map(([k, c]) => `<span><i style="background:${c}"></i>${k}</span>`).join("")}</span></div>
-        <div class="table-wrap"><table class="data"><thead><tr><th data-sort="roll" aria-sort="ascending"><button>Roll</button></th><th data-sort="name"><button>Name</button></th>
-          <th>${pro() ? "Trend" : `Trend ${icon("lock", ' style="width:12px;height:12px;vertical-align:-1px"')}`}</th><th data-sort="latest" class="r"><button>Last test</button></th><th data-sort="change" class="r"><button>Change</button></th></tr></thead><tbody id="st-body"></tbody></table></div>`
+        <div class="table-wrap"><table class="data"><thead><tr><th data-sort="roll"${state.sort === "roll" ? ' aria-sort="ascending"' : ""}><button>Roll</button></th><th data-sort="name"><button>Name</button></th>
+          <th>${pro() ? "Trend" : `Trend ${icon("lock", ' style="width:12px;height:12px;vertical-align:-1px"')}`}</th><th data-sort="latest" class="r"${state.sort === "latest" ? ' aria-sort="ascending"' : ""}><button>Last test</button></th><th data-sort="change" class="r"><button>Change</button></th></tr></thead><tbody id="st-body"></tbody></table></div>`
       : `<section class="sheet empty"><h3>No students yet</h3><p>${school() ? "Your school adds the roll list for this division." : "Add the roll numbers of your class. Names are optional."}</p>${school() ? "" : `<button class="btn" id="st-add2">${icon("plus")}Add students</button>`}</section>`;
     const draw = () => {
       let list = rows.filter((x) => !state.q || x.roll_no.toLowerCase().includes(state.q) || (x.display_name || "").toLowerCase().includes(state.q));
-      const key = { roll: (x) => x.roll_no, name: (x) => x.display_name || "", latest: (x) => x.latest ?? -1, change: (x) => x.change ?? -999 }[state.sort];
+      const key = { roll: (x) => x.roll_no, name: (x) => x.display_name || "", latest: (x) => x.latest, change: (x) => x.change }[state.sort];
       list.sort((a, b) => {
         const A = key(a), B = key(b);
+        // Students with no marked copy yet stay at the bottom whichever way the column is sorted.
+        if (A == null || B == null) return (A == null) - (B == null);
         return (typeof A === "number" ? A - B : String(A).localeCompare(String(B), undefined, { numeric: true })) * state.dir;
       });
       $("#st-body").innerHTML = list.map((x) => `<tr data-student="${x.id}" tabindex="0"><td><b>${esc(x.roll_no)}</b></td><td>${esc(x.display_name || "")}</td>
@@ -697,15 +774,42 @@
   function addStudents() {
     const d = FB.drawer("Add students", `<p class="muted">One student per line: the roll number, then the name if you like (<b>12 Riya</b>). Or a range: <b>1-40</b>. A roll number that's already there gets the new name.</p>
       <label class="field">Roll list<textarea id="as-text" rows="10" placeholder="1 Aarav&#10;2 Riya&#10;3 Sana"></textarea></label>
-      <p><button class="btn" id="as-go">Save roll list</button></p>`);
+      <p><button class="btn" id="as-go">Save roll list</button></p>
+      <details style="margin-top:22px"><summary style="cursor:pointer;font-weight:600">Remove roll numbers added by mistake</summary>
+        <p class="muted">Type them with commas or a range: <b>39, 40</b> or <b>39-40</b>. Students who already have copies or a parent linked stay on the list.</p>
+        <div style="display:flex;gap:8px"><input id="as-rm" placeholder="39, 40" aria-label="Roll numbers to remove"><button class="btn ghost" id="as-rm-go">Remove</button></div></details>`);
     $("#as-text", d).focus();
     $("#as-go", d).addEventListener("click", async () => {
       const text = $("#as-text", d).value;
       if (!text.trim()) return toast("Type the roll numbers first.", true);
       const r = await act("students_save", { text });
-      if (r) { toast(`${plural(r.saved, "student")} saved`); FB.closeDrawer(); T.home = null; FB.go("#/students"); }
+      if (r) { toast(`${plural(r.saved, "student")} saved`); FB.closeDrawer(); T.home = null; reloadStudents(); }
+    });
+    $("#as-rm-go", d).addEventListener("click", async () => {
+      const want = new Set(rollsOf($("#as-rm", d).value));
+      if (!want.size) return toast("Type the roll numbers to remove.", true);
+      const ids = ((T.info && T.info.students) || []).filter((x) => want.has(String(x.roll).toUpperCase())).map((x) => x.id);
+      if (!ids.length) return toast("None of those roll numbers are on this roll list.", true);
+      if (!confirm(`Remove ${plural(ids.length, "roll number")} from the roll list?`)) return;
+      const r = await act("students_remove", { ids });
+      if (!r) return;
+      FB.closeDrawer();
+      toast([r.removed.length ? `${plural(r.removed.length, "roll number")} removed` : "", r.kept.length ? `Kept ${r.kept.join(", ")}: they have copies or a parent` : ""].filter(Boolean).join(". "), Boolean(r.kept.length && !r.removed.length));
+      reloadStudents();
     });
   }
+  /** "39, 40", "39-41" or one per line → roll numbers. */
+  function rollsOf(text) {
+    const out = [];
+    for (const part of String(text).split(/[\s,;]+/).filter(Boolean)) {
+      const m = part.match(/^(\d{1,4})(?:-|–)(\d{1,4})$/);
+      if (m && Number(m[2]) >= Number(m[1]) && Number(m[2]) - Number(m[1]) < 300) for (let i = Number(m[1]); i <= Number(m[2]); i++) out.push(String(i));
+      else out.push(part.toUpperCase());
+    }
+    return out;
+  }
+  /** Draws the Students page again after the roll list changed (not the "add" address, which reopens the panel). */
+  const reloadStudents = () => FB.go("#/students");
 
   async function studentDrawer(id) {
     const d = FB.drawer("Student", `<div class="loading"><span class="spin"></span>Loading…</div>`);
@@ -722,7 +826,27 @@
           ${x.to_confirm ? `<span class="chip red">Check</span>` : ""}${x.pct == null ? `<span class="chip">${esc(statusText(x.status))}</span>` : `<b class="num" style="color:${tcol(x.pct)}">${x.total}/${x.max_total}</b>`}</summary>
         <div class="qcells" style="flex-wrap:wrap;margin-top:10px">${x.marks.map((m) => `<i style="width:auto;padding:0 6px;background:${tint(m.max ? m.awarded / m.max : null)}" title="${esc(m.lost || "")}">Q${esc(String(m.q).replace(/^q/i, ""))} ${m.awarded}/${m.max}</i>`).join("")}</div>
         ${x.weakest_topic ? `<p class="muted" style="margin:8px 0 0;font-size:14px">Needs practice: ${esc(x.weakest_topic)}</p>` : ""}
-        <p style="margin:8px 0 0"><a href="#/papers/${esc(x.paper_id)}/results">Open the result sheet</a></p></details>`).join("") : `<p class="muted">No copies yet.</p>`}</section>`;
+        <p style="margin:8px 0 0"><a href="#/papers/${esc(x.paper_id)}/results">Open the result sheet</a></p></details>`).join("") : `<p class="muted">No copies yet.</p>`}</section>
+      ${school() ? "" : `<section class="sheet"><header><h2>Name</h2></header><div style="display:flex;gap:8px"><input id="sd-name" maxlength="40" value="${esc(r.student.name || "")}" placeholder="Optional" aria-label="Name"><button class="btn ghost" id="sd-name-go">Save</button></div></section>`}
+      ${!r.results.length && !school() ? `<p class="pp-remove"><button class="btn quiet small" id="sd-remove">Remove from the roll list</button></p>` : ""}`;
+    const nm = $("#sd-name-go", d);
+    if (nm) nm.addEventListener("click", async () => {
+      const name = $("#sd-name", d).value.trim().replace(/\s+/g, " ");
+      if (!name) return toast("Type the name.", true);
+      if (!(await act("students_save", { text: `${r.student.roll} ${name}` }, "Name saved"))) return;
+      $("h2", d).textContent = `Roll ${r.student.roll} · ${name}`;
+      if (location.hash.startsWith("#/students")) { const row = document.querySelector(`tr[data-student="${CSS.escape(id)}"] td:nth-child(2)`); if (row) row.textContent = name; }
+    });
+    const rm = $("#sd-remove", d);
+    if (rm) rm.addEventListener("click", async () => {
+      if (!confirm(`Remove roll ${r.student.roll} from the roll list?`)) return;
+      const out = await act("students_remove", { ids: [id] });
+      if (!out) return;
+      if (out.kept.length) return toast("This student has a parent linked, so stays on the roll list.", true);
+      FB.closeDrawer();
+      toast(`Roll ${r.student.roll} removed`);
+      reloadStudents();
+    });
     if (pro() && $("#sd-line", d)) {
       chart.line($("#sd-line", d), [...marked].reverse().map((x) => ({ label: dt(x.date), y: x.pct, tip: `<b>${x.pct}%</b> ${esc(subjectName(x.subject))}<br><span>${esc(dt(x.date))} · ${x.total}/${x.max_total}</span>` })), { height: 200 });
     }
@@ -1015,7 +1139,7 @@
       if (!subjects.length) { $("#ss-err").textContent = "Choose your subjects."; return; }
       if (subjects.length > st.subjects_per_staff) { $("#ss-err").textContent = `Choose up to ${st.subjects_per_staff} subjects.`; return; }
       if (!confirm(`Save ${subjects.map(subjLabel).join(" and ")} as your subjects for this year?`)) return;
-      if (await act("staff_subjects", { subjects }, "Subjects saved")) { FB.me = await api("me"); T.home = null; T.info = null; today(view); }
+      if (await act("staff_subjects", { subjects }, "Subjects saved")) { FB.me = await api("me"); T.home = null; T.info = null; FB.go("#/today"); }
     });
   }
 
@@ -1036,7 +1160,7 @@
     $("#tk-go", d).addEventListener("click", async () => {
       const subjects = readSubjects(d, "tk");
       if (!subjects.length || subjects.length > st.subjects_per_staff) return toast(`Choose ${st.subjects_per_staff} subjects.`, true);
-      if (await act("staff_ticket", { subjects, note: $("#tk-note", d).value }, "Ticket sent")) { FB.closeDrawer(); FB.me = await api("me"); settings($("#view")); }
+      if (await act("staff_ticket", { subjects, note: $("#tk-note", d).value }, "Ticket sent")) { FB.closeDrawer(); FB.me = await api("me"); FB.go("#/settings"); }
     });
   }
 
@@ -1044,6 +1168,8 @@
   FB.staffPage = async (view, prefix) => {
     const r = await api(`${prefix}_staff`);
     const school = prefix === "i";
+    // The list behind a panel that must stay open (the new staff member's link): drawn on a fresh page area.
+    const redraw = () => { const v = view.cloneNode(false); view.replaceWith(v); return FB.staffPage(v, prefix); };
     FB.head("Staff", school ? "Give your teachers their own sign-in" : "Teachers who help with your class");
     const chip = (x) => x.active ? `<span class="chip ok">Active until ${esc(dt(x.paid_until, { day: "numeric", month: "short", year: "numeric" }))}</span>`
       : x.requested ? `<span class="chip mango">Asked · waiting for payment</span>` : `<span class="chip">Not active</span>`;
@@ -1083,7 +1209,7 @@
         : `<p>${esc(name)} already has a Flairbary password and can sign in now. Their access starts when it's paid for.</p>`);
       const cp = $("#sf-copy");
       if (cp) cp.addEventListener("click", () => { navigator.clipboard.writeText(out.link).then(() => toast("Link copied"), () => $("#sf-link").select()); });
-      FB.staffPage(view, prefix);
+      redraw();
     });
     const req = $("#sf-req");
     if (req) {
@@ -1092,14 +1218,14 @@
         const out = await act(`${prefix}_staff_request`, { teacher_ids: ids });
         if (out) {
           FB.drawer("Asked to activate", `<p>Thank you. We'll send the payment link for <b>₹${out.rupees.toLocaleString("en-IN")}</b> (${plural(out.count, "staff member")}, one year) on WhatsApp or email. Access starts as soon as it's paid.</p>`);
-          FB.staffPage(view, prefix);
+          redraw();
         }
       });
     }
     view.onclick = async (e) => {
       const rm = e.target.closest("[data-rm]");
       if (rm && confirm("Remove this staff member? They lose access straight away. Anything they checked stays with your class.")) {
-        if (await act("t_staff_remove", { teacher_id: rm.dataset.rm }, "Removed")) FB.staffPage(view, prefix);
+        if (await act("t_staff_remove", { teacher_id: rm.dataset.rm }, "Removed")) FB.go(location.hash);
       }
     };
   };
@@ -1130,7 +1256,7 @@
         <span class="b-acts"><button class="btn small" id="nb-add">${icon("plus")}Add the batch</button></span></div></section>`;
   }
   function bindBatches(view) {
-    const refresh = async () => { FB.me = await api("me"); T.home = null; T.info = null; T.results = {}; FB.refreshNav(); settings(view); };
+    const refresh = async () => { FB.me = await api("me"); T.home = null; T.info = null; T.results = {}; FB.refreshNav(); FB.go(location.hash); };
     const add = $("#nb-add", view);
     if (!add) return;
     add.addEventListener("click", async () => {
@@ -1162,27 +1288,57 @@
       ? `<section class="sheet"><header><h2>Your class</h2></header><p class="muted">You work with <b>${esc(t.class_name)}</b>. The class owner manages the class details.</p></section>`
       : t.institution
       ? `<section class="sheet"><header><h2>Your division</h2><span class="side-note">${esc(t.institution.name)}</span></header>
-          ${t.divisions.length ? `<div class="form"><label class="field">Division you're checking now<select id="cs-div">${t.divisions.map((d) => `<option value="${d.id}"${d.id === t.division_id ? " selected" : ""}>${esc(d.label)}</option>`).join("")}</select></label>
-          <div><button class="btn" id="cs-save">Save</button></div></div>` : `<p class="muted">Your school hasn't added divisions yet.</p>`}</section>`
+          ${t.divisions.length ? `<p class="muted">You're checking <b>${esc((t.divisions.find((d) => d.id === t.division_id) || {}).label || "no division yet")}</b>. ${t.divisions.length > 1 ? "Switch division from the menu at the top left." : ""}</p>` : `<p class="muted">Your school hasn't added divisions yet.</p>`}</section>`
       : `<section class="sheet"><header><h2>Your class</h2></header><div class="form">
           <label class="field">Class name <small>shown on parents' reports</small><input id="cs-name" value="${esc(t.class_name || "")}" maxlength="60"></label>
           <div class="row2"><label class="field">Board<select id="cs-board">${Object.entries(FB.BOARDS).map(([k, v]) => `<option value="${k}"${t.board === k ? " selected" : ""}>${v}</option>`).join("")}</select></label>
             <label class="field">Town<input id="cs-town" value="${esc(t.town || "")}" maxlength="60"></label></div>
           <div><button class="btn" id="cs-save">Save</button></div></div></section>${batchesHtml(t)}`;
-    view.innerHTML = `<div class="settings">${classForm}${staffSettingsHtml(t.staff)}
+    const owner = t.class_owner && !t.institution && !t.staff;
+    const logoBox = owner ? `<section class="sheet" id="logo-box"><header><h2>Logo on reports</h2><span class="side-note">Teacher Pro</span></header><p class="muted"><span class="spin"></span></p></section>` : "";
+    view.innerHTML = `<div class="settings">${classForm}${logoBox}${staffSettingsHtml(t.staff)}
       <section class="sheet"><header><h2>Rules for checking</h2></header><p class="muted">How your copies are checked: spelling, units, method marks, MCQs, choice questions, half marks and more. Choose the rules you follow, or add your own.</p>
         <p><button class="btn ghost" id="cs-rules">See or change my rules</button></p></section><div id="acct"></div></div>`;
     $("#cs-rules").addEventListener("click", () => rulesDrawer(null));
     const tk = $("#st-ticket");
     if (tk) tk.addEventListener("click", () => ticketDrawer(t.staff));
     ($("#cs-save") || { addEventListener() {} }).addEventListener("click", async () => {
-      const body = t.institution ? { division_id: $("#cs-div").value } : {
-        class_name: $("#cs-name").value, board: $("#cs-board").value, town: $("#cs-town").value,
-      };
+      const body = { class_name: $("#cs-name").value, board: $("#cs-board").value, town: $("#cs-town").value };
       if (await act("t_class_save", body, "Saved")) { FB.me = await api("me"); T.home = null; FB.refreshNav(); }
     });
     FB.accountSettings($("#acct"));
     bindBatches(view);
+    if (owner) logoSettings($("#logo-box"));
+  }
+
+  /** The class's logo on parents' reports: upload, replace or remove (Teacher Pro and free trials). */
+  async function logoSettings(box) {
+    const r = await api("t_logo").catch(() => null);
+    if (!box.isConnected) return;
+    const head = `<header><h2>Logo on reports</h2></header>`;
+    if (!r) { box.innerHTML = `${head}<p class="muted">The logo didn't load. Open Settings again to retry.</p>`; return; }
+    if (!r.allowed) {
+      box.innerHTML = `${head}${lockPanel("Your logo on every parent's report", "With Teacher Pro, parents see your class's logo at the top of each report.")}`;
+      return;
+    }
+    box.innerHTML = `${head}<div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
+        ${r.url ? `<img src="${esc(r.url)}" alt="Your logo" style="width:96px;height:96px;object-fit:contain;border:1px solid var(--line-2);border-radius:12px;background:#fff">` : `<div class="muted" style="width:96px;height:96px;display:grid;place-items:center;border:1px dashed var(--line-2);border-radius:12px;font-size:13px;text-align:center">No logo yet</div>`}
+        <div style="display:grid;gap:8px"><p class="muted" style="margin:0">A square picture works best. Parents see it at the top of each report.</p>
+          <p style="margin:0;display:flex;gap:8px;flex-wrap:wrap"><label class="btn ghost small" style="cursor:pointer">${r.url ? "Change the logo" : "Upload a logo"}<input type="file" accept="image/*" id="logo-file" hidden></label>
+          ${r.url ? `<button class="btn quiet small" id="logo-rm">Remove</button>` : ""}</p></div></div>`;
+    $("#logo-file", box).addEventListener("change", async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      try {
+        const up = await api("t_logo_upload");
+        await put(up.url, await shrink(f));
+        if (await act("t_logo_save", { path: up.path }, "Logo saved. It appears on parents' reports.")) logoSettings(box);
+      } catch (err) { if (err.message !== "signin") toast(err.message, true); }
+    });
+    const rm = $("#logo-rm", box);
+    if (rm) rm.addEventListener("click", async () => {
+      if (confirm("Remove the logo from parents' reports?") && (await act("t_logo_remove", {}, "Logo removed"))) logoSettings(box);
+    });
   }
 
   FB.views.teacher = {

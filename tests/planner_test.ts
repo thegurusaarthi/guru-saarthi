@@ -90,6 +90,24 @@ Deno.test("batches: own roll lists, papers, results, Planner and join links; swi
   await call("t_class_switch", { batch_id: std8.id });
   assertEquals((await call("info") as { papers: { id: string }[] }).papers.map((x) => x.id), [p8.paper_id]);
 
+  // A marked copy in Std 8 shows on Std 8's Today only.
+  const aarav = (await call("info") as { students: { id: string; roll: string }[] }).students[0];
+  const copy = await repo.createCopy({
+    uploaded_by: [...repo.teachers.values()][0].contact_id,
+    source: "teacher",
+    paper_id: p8.paper_id,
+    student_id: aarav.id,
+    page_paths: ["x.jpg"],
+  });
+  await repo.updateCopy(copy.id, { status: "done", total: 2, max_total: 10, result: { marks: [] } as never });
+  type Home = { roster: number; needs_help: { roll: string }[]; trend: unknown[]; latest: unknown };
+  const home8 = await call("t_home") as Home;
+  assertEquals([home8.roster, home8.needs_help.map((x) => x.roll), home8.trend.length], [3, ["1"], 1]);
+  await call("t_class_switch", { batch_id: evening.id });
+  const homeEve = await call("t_home") as Home;
+  assertEquals([homeEve.roster, homeEve.needs_help, homeEve.trend, homeEve.latest], [2, [], [], null]);
+  await call("t_class_switch", { batch_id: std8.id });
+
   // Planner: Std 9's chapters come from the Std 9 syllabus; tests are kept per batch.
   await call("t_class_switch", { batch_id: std9.id });
   assertEquals((await call("syllabus", { subject: "maths" }) as { topics: string[] }).topics, ["Polynomials"]);

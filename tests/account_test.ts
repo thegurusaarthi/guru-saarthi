@@ -245,6 +245,63 @@ Deno.test("a signed-in teacher uses the class tools, sees the home screen and on
   assertEquals(home.topics[0].topic, "Percentages"); // most marks lost
   assertEquals(home.topics.find((t) => t.topic === "Ratio")!.score_pct, 63);
   assertEquals(home.to_confirm, 1);
+  // Students below 35% and the weekly average come from this class's own marked copies.
+  const more = home as unknown as {
+    roster: number;
+    needs_help: { roll: string; pct: number; id: string }[];
+    trend: { average_pct: number; copies: number }[];
+    students: { roll: string; latest_pct: number }[];
+  };
+  assertEquals(more.roster, 4);
+  assertEquals(more.needs_help.map((x) => [x.roll, x.pct]), [["2", 30], ["4", 20]]);
+  assert(more.needs_help.every((x) => x.id));
+  assertEquals(more.trend.map((w) => [w.average_pct, w.copies]), [[50, 4]]);
+  assertEquals(more.students.map((x) => x.latest_pct), [100, 30, 50, 20]);
+
+  // Fixing the copy that waits: its report goes once. Later fixes make one corrected report, 15 minutes on.
+  const res = await call("results", { paper_id: p.paper_id }) as { rows: { id: string; roll: string }[] };
+  const c4 = res.rows.find((x) => x.roll === "4")!.id;
+  const reports = () => repo.jobs.filter((j) => j.kind === "send_report" && j.payload.copy_id === c4);
+  const before = reports().length;
+  assertEquals((await call("copy_fix", { copy_id: c4, q: "2", mark: 2 }) as { to_confirm: boolean }).to_confirm, false);
+  assertEquals(reports().length, before + 1);
+  await call("copy_fix", { copy_id: c4, q: "2", mark: 3, reason: "method right" });
+  await call("copy_fix", { copy_id: c4, q: "1", mark: 2 });
+  assertEquals(reports().map((j) => j.delay ?? 0).slice(before), [0, 900]);
+  await call("copy_ok", { copy_id: c4 }); // already accepted: nothing more is sent
+  assertEquals(reports().length, before + 2);
+
+  // A paper with copies stays; one added by mistake (no copies) can be removed.
+  await rejects(() => call("paper_remove", { paper_id: p.paper_id }), /has copies/);
+  const extra = await call("paper_new", { question_pages: 1, key_pages: 0, subject: "maths" }) as { paper_id: string };
+  await call("paper_remove", { paper_id: extra.paper_id });
+  assert(!repo.papers.has(extra.paper_id));
+
+  // Roll numbers added by mistake can be removed; a student with copies stays.
+  await call("students_save", { text: "5-6" });
+  const roll = (await call("info") as { students: { id: string; roll: string }[] }).students;
+  const ids = roll.filter((x) => ["1", "5", "6"].includes(x.roll)).map((x) => x.id);
+  assertEquals(await call("students_remove", { ids: [...ids, "someone-else"] }), { removed: ["5", "6"], kept: ["1"] });
+  assertEquals((await call("info") as { students: { roll: string }[] }).students.map((x) => x.roll), [
+    "1",
+    "2",
+    "3",
+    "4",
+  ]);
+
+  // The class logo: Teacher Pro or a free trial; only paths of this teacher's own uploads are saved.
+  assertEquals((await call("t_logo") as { allowed: boolean }).allowed, false);
+  await rejects(() => call("t_logo_upload"), /Teacher Pro/);
+  await repo.updateTeacher(teacher.id, { trial_until: "2099-01-01T00:00:00Z" });
+  const up = await call("t_logo_upload") as { path: string; url: string };
+  assert(up.path.startsWith(`logos/${teacher.id}/web-`) && up.url);
+  await rejects(() => call("t_logo_save", { path: "logos/someone-else/web-1.jpg" }), /Upload the logo again/);
+  await call("t_logo_save", { path: up.path });
+  assertEquals(repo.teachers.get(teacher.id)!.logo_path, up.path);
+  assert((await call("t_logo") as { url: string | null }).url);
+  await call("t_logo_remove");
+  assertEquals(repo.teachers.get(teacher.id)!.logo_path, null);
+  await repo.updateTeacher(teacher.id, { trial_until: null });
 
   const one = await call("t_student", { student_id: info.students.find((x) => x.roll === "1")!.id }) as {
     student: { name: string };

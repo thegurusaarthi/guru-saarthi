@@ -158,6 +158,8 @@ export interface MarkingResult {
   practice_questions: string[];
   /** One tip on presentation: underlining, diagrams, units, neatness (families on a plan). */
   presentation_tip?: string;
+  /** When a corrected report is due, after a teacher changed a mark on a copy already reported. */
+  resend_at?: string;
 }
 
 /** Outgoing WhatsApp action produced by the conversation engine. */

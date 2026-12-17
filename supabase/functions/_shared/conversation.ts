@@ -1,6 +1,7 @@
 // WhatsApp conversation engine: sign-up for teachers and parents, copy intake, corrections.
 // Pure logic over the Repo and MediaStore interfaces; returns the messages to send.
 
+import { CORRECTED_REPORT_DELAY_S, correctedReportDue } from "./report_again.ts";
 import { chooseSubjects, seatState, type StaffStore } from "./staff.ts";
 import { AuthError } from "./user_auth.ts";
 import { defaultMarkBy } from "./questions.ts";
@@ -543,8 +544,14 @@ async function teacherFlow(
     if (!msg.mediaId) return [text(to, t(lang, "invalid"))];
     const caption = (msg.text ?? "").trim().toLowerCase();
     if (caption === "logo") {
-      const pro = teacherIsPro(teacher.plan, teacher.plan_until ?? null, now());
+      const pro = teacherIsPro(teacher.plan, teacher.plan_until ?? null, now()) ||
+        Boolean(teacher.trial_until && new Date(teacher.trial_until) > now());
       if (!pro && !teacher.institution_id) return [text(to, t(lang, "logo_need_pro"))];
+      // A school's logo is the office's: only its Principal or Head of Department changes it from here.
+      if (teacher.institution_id) {
+        const admin = await deps.accounts.getInstitutionByAdmin(contact.id);
+        if (admin?.id !== teacher.institution_id) return [text(to, t(lang, "logo_school_office"))];
+      }
       const logo = await deps.media.saveWhatsAppMedia(msg.mediaId, `logos/${teacher.id}`);
       if (teacher.institution_id) await deps.accounts.updateInstitution(teacher.institution_id, { logo_path: logo });
       else await repo.updateTeacher(teacher.id, { logo_path: logo });
@@ -805,13 +812,20 @@ async function applyFix(
   if (!copy || !copy.result || !item) return [text(contact.wa_id, t(lang, "fix_bad"))];
 
   const mark = Math.max(0, Math.min(item.max, fix.mark));
+  const wasWaiting = Boolean(copy.result.needs_teacher);
   const aiMark = item.awarded;
   item.awarded = mark;
   item.needs_teacher = false;
   const total = copy.result.marks.reduce((s, m) => s + m.awarded, 0);
   copy.result.total = total;
   copy.result.needs_teacher = copy.result.marks.some((m) => m.needs_teacher);
-  await repo.updateCopy(copy.id, { result: copy.result, total });
+  const again = !wasWaiting && copy.status === "done" && aiMark !== mark &&
+    correctedReportDue(copy.result, (deps.now ?? (() => new Date()))());
+  await repo.updateCopy(copy.id, {
+    result: copy.result,
+    total,
+    ...(wasWaiting && !copy.result.needs_teacher ? { status: "done" } : {}),
+  });
 
   const paper = copy.paper_id ? await repo.getPaper(copy.paper_id) : null;
   const scheme = paper?.scheme?.find((s) => s.q.toLowerCase().replace(/^q/, "") === fix.q.replace(/^q/, ""));
@@ -836,8 +850,12 @@ async function applyFix(
       reason: fix.reason,
     });
   }
-  await repo.enqueue("learn_from_fix", { teacher_id: teacherId, reason: fix.reason, ai_mark: aiMark, mark });
-  if (!copy.result.needs_teacher) await repo.enqueue("send_report", { copy_id: copy.id });
+  if (!optedOut && fix.reason && aiMark !== mark) {
+    await repo.enqueue("learn_from_fix", { teacher_id: teacherId, reason: fix.reason, ai_mark: aiMark, mark });
+  }
+  // One report, when the last doubtful answer is settled; not again for each later change.
+  if (wasWaiting && !copy.result.needs_teacher) await repo.enqueue("send_report", { copy_id: copy.id });
+  if (again) await repo.enqueue("send_report", { copy_id: copy.id }, CORRECTED_REPORT_DELAY_S);
   return [text(contact.wa_id, t(lang, "fix_saved", { roll: fix.roll, q: fix.q, mark }))];
 }
 

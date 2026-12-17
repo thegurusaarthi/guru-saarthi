@@ -478,8 +478,11 @@ async function branding(
   if (!teacherId) return { brand: null, logo: null };
   const teacher = await deps.repo.getTeacher(teacherId);
   if (!teacher) return { brand: null, logo: null };
-  const pro = teacher.plan === "pro" && teacherAllowance(teacher.plan, teacher.plan_until ?? null, nowOf(deps)) > 150;
-  return { brand: teacher.display_name ?? null, logo: pro ? teacher.logo_path ?? null : null };
+  const now = nowOf(deps);
+  const pro = teacher.plan === "pro" && teacherAllowance(teacher.plan, teacher.plan_until ?? null, now) > 150;
+  // A free trial has every Teacher Pro feature, the logo too.
+  const trial = Boolean(teacher.trial_until && new Date(teacher.trial_until) > now);
+  return { brand: teacher.display_name ?? null, logo: pro || trial ? teacher.logo_path ?? null : null };
 }
 
 /** Seconds until 6 pm India time on the next day: when parents without a plan get their report. */

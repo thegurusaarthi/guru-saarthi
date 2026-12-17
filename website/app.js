@@ -346,7 +346,11 @@
     const def = FB.views[FB.role];
     const fn = def.routes[parts[0]] || def.routes.today;
     frame();
-    const view = $("#view");
+    // A fresh page area each time, so click handlers from the page before don't stay attached (they would
+    // open drawers twice, or act on a page that's no longer shown).
+    const old = $("#view");
+    const view = old.cloneNode(false);
+    old.replaceWith(view);
     view.innerHTML = `<div class="loading"><span class="spin"></span>Loading…</div>`;
     try {
       await fn(view, parts.slice(1));

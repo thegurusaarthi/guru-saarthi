@@ -301,8 +301,8 @@ table.data .r { text-align: right; font-variant-numeric: tabular-nums; }
 .scorebar .track2 { flex: 1; height: 8px; background: var(--line-2); border-radius: 99px; overflow: hidden; min-width: 60px; }
 .scorebar .track2 i { display: block; height: 100%; border-radius: 99px; }
 .scorebar b { font-variant-numeric: tabular-nums; min-width: 42px; text-align: right; }
-.qcells { display: flex; gap: 3px; }
-.qcells i { width: 22px; height: 22px; border-radius: 5px; display: grid; place-items: center; font-size: 10.5px; font-style: normal; font-weight: 700; color: rgba(8,49,63,.75); }
+.qcells { display: flex; gap: 3px; flex-wrap: wrap; max-width: 340px; }
+.qcells i { min-width: 22px; padding: 0 4px; white-space: nowrap; height: 22px; border-radius: 5px; display: grid; place-items: center; font-size: 10.5px; font-style: normal; font-weight: 700; color: rgba(8,49,63,.75); }
 .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
 .toolbar input[type=search] { max-width: 280px; }
 .toolbar .grow { flex: 1; }
@@ -525,3 +525,6 @@ dl.facts dd { margin: 0; }
 .batch-row input, .batch-row select { width: 100%; }
 .b-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 @media (max-width: 640px) { .batch-row { grid-template-columns: minmax(0, 1fr) 96px; } .b-acts { grid-column: 1 / -1; justify-content: flex-start; } }
+.pp-remove { margin: 18px 0 0; text-align: right; }
+/* Sections added inside a wrapper (the account sections) keep the same gap as the rest of Settings. */
+.settings > div:not(.sheet) { display: grid; gap: 18px; }

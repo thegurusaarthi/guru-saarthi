@@ -159,6 +159,10 @@ export interface Repo {
   createPaper(teacherId: string, fields: Partial<Paper>): Promise<Paper>;
   getPaper(id: string): Promise<Paper | null>;
   updatePaper(id: string, patch: Partial<Paper>): Promise<void>;
+  /** Removes a student added by mistake. Only for a student with no copies and no parent. */
+  deleteStudent(id: string): Promise<void>;
+  /** Removes a paper (its scan links go with it). Only for a paper with no copies. */
+  deletePaper(id: string): Promise<void>;
   /** The teacher's latest paper (in the batch, when given). */
   latestPaper(teacherId: string, batchId?: string | null): Promise<Paper | null>;
   createCopy(fields: Partial<Copy> & { uploaded_by: string }): Promise<Copy>;

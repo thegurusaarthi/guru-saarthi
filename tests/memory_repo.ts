@@ -305,6 +305,12 @@ export class MemoryRepo implements Repo {
   async updatePaper(pid: string, patch: Partial<Paper>) {
     Object.assign(this.papers.get(pid)!, structuredClone(patch));
   }
+  async deleteStudent(sid: string) {
+    this.students.delete(sid);
+  }
+  async deletePaper(pid: string) {
+    this.papers.delete(pid);
+  }
   async latestPaper(teacherId: string, batchId?: string | null) {
     const all = [...this.papers.values()].filter((p) =>
       p.teacher_id === teacherId && (!batchId || p.batch_id === batchId)
