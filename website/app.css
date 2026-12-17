@@ -510,3 +510,18 @@ dl.facts dd { margin: 0; }
   .sheet > header { flex-wrap: wrap; }
   .sheet > header .side-note { margin-left: 0; flex-basis: 100%; }
 }
+
+/* class switcher (tuition batches, school divisions) */
+.cls-switch { display: block; margin-top: 8px; }
+.cls-switch select { width: 100%; font: inherit; font-size: 14px; font-weight: 600; color: #e9fbfd; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.18); border-radius: 10px; padding: 7px 30px 7px 10px; appearance: none; -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%239be9f1' stroke-width='2'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; cursor: pointer; }
+.cls-switch select option { color: #111; }
+.cls-switch select:focus-visible { outline: 2px solid var(--sea, #1cc6d8); outline-offset: 2px; }
+.cls-switch.m { margin-top: 2px; }
+.cls-switch.m select { padding: 3px 26px 3px 8px; font-size: 13px; background-position: right 8px center; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.batch-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line-2); }
+.batch-row.add { border-bottom: 0; padding-top: 14px; }
+.batch-row input, .batch-row select { width: 100%; }
+.b-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 640px) { .batch-row { grid-template-columns: minmax(0, 1fr) 96px; } .b-acts { grid-column: 1 / -1; justify-content: flex-start; } }

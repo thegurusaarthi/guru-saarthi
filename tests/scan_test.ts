@@ -219,8 +219,9 @@ Deno.test("scan: the bot gives a forwardable scan link; pages are read, sorted, 
   const deps = { scans: w.scans, repo: w.repo, accounts: w.accounts, ai: w.ai, now: w.now() };
 
   // Two students already in the class list (parents joined).
-  await w.repo.upsertStudent(w.teacher.id, "12", { display_name: "Riya Patil", standard: 7 });
-  await w.repo.upsertStudent(w.teacher.id, "13", { display_name: "Amit Shah", standard: 7 });
+  const batch = found.session.batch_id ?? null; // the scan sorts against the batch's roll list
+  await w.repo.upsertStudent(w.teacher.id, "12", batch, { display_name: "Riya Patil", standard: 7 });
+  await w.repo.upsertStudent(w.teacher.id, "13", batch, { display_name: "Amit Shah", standard: 7 });
 
   const prep = await scanAction(found, "prepare", {
     items: [1, 2, 3, 4, 5].map((seq) => ({ seq, new_copy: false })),

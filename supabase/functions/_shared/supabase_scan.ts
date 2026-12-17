@@ -12,7 +12,7 @@ function must<T>(r: { data: T; error: { message: string } | null }): T {
 const PAGE_COLS =
   "seq, path, thumb_path, uploaded, new_copy, read_at, first_page, read_roll, read_name, roll_sure, not_page, student_id, assigned_by, removed, copy_id";
 const SESSION_COLS =
-  "id, teacher_id, contact_id, paper_id, division_id, label, status, expires_at, created_at, sorted_at";
+  "id, teacher_id, contact_id, paper_id, division_id, batch_id, label, status, expires_at, created_at, sorted_at";
 
 export class SupabaseScans implements ScanStore {
   constructor(private db: SupabaseClient) {}
@@ -61,9 +61,15 @@ export class SupabaseScans implements ScanStore {
     must(await this.db.from("scan_pages").update(patch).eq("session_id", sessionId).eq("seq", seq));
   }
 
-  async roster(teacherId: string, divisionId: string | null): Promise<RosterEntry[]> {
+  async roster(teacherId: string, divisionId: string | null, batchId?: string | null): Promise<RosterEntry[]> {
     const q = this.db.from("students").select("id, roll_no, display_name, standard");
-    const rows = must(await (divisionId ? q.eq("division_id", divisionId) : q.eq("teacher_id", teacherId))) as {
+    const rows = must(
+      await (divisionId
+        ? q.eq("division_id", divisionId)
+        : batchId
+        ? q.eq("teacher_id", teacherId).eq("batch_id", batchId)
+        : q.eq("teacher_id", teacherId)),
+    ) as {
       id: string;
       roll_no: string;
       display_name: string | null;

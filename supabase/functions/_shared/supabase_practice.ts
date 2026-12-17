@@ -34,6 +34,7 @@ const ITEM_COLS =
 function scopeRow(s: Scope) {
   return {
     teacher_id: s.teacher_id ?? null,
+    batch_id: s.batch_id ?? null,
     division_id: s.division_id ?? null,
     institution_id: s.institution_id ?? null,
     student_id: s.student_id ?? null,
@@ -44,8 +45,9 @@ function scopeRow(s: Scope) {
 // deno-lint-ignore no-explicit-any
 function whereScope(q: any, s: Scope, withStudent = true) {
   const r = scopeRow(s);
-  const keys = withStudent ? ["teacher_id", "division_id", "institution_id", "student_id", "standard"] : [
+  const keys = withStudent ? ["teacher_id", "batch_id", "division_id", "institution_id", "student_id", "standard"] : [
     "teacher_id",
+    "batch_id",
     "division_id",
     "standard",
   ];
@@ -122,6 +124,7 @@ export class SupabasePractice implements PracticeStore {
     return must(
       await this.db.from("upcoming_tests").insert({
         teacher_id: r.teacher_id,
+        batch_id: r.batch_id,
         division_id: r.division_id,
         standard: r.standard,
         subject_key: subjectKey,
@@ -228,6 +231,7 @@ export class SupabasePractice implements PracticeStore {
         p_standard: c.standard ?? null,
         p_subject: subject,
         p_since: sinceIso,
+        p_batch: c.batch_id ?? null,
       }),
     ) as (Omit<QRow, "points" | "max" | "awarded"> & { points: unknown; max: unknown; awarded: unknown })[];
     return rows.map((r) => ({
@@ -244,6 +248,7 @@ export class SupabasePractice implements PracticeStore {
         p_division: c.division_id ?? null,
         p_standard: c.standard ?? null,
         p_since: sinceIso,
+        p_batch: c.batch_id ?? null,
       }),
     ) as { subject: string; copies: unknown }[];
     return rows.map((r) => ({ subject: r.subject, copies: Number(r.copies) || 0 }));

@@ -20,6 +20,8 @@ export interface ScanSession {
   contact_id: string;
   paper_id: string;
   division_id: string | null;
+  /** Tuition: the batch whose roll list the pages are sorted against. */
+  batch_id?: string | null;
   label: string;
   status: "open" | "sorting" | "sorted";
   expires_at: string;

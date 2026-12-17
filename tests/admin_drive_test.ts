@@ -194,7 +194,7 @@ Deno.test("WhatsApp never gives admin links; parents and teachers get copy links
   );
   for (const t of ["Sunita Patil", "Andheri", "1", "7", "5"]) await send("919800000001", t);
   const teacher = [...repo.teachers.values()][0];
-  await repo.upsertStudent(teacher.id, "12", { display_name: "Riya" });
+  await repo.upsertStudent(teacher.id, "12", null, { display_name: "Riya" });
   const reply = await send("919800000001", "copy 12");
   assert(reply.includes("Roll 12 Science.pdf") && reply.includes("https://flairbary.in/files/drv-"), reply);
   assert((await send("919800000001", "copy 99")).includes("No kept copies"));

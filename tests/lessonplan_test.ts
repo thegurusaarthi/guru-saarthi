@@ -102,7 +102,10 @@ async function world() {
     needs_teacher: false,
   });
   for (let i = 1; i <= 10; i++) {
-    const st = await repo.upsertStudent(teacher.id, String(i), { display_name: i === 1 ? "Riya" : null, standard: 8 });
+    const st = await repo.upsertStudent(teacher.id, String(i), null, {
+      display_name: i === 1 ? "Riya" : null,
+      standard: 8,
+    });
     const c1 = await repo.createCopy({ paper_id: p1.id, student_id: st.id, uploaded_by: tc.id, subject: "maths" });
     await repo.updateCopy(c1.id, {
       status: "done",

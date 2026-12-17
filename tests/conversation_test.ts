@@ -304,7 +304,7 @@ Deno.test("free tuition teacher: 150 copies a month for students without a plan,
   assert(!env.repo.jobs.some((j) => j.kind === "mark_copy"));
 
   // A student whose parent has a plan is still checked.
-  const st = await env.repo.getStudent(teacher.id, "21");
+  const st = await env.repo.getStudent(teacher.id, "21", env.repo.teachers.get(teacher.id)!.current_batch_id ?? null);
   const pc = await env.repo.getOrCreateContact("9190");
   const parent = await env.repo.getOrCreateParent(pc.id);
   await env.repo.linkParentStudent(parent.id, st!.id, {});

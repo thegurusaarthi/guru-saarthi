@@ -1,5 +1,6 @@
 // Paper Maker actions behind the private web page. Each request carries a dashboard token for one teacher.
 
+import { ensureBatches } from "./batches.ts";
 import type { Accounts } from "./accounts.ts";
 import type { AIProvider } from "./ai.ts";
 import { monthStartIST } from "./billing.ts";
@@ -322,12 +323,19 @@ export async function paperMakerAction(
       const key = await answerKey(d.ai, draft.spec, questions);
       // A ready-to-check paper: copies the teacher sends next are marked against this key.
       const subjectKey = SUBJECTS.find((s) => SUBJECT_NAMES[s].toLowerCase() === draft.subject.toLowerCase()) ?? null;
+      // Tuition: the batch it's for (the current one if its standard matches, else the batch of that standard).
+      const std = stdNumber(draft.standard);
+      const { batches, current } = await ensureBatches(d.repo, teacher);
+      const batch = current && (!std || current.standard === std || !current.standard)
+        ? current
+        : batches.find((x) => x.standard === std) ?? current;
       const paper = await d.repo.createPaper(teacherId, {
         board: draft.board,
-        standard: stdNumber(draft.standard),
+        standard: std,
         subject: subjectKey,
         subject_name: subjectKey ? null : draft.subject,
         division_id: teacher.current_division_id ?? null,
+        batch_id: batch?.id ?? null,
       });
       await d.repo.updatePaper(paper.id, { scheme: key, scheme_approved: true });
       await d.store.updateDraft(draft.id, { questions, answer_key: key, status: "approved", paper_id: paper.id });
@@ -336,7 +344,7 @@ export async function paperMakerAction(
           ? { division_id: teacher.current_division_id }
           : teacher.institution_id
           ? { institution_id: teacher.institution_id, standard: draft.standard }
-          : { teacher_id: teacherId, standard: draft.standard };
+          : { teacher_id: teacherId, standard: draft.standard, batch_id: batch?.id ?? null };
         const topics = [...new Set(questions.map((q) => q.topic).filter(Boolean))];
         await d.practice.addTaught(scope, subjectKey ?? draft.subject, topics, "papermaker", paper.id)
           .catch((e) => console.error("taught topics", e));

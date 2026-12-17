@@ -10,8 +10,31 @@
   const school = () => plan().kind === "institution";
   const WA = "919820543299";
   const waLink = (text) => `https://wa.me/${WA}?text=${encodeURIComponent(text)}`;
-  // A tuition teacher with several standards sees them all; a school division shows its own.
-  const stdLabel = (t) => (!t.division_id && (t.standards || []).length > 1 ? `Std ${t.standards.join(", ")}` : t.standard ? `Std ${t.standard}` : (t.standards || []).length ? `Std ${t.standards.join(", ")}` : "");
+  // The class being worked on: a tuition batch's name, a school division's standard, or the class's standards.
+  const stdLabel = (t) => (t.batch_name && (t.batches || []).length > 1 ? t.batch_name : t.standard ? `Std ${t.standard}` : (t.standards || []).length ? `Std ${t.standards.join(", ")}` : "");
+  /** The classes a teacher can switch between: tuition batches or school divisions (only when there are 2 or more). */
+  const classesOf = (t) => (t.institution ? (t.divisions || []).map((d) => ({ id: d.id, label: d.label, key: "division_id", on: d.id === t.division_id }))
+    : (t.batches || []).map((b) => ({ id: b.id, label: b.name, key: "batch_id", on: b.id === t.batch_id })));
+  function switcher(t, cls = "") {
+    const list = classesOf(t);
+    if (list.length < 2) return "";
+    return `<label class="cls-switch ${cls}"><span class="sr-only">Class you're working on</span><select data-cls-switch aria-label="Class you're working on">${list.map((c) => `<option value="${esc(c.key)}:${esc(c.id)}"${c.on ? " selected" : ""}>${esc(c.label)}</option>`).join("")}</select></label>`;
+  }
+  // Switching class reloads the page for the new class (every page follows it: Today, Papers, Students, Planner).
+  document.addEventListener("change", async (e) => {
+    const sel = e.target.closest("[data-cls-switch]");
+    if (!sel) return;
+    const [key, id] = sel.value.split(":");
+    sel.disabled = true;
+    if (await act("t_class_switch", { [key]: id })) {
+      FB.me = await api("me");
+      T.home = null; T.info = null; T.results = {};
+      FB.refreshNav();
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+      toast(`Now working on ${sel.options[sel.selectedIndex].textContent}`);
+    }
+    sel.disabled = false;
+  });
 
   function stopPoll() { if (T.poll) { clearInterval(T.poll); T.poll = null; } }
   window.addEventListener("hashchange", stopPoll);
@@ -625,7 +648,10 @@
       const sc = scores.get(s.id);
       return { id: s.id, roll_no: s.roll, display_name: s.name, latest: sc ? sc.latest_pct : null, change: sc ? sc.change : null, series: sc ? sc.scores.map((x) => x.pct) : [] };
     });
-    FB.head("Students", `${plural(rows.length, "student")} on the roll list`, school() ? "" : `<button class="btn ghost" id="st-add">${icon("plus")}Add students</button>`);
+    const me = FB.me.teacher;
+    const batch = (me.batches || []).find((b) => b.id === me.batch_id);
+    FB.head("Students", `${plural(rows.length, "student")} on the roll list${batch && me.batches.length > 1 ? ` of ${batch.name}` : ""}`, school() ? "" : `${batch ? `<button class="btn ghost" id="st-invite">${icon("wa")}Parents' link</button>` : ""}<button class="btn ghost" id="st-add">${icon("plus")}Add students</button>`);
+    setTimeout(() => { const b = document.getElementById("st-invite"); if (b) b.addEventListener("click", () => inviteDrawer(batch)); });
     const state = { q: "", sort: "roll", dir: 1 };
     view.innerHTML = rows.length
       ? `<div class="toolbar"><input type="search" id="st-q" placeholder="Search roll or name" aria-label="Search roll or name"><span class="grow"></span>
@@ -703,24 +729,22 @@
   }
 
   // ---------- Planner ----------
-  // Lesson plans, chapters taught and tests coming up, for one standard at a time (a tuition teacher with several
-  // standards chooses which). Each section loads on its own, so a slow chapter list never blocks the rest.
+  // Lesson plans, chapters taught and tests coming up, for the class the teacher is working on (a tuition batch or a
+  // school division; switch at the top left). Each section loads on its own, so a slow chapter list never blocks the rest.
   async function planner(view, params) {
     const pick = params[0] ? decodeURIComponent(params[0]) : "";
     FB.head("Planner", "Lesson plans, chapters taught and tests coming up");
     const me = FB.me.teacher || {};
-    const stds = !me.division_id && (me.standards || []).length > 1 ? me.standards : [];
-    let std = Number(sessionStorage.getItem("fb_plan_std")) || me.standard || stds[0] || null;
-    if (stds.length && !stds.includes(std)) std = stds[0];
+    const which = classesOf(me).length > 1 ? stdLabel(me) : me.standard ? `Std ${me.standard}` : "";
     const canPlan = plan().lesson_planner;
-    const withStd = (body = {}) => (std ? { ...body, standard: std } : body);
+    const withStd = (body = {}) => body;
     // The teacher may leave the page (or switch standard) while chapters are still loading.
     let page = null;
     const gone = () => !page || !page.isConnected;
     const failed = (msg, retry) => `<div class="notice"><p>${esc(msg)} <button class="btn ghost small" data-retry="${retry}">Try again</button></p></div>`;
 
-    view.innerHTML = `<div class="planner-page">${stds.length ? `<div class="seg" role="group" aria-label="Standard" id="pl-std" style="margin:0 0 16px">${stds.map((x) => `<button data-std="${x}" aria-selected="${x === std}">Std ${x}</button>`).join("")}</div>` : ""}
-      <section class="sheet"><header><h2>Lesson plan${std ? ` · Std ${std}` : ""}</h2><span class="side-note">${canPlan ? "for the chapter you'll teach next, tested or not" : ""}</span></header>
+    view.innerHTML = `<div class="planner-page">
+      <section class="sheet"><header><h2>Lesson plan${which ? ` · ${esc(which)}` : ""}</h2><span class="side-note">${canPlan ? "for the chapter you'll teach next, tested or not" : ""}</span></header>
         ${canPlan ? `<div class="form-row"><label class="field">Subject<select id="lp-subject"><option>Loading…</option></select></label><label class="field">Chapter<select id="lp-chapter"><option value="">Loading chapters…</option></select></label>
           <label class="field">Period<select id="lp-min"><option value="30">30 min</option><option value="35">35 min</option><option value="40" selected>40 min</option><option value="45">45 min</option><option value="60">60 min</option></select></label>
           <button class="btn" id="lp-go">${icon("planner")}Make the plan</button></div>
@@ -743,14 +767,6 @@
           <div id="tx-list" style="margin-top:14px"></div></section></div></div>`;
 
     page = view.firstElementChild;
-    if (stds.length) {
-      $("#pl-std", view).addEventListener("click", (e) => {
-        const b = e.target.closest("[data-std]");
-        if (!b || Number(b.dataset.std) === std) return;
-        sessionStorage.setItem("fb_plan_std", b.dataset.std);
-        planner(view, []);
-      });
-    }
 
     // One chapter list per subject, shared by every section (the first look-up of a subject can take a few seconds).
     const chCache = {};
@@ -1088,11 +1104,60 @@
     };
   };
 
+  /** The link parents use to join one batch on WhatsApp (their child is then linked to this batch's roll list). */
+  function inviteDrawer(b) {
+    const t = FB.me.teacher;
+    const msg = `Dear parents, ${t.class_name} now checks tests with Flairbary. Join here to get your child's test reports on WhatsApp (${b.name}): ${b.join_link}`;
+    const d = FB.drawer(`Parents' link · ${b.name}`, `<p class="muted">Share this in the ${esc(b.name)} parents' group. Each batch has its own link, so children are added to the right roll list.</p>
+      <div class="linkbox"><input readonly value="${esc(b.join_link)}" id="iv-link"><button class="btn ghost small" id="iv-copy">Copy</button></div>
+      <p style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">${icon("wa")}Share on WhatsApp</a>
+        <button class="btn ghost" id="iv-msg">Copy the message</button></p>`);
+    $("#iv-copy", d).addEventListener("click", () => navigator.clipboard.writeText(b.join_link).then(() => toast("Link copied"), () => $("#iv-link", d).select()));
+    $("#iv-msg", d).addEventListener("click", () => navigator.clipboard.writeText(msg).then(() => toast("Message copied")));
+  }
+
+  /** Settings: a tuition class's batches (owner only). */
+  function batchesHtml(t) {
+    const rows = (t.batches || []).map((b) => `<div class="batch-row" data-batch="${b.id}">
+        <input class="b-name" value="${esc(b.name)}" maxlength="40" aria-label="Batch name">
+        <select class="b-std" aria-label="Standard"><option value="">Std –</option>${[5, 6, 7, 8, 9, 10, 11, 12].map((n) => `<option value="${n}"${b.standard === n ? " selected" : ""}>Std ${n}</option>`).join("")}</select>
+        <span class="b-acts"><button class="btn ghost small" data-b-save>Save</button><button class="btn ghost small" data-b-link>Parents' link</button>${t.batches.length > 1 ? `<button class="btn danger small" data-b-rm>Remove</button>` : ""}</span></div>`).join("");
+    return `<section class="sheet"><header><h2>Batches</h2><span class="side-note">each has its own roll list, papers and results</span></header>
+      <p class="muted">Teach the same standard at two times, or several standards? Make a batch for each. Roll numbers only need to be unique within a batch. Switch batch from the menu at the top left.</p>
+      <div class="batches">${rows}</div>
+      <div class="batch-row add"><input id="nb-name" placeholder="New batch, e.g. Std 8 Evening" maxlength="40" aria-label="New batch name">
+        <select id="nb-std" aria-label="Standard"><option value="">Std –</option>${[5, 6, 7, 8, 9, 10, 11, 12].map((n) => `<option value="${n}">Std ${n}</option>`).join("")}</select>
+        <span class="b-acts"><button class="btn small" id="nb-add">${icon("plus")}Add the batch</button></span></div></section>`;
+  }
+  function bindBatches(view) {
+    const refresh = async () => { FB.me = await api("me"); T.home = null; T.info = null; T.results = {}; FB.refreshNav(); settings(view); };
+    const add = $("#nb-add", view);
+    if (!add) return;
+    add.addEventListener("click", async () => {
+      const name = $("#nb-name", view).value.trim();
+      const standard = $("#nb-std", view).value;
+      if (!name && !standard) return toast("Give the batch a name or choose its standard.", true);
+      if (await act("t_batch_save", { name, standard }, "Batch added. You're now working on it.")) refresh();
+    });
+    $(".batches", view).addEventListener("click", async (e) => {
+      const row = e.target.closest("[data-batch]");
+      if (!row) return;
+      const id = row.dataset.batch;
+      if (e.target.closest("[data-b-save]")) {
+        if (await act("t_batch_save", { id, name: $(".b-name", row).value, standard: $(".b-std", row).value }, "Saved")) refresh();
+      } else if (e.target.closest("[data-b-link]")) {
+        inviteDrawer(FB.me.teacher.batches.find((b) => b.id === id));
+      } else if (e.target.closest("[data-b-rm]")) {
+        if (!confirm("Remove this batch from your list? Its students, papers and results are kept.")) return;
+        if (await act("t_batch_remove", { id }, "Batch removed")) refresh();
+      }
+    });
+  }
+
   // ---------- Settings ----------
   async function settings(view) {
     const t = FB.me.teacher;
     FB.head("Settings", "");
-    const stds = new Set(t.standards || []);
     const classForm = t.staff && t.staff.kind === "class"
       ? `<section class="sheet"><header><h2>Your class</h2></header><p class="muted">You work with <b>${esc(t.class_name)}</b>. The class owner manages the class details.</p></section>`
       : t.institution
@@ -1103,9 +1168,7 @@
           <label class="field">Class name <small>shown on parents' reports</small><input id="cs-name" value="${esc(t.class_name || "")}" maxlength="60"></label>
           <div class="row2"><label class="field">Board<select id="cs-board">${Object.entries(FB.BOARDS).map(([k, v]) => `<option value="${k}"${t.board === k ? " selected" : ""}>${v}</option>`).join("")}</select></label>
             <label class="field">Town<input id="cs-town" value="${esc(t.town || "")}" maxlength="60"></label></div>
-          <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600;font-size:14.5px;margin-bottom:6px">Standards you teach</legend><div class="stds">
-            ${[5, 6, 7, 8, 9, 10, 11, 12].map((n) => `<label><input type="checkbox" value="${n}"${stds.has(n) ? " checked" : ""}><span>${n}</span></label>`).join("")}</div></fieldset>
-          <div><button class="btn" id="cs-save">Save</button></div></div></section>`;
+          <div><button class="btn" id="cs-save">Save</button></div></div></section>${batchesHtml(t)}`;
     view.innerHTML = `<div class="settings">${classForm}${staffSettingsHtml(t.staff)}
       <section class="sheet"><header><h2>Rules for checking</h2></header><p class="muted">How your copies are checked: spelling, units, method marks, MCQs, choice questions, half marks and more. Choose the rules you follow, or add your own.</p>
         <p><button class="btn ghost" id="cs-rules">See or change my rules</button></p></section><div id="acct"></div></div>`;
@@ -1115,17 +1178,17 @@
     ($("#cs-save") || { addEventListener() {} }).addEventListener("click", async () => {
       const body = t.institution ? { division_id: $("#cs-div").value } : {
         class_name: $("#cs-name").value, board: $("#cs-board").value, town: $("#cs-town").value,
-        standards: $$(".stds input:checked", view).map((x) => Number(x.value)),
       };
       if (await act("t_class_save", body, "Saved")) { FB.me = await api("me"); T.home = null; FB.refreshNav(); }
     });
     FB.accountSettings($("#acct"));
+    bindBatches(view);
   }
 
   FB.views.teacher = {
     short: "Teacher",
-    ident: (me) => { const t = me.teacher; return `<b>${esc(t.class_name)}</b><span>${esc([stdLabel(t), FB.BOARDS[t.board]].filter(Boolean).join(" · "))}</span><span class="chip">${esc(t.plan.kind === "trial" ? "Free trial" : t.plan.kind === "institution" ? "School plan" : t.plan.name)}</span>`; },
-    mobileTitle: (me) => `<b>${esc(me.teacher.class_name)}</b><span>${esc(stdLabel(me.teacher))}</span>`,
+    ident: (me) => { const t = me.teacher; const sw = switcher(t); return `<b>${esc(t.institution ? t.institution.name : t.class_name)}</b>${sw || `<span>${esc([stdLabel(t), FB.BOARDS[t.board]].filter(Boolean).join(" · "))}</span>`}<span class="chip">${esc(t.plan.kind === "trial" ? "Free trial" : t.plan.kind === "institution" ? "School plan" : t.plan.name)}</span>`; },
+    mobileTitle: (me) => `<b>${esc(me.teacher.institution ? me.teacher.institution.name : me.teacher.class_name)}</b>${switcher(me.teacher, "m") || `<span>${esc(stdLabel(me.teacher))}</span>`}`,
     // Class owners (tuition) also manage their staff.
     get nav() {
       const t = FB.me && FB.me.teacher;

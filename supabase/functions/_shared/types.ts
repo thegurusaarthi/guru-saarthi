@@ -52,6 +52,7 @@ export interface Teacher {
   rules: string[];
   institution_id?: string | null; // set for school and college staff
   current_division_id?: string | null; // division the teacher is checking now ("class 8A")
+  current_batch_id?: string | null; // tuition: the batch the teacher works on now (website switcher, "class Std 9")
   plan_until?: string | null; // Teacher Pro paid until
   trial_until?: string | null; // free web trial (Teacher Pro, copies checked straight away) until
   paper_maker_until?: string | null; // Paper Maker add-on paid until
@@ -66,6 +67,7 @@ export interface Student {
   id: string;
   teacher_id: string | null; // tuition students
   division_id?: string | null; // school and college students
+  batch_id?: string | null; // tuition students: their batch (roll numbers are unique within a batch)
   track?: "school" | "degree";
   standard_label?: string | null; // degree colleges, e.g. "FY BCom"
   roll_no: string;
@@ -194,4 +196,16 @@ export interface InMsg {
   mediaId?: string; // WhatsApp media id for images/documents
   mimeType?: string;
   profileName?: string;
+}
+
+/** A tuition class's batch: its own standard, roll list, papers, results and parents' join code. */
+export interface Batch {
+  id: string;
+  teacher_id: string;
+  name: string;
+  standard: number | null;
+  board: Board | null;
+  join_code: string;
+  archived_at: string | null;
+  created_at: string;
 }

@@ -70,9 +70,11 @@ export class MemoryScans implements ScanStore {
     if (p) Object.assign(p, patch);
   }
 
-  async roster(teacherId: string, divisionId: string | null): Promise<RosterEntry[]> {
+  async roster(teacherId: string, divisionId: string | null, batchId?: string | null): Promise<RosterEntry[]> {
     return [...this.repo.students.values()]
-      .filter((s) => (divisionId ? s.division_id === divisionId : s.teacher_id === teacherId))
+      .filter((s) =>
+        divisionId ? s.division_id === divisionId : s.teacher_id === teacherId && (!batchId || s.batch_id === batchId)
+      )
       .map((s) => ({ id: s.id, roll: s.roll_no, name: s.display_name, standard: s.standard }));
   }
 

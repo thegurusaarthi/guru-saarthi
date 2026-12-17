@@ -32,7 +32,9 @@ import { coveredSubjects } from "./practice_jobs.ts";
 import { lessonAccess } from "./lessonplan.ts";
 import { LANG_NAMES, subjectName, t } from "./i18n.ts";
 import type { MediaStore, Repo } from "./repo.ts";
+import { ensureBatches } from "./batches.ts";
 import {
+  type Batch,
   type Board,
   BOARDS,
   type Contact,
@@ -159,6 +161,17 @@ function langList(to: string, lang: Lang, idPrefix: string, bodyKey: string): Ou
   };
 }
 
+/** "Which batch is your child in?" (up to 10 batches; WhatsApp lists hold 10 rows). */
+function batchList(to: string, lang: Lang, batches: Batch[]): OutMsg {
+  return {
+    kind: "list",
+    to,
+    body: t(lang, "pick_batch"),
+    button: t(lang, "pick_batch_btn"),
+    rows: batches.slice(0, 10).map((b) => ({ id: `batch:${b.id}`, title: b.name.slice(0, 24) })),
+  };
+}
+
 function text(to: string, body: string): OutMsg {
   return { kind: "text", to, body };
 }
@@ -206,7 +219,7 @@ async function scanCommand(contact: Contact, teacher: Teacher, deps: EngineDeps)
   const lang = contact.ui_lang;
   if (!deps.scans) return [text(contact.wa_id, t(lang, "help_teacher"))];
   if (teacher.institution_id && !teacher.current_division_id) return [text(contact.wa_id, t(lang, "need_division"))];
-  const paper = await deps.repo.latestPaper(teacher.id);
+  const paper = await deps.repo.latestPaper(teacher.id, teacher.current_batch_id ?? null);
   if (!paper) return [text(contact.wa_id, t(lang, "need_paper"))];
   const division = teacher.current_division_id ? await deps.accounts.getDivision(teacher.current_division_id) : null;
   const subject = paper.subject_name ?? (paper.subject ? subjectName("en", paper.subject) : "");
@@ -221,6 +234,7 @@ async function scanCommand(contact: Contact, teacher: Teacher, deps: EngineDeps)
     contact_id: contact.id,
     paper_id: paper.id,
     division_id: division?.id ?? null,
+    batch_id: division ? null : paper.batch_id ?? teacher.current_batch_id ?? null,
     label,
     scan_token_hash: await hashToken(token),
     expires_at: new Date(now.getTime() + SCAN_LINK_DAYS * 864e5).toISOString(),
@@ -338,7 +352,7 @@ async function findStudent(teacher: Teacher, roll: string, deps: EngineDeps): Pr
       ? await deps.accounts.getDivisionStudent(teacher.current_division_id, roll.toUpperCase())
       : null;
   }
-  return await deps.repo.getStudent(teacher.id, roll.toUpperCase());
+  return await deps.repo.getStudent(teacher.id, roll.toUpperCase(), teacher.current_batch_id ?? null);
 }
 
 // ---------- engine ----------
@@ -485,6 +499,8 @@ async function teacherFlow(
     await repo.updateContact(contact.id, { state: "t_name" });
     return [text(to, t(lang, "ask_teacher_name"))];
   }
+  // Tuition: always working on one batch (a class with none gets one per standard).
+  if (!teacher.institution_id && !teacher.current_batch_id) await ensureBatches(repo, teacher);
   // Tuition class staff work on the website, on the class's own roll list and papers.
   if (teacher.class_owner_id) return [text(to, t(lang, "staff_use_website"))];
   // School and college staff: access is paid per year (₹49), and each chooses 2 subjects.
@@ -538,9 +554,11 @@ async function teacherFlow(
     const path = await deps.media.saveWhatsAppMedia(msg.mediaId, `t/${teacher.id}`);
 
     if (caption === "paper") {
+      const batch = teacher.current_batch_id ? await repo.getBatch(teacher.current_batch_id) : null;
       const paper = await repo.createPaper(teacher.id, {
         question_image_paths: [path],
         division_id: teacher.current_division_id ?? null,
+        ...(batch ? { batch_id: batch.id, standard: batch.standard, board: batch.board } : {}),
       });
       await repo.updateContact(contact.id, { state_data: { open: { type: "paper", id: paper.id, pages: 1 } } });
       return [text(to, t(lang, "paper_started", { n: 1 }))];
@@ -548,7 +566,7 @@ async function teacherFlow(
     if (caption === "key") {
       const paper = open?.type === "paper" || open?.type === "key"
         ? await repo.getPaper(open.id)
-        : await repo.latestPaper(teacher.id);
+        : await repo.latestPaper(teacher.id, teacher.current_batch_id ?? null);
       if (!paper) return [text(to, t(lang, "need_paper"))];
       await repo.updatePaper(paper.id, { key_image_paths: [...paper.key_image_paths, path] });
       const n = paper.key_image_paths.length + 1;
@@ -557,14 +575,17 @@ async function teacherFlow(
     }
     const roll = caption ? parseRoll(caption) : null;
     if (roll) {
-      const paper = await repo.latestPaper(teacher.id);
+      const paper = await repo.latestPaper(teacher.id, teacher.current_batch_id ?? null);
       if (!paper) return [text(to, t(lang, "need_paper"))];
       const student = teacher.current_division_id
         ? await deps.accounts.upsertDivisionStudent(teacher.current_division_id, roll, {
           board: paper.board,
           standard: paper.standard,
         })
-        : await repo.upsertStudent(teacher.id, roll, { board: paper.board, standard: paper.standard });
+        : await repo.upsertStudent(teacher.id, roll, paper.batch_id ?? teacher.current_batch_id ?? null, {
+          board: paper.board,
+          standard: paper.standard,
+        });
       const copy = await repo.createCopy({
         uploaded_by: contact.id,
         source: "teacher",
@@ -611,7 +632,22 @@ async function teacherFlow(
       }),
     )];
   }
+  if (cls && !teacher.institution_id) {
+    // Tuition: "class Std 9" switches batch.
+    const owner = teacher.class_owner_id ?? teacher.id;
+    const batches = await repo.listBatches(owner);
+    const key = (x: string) => x.toLowerCase().replace(/\s+/g, "");
+    const b = batches.find((x) => key(x.name) === key(cls[1])) ??
+      batches.find((x) => key(x.name).includes(key(cls[1])) || (x.standard && key(cls[1]) === String(x.standard)));
+    if (!b) return [text(to, t(lang, "batch_unknown", { list: batches.map((x) => x.name).join(", ") }))];
+    await repo.updateTeacher(teacher.id, { current_batch_id: b.id });
+    return [text(to, t(lang, "batch_set", { batch: b.name, link: parentJoinLink(deps.businessNumber, b.join_code) }))];
+  }
   if (lower === "code") {
+    if (!teacher.institution_id && teacher.current_batch_id) {
+      const b = await repo.getBatch(teacher.current_batch_id);
+      if (b) return [text(to, parentJoinLink(deps.businessNumber, b.join_code))];
+    }
     if (teacher.institution_id) {
       const d = teacher.current_division_id ? await deps.accounts.getDivision(teacher.current_division_id) : null;
       if (!d) return [text(to, t(lang, "need_division"))];
@@ -650,7 +686,7 @@ async function teacherFlow(
     return await teacherPracticeCommand(teacher, body, lang, to, now(), deps);
   }
   if (lower === "sheet") {
-    const paper = await repo.latestPaper(teacher.id);
+    const paper = await repo.latestPaper(teacher.id, teacher.current_batch_id ?? null);
     if (!paper) return [text(to, t(lang, "need_paper"))];
     await repo.enqueue("class_sheet", { paper_id: paper.id, teacher_id: teacher.id, contact_id: contact.id });
     return [];
@@ -837,6 +873,7 @@ async function staffJoin(contact: Contact, staffCode: string, deps: EngineDeps):
 
 type JoinState = {
   teacher_id?: string;
+  batch_id?: string; // tuition: the batch whose join link was used (or the one the parent picked)
   division_id?: string;
   ref_parent_id?: string | null;
   consent_at?: string;
@@ -849,7 +886,9 @@ type JoinState = {
 
 async function startParentJoin(contact: Contact, code: string, deps: EngineDeps, ref?: string): Promise<OutMsg[]> {
   const { repo, accounts } = deps;
-  const teacher = await repo.getTeacherByConsentCode(code);
+  // A batch's own join code, the tuition class's older code (the parent then picks the batch), or a division's.
+  const batch = await repo.getBatchByJoinCode(code);
+  const teacher = batch ? await repo.getTeacher(batch.teacher_id) : await repo.getTeacherByConsentCode(code);
   const division = teacher ? null : await accounts.getDivisionByJoinCode(code);
   if (!teacher && !division) return [text(contact.wa_id, t(contact.ui_lang, "unknown_code"))];
   if (contact.role === "teacher") return [text(contact.wa_id, t(contact.ui_lang, "invalid"))];
@@ -863,7 +902,9 @@ async function startParentJoin(contact: Contact, code: string, deps: EngineDeps,
   }
   const referrer = ref ? await accounts.getParentByReferralCode(ref) : null;
   const self = await repo.getParentByContact(contact.id);
-  const state: JoinState = teacher ? { teacher_id: teacher.id } : { division_id: division!.id };
+  const state: JoinState = teacher
+    ? { teacher_id: teacher.id, ...(batch ? { batch_id: batch.id } : {}) }
+    : { division_id: division!.id };
   state.ref_parent_id = referrer && referrer.id !== self?.id ? referrer.id : null;
   await repo.updateContact(contact.id, { role: "parent", state: "p_consent", state_data: state });
   return [{
@@ -914,7 +955,11 @@ async function finishChild(
       standard_label: d?.standard_label ?? null,
     });
   } else {
-    student = await repo.upsertStudent(sd.teacher_id!, sd.roll!, fields);
+    const batch = sd.batch_id ? await repo.getBatch(sd.batch_id) : null;
+    student = await repo.upsertStudent(sd.teacher_id!, sd.roll!, batch?.id ?? null, {
+      ...fields,
+      ...(batch?.standard ? { standard: batch.standard } : {}),
+    });
   }
   let childRef: string | null = null;
   if (sd.same_as) {
@@ -948,6 +993,18 @@ async function parentFlow(
   switch (contact.state) {
     case "p_consent": {
       if (msg.replyId === "consent:yes") {
+        // An older class link with several batches: ask which batch the child is in.
+        if (sd.teacher_id && !sd.batch_id) {
+          const batches = await repo.listBatches(sd.teacher_id);
+          if (batches.length === 1) sd.batch_id = batches[0].id;
+          else if (batches.length > 1) {
+            await repo.updateContact(contact.id, {
+              state: "p_batch",
+              state_data: { ...sd, consent_at: now.toISOString() },
+            });
+            return [batchList(to, lang, batches)];
+          }
+        }
         await repo.updateContact(contact.id, {
           state: "p_roll",
           state_data: { ...sd, consent_at: now.toISOString() },
@@ -963,6 +1020,14 @@ async function parentFlow(
         return [text(to, t(lang, "consent_declined"))];
       }
       return [text(to, t(lang, "invalid"))];
+    }
+    case "p_batch": {
+      const batches = sd.teacher_id ? await repo.listBatches(sd.teacher_id) : [];
+      const picked = batches.find((b) => msg.replyId === `batch:${b.id}`) ??
+        batches.find((b) => b.name.toLowerCase() === body.toLowerCase());
+      if (!picked) return [batchList(to, lang, batches)];
+      await repo.updateContact(contact.id, { state: "p_roll", state_data: { ...sd, batch_id: picked.id } });
+      return [text(to, t(lang, "ask_roll"))];
     }
     case "p_roll": {
       const roll = parseRoll(body);
@@ -1024,6 +1089,15 @@ async function parentFlow(
         if (std >= 5 && std <= 12) {
           return await finishChild(contact, sd, { display_name: sd.child_name ?? null, board: b }, deps);
         }
+      }
+      // A tuition batch knows its standard.
+      const batch = sd.batch_id ? await repo.getBatch(sd.batch_id) : null;
+      if (batch?.standard) {
+        return await finishChild(contact, sd, {
+          display_name: sd.child_name ?? null,
+          board: b,
+          standard: batch.standard,
+        }, deps);
       }
       await repo.updateContact(contact.id, { state: "p_standard", state_data: { ...sd, board: b } });
       return [text(to, t(lang, "ask_standard"))];
@@ -1409,7 +1483,7 @@ async function teacherPracticeCommand(
   if (cmd === "exact") {
     const q = rest.replace(/^q\.?\s*/i, "").trim().toLowerCase();
     if (!q) return [text(to, t(lang, "exact_usage"))];
-    const paper = await deps.repo.latestPaper(teacher.id);
+    const paper = await deps.repo.latestPaper(teacher.id, teacher.current_batch_id ?? null);
     if (!paper?.scheme) return [text(to, t(lang, "need_paper"))];
     const item = paper.scheme.find((i) => i.q.toLowerCase().replace(/^q\.?\s*/, "") === q);
     if (!item) return [text(to, t(lang, "exact_usage"))];
@@ -1428,9 +1502,16 @@ async function teacherPracticeCommand(
     scope = { division_id: teacher.current_division_id };
     where = d ? `${d.standard_label}${d.name}` : "class";
   } else {
-    const s = std ?? (teacher.standards.length === 1 ? String(teacher.standards[0]) : null);
-    scope = { teacher_id: teacher.id, standard: s };
-    where = s ? `Std ${s}` : "all standards";
+    // Tuition: the batch the teacher is working on ("class Std 9" switches).
+    const batch = teacher.current_batch_id ? await deps.repo.getBatch(teacher.current_batch_id) : null;
+    if (batch && !std) {
+      scope = { teacher_id: teacher.id, batch_id: batch.id, standard: batch.standard ? String(batch.standard) : null };
+      where = batch.name;
+    } else {
+      const s = std ?? (teacher.standards.length === 1 ? String(teacher.standards[0]) : null);
+      scope = { teacher_id: teacher.id, standard: s };
+      where = s ? `Std ${s}` : "all standards";
+    }
   }
 
   if (cmd === "taught") {

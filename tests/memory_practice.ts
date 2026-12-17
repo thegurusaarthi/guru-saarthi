@@ -64,6 +64,7 @@ export class MemoryPractice implements PracticeStore {
   private full(s: Scope): Required<Scope> {
     return {
       teacher_id: s.teacher_id ?? null,
+      batch_id: s.batch_id ?? null,
       division_id: s.division_id ?? null,
       institution_id: s.institution_id ?? null,
       student_id: s.student_id ?? null,
@@ -71,7 +72,7 @@ export class MemoryPractice implements PracticeStore {
     };
   }
   private same(a: Required<Scope>, b: Required<Scope>) {
-    return a.teacher_id === b.teacher_id && a.division_id === b.division_id &&
+    return a.teacher_id === b.teacher_id && a.batch_id === b.batch_id && a.division_id === b.division_id &&
       a.institution_id === b.institution_id && a.student_id === b.student_id && a.standard === b.standard;
   }
   private matches(r: Required<Scope>, studentId: string) {
@@ -81,7 +82,7 @@ export class MemoryPractice implements PracticeStore {
     return r.student_id === s.id ||
       (r.division_id !== null && r.division_id === s.division_id) ||
       (r.division_id === null && r.student_id === null && r.teacher_id !== null && r.teacher_id === s.teacher_id &&
-        (r.standard === null || r.standard === std));
+        (r.batch_id === null || r.batch_id === (s.batch_id ?? null)) && (r.standard === null || r.standard === std));
   }
 
   async taught(studentId: string) {
@@ -233,6 +234,8 @@ export class MemoryPractice implements PracticeStore {
       if (!paper || !st) continue;
       const inClass = c.division_id
         ? st.division_id === c.division_id
+        : c.batch_id
+        ? paper.teacher_id === c.teacher_id && st.batch_id === c.batch_id
         : paper.teacher_id === c.teacher_id && (c.standard == null || st.standard === c.standard);
       if (inClass) out.push({ copy, paper, st, subject: paper.subject_name ?? paper.subject ?? null });
     }

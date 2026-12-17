@@ -4,7 +4,7 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import type { AdminStore, AdminUser } from "./admin_auth.ts";
 import type { ScanSession } from "./scan.ts";
-import type { CopyRow, PaperRow, Trial, TrialStore } from "./trials.ts";
+import type { ClassScope, CopyRow, PaperRow, Trial, TrialStore } from "./trials.ts";
 
 function must<T>(r: { data: T; error: { message: string } | null }): T {
   if (r.error) throw new Error(r.error.message);
@@ -67,7 +67,7 @@ export class SupabaseAdmins implements AdminStore {
 const TRIAL_COLS =
   "id, kind, teacher_id, contact_id, institution_id, parent_id, teacher_name, class_name, phone, email, board, standard, notes, starts_at, ends_at, ended_at, created_by, created_at";
 const SESSION_COLS =
-  "id, teacher_id, contact_id, paper_id, division_id, label, status, expires_at, created_at, sorted_at";
+  "id, teacher_id, contact_id, paper_id, division_id, batch_id, label, status, expires_at, created_at, sorted_at";
 
 export class SupabaseTrials implements TrialStore {
   constructor(private db: SupabaseClient) {}
@@ -170,17 +170,21 @@ export class SupabaseTrials implements TrialStore {
   async dropLinks(trialId: string) {
     must(await this.db.from("dashboard_tokens").delete().eq("kind", "class").eq("subject_id", trialId));
   }
-  async students(teacherId: string, divisionId?: string | null) {
+  async students(teacherId: string, divisionId?: string | null, batchId?: string | null) {
     const q = this.db.from("students").select("id, roll_no, display_name");
     return must(
-      await (divisionId ? q.eq("division_id", divisionId) : q.eq("teacher_id", teacherId)).limit(500),
+      await (divisionId
+        ? q.eq("division_id", divisionId)
+        : batchId
+        ? q.eq("teacher_id", teacherId).eq("batch_id", batchId)
+        : q.eq("teacher_id", teacherId)).limit(500),
     ) as { id: string; roll_no: string; display_name: string | null }[];
   }
-  async papers(teacherId: string, limit: number) {
-    return must(
-      await this.db.from("papers").select("*").eq("teacher_id", teacherId).order("created_at", { ascending: false })
-        .limit(limit),
-    ) as PaperRow[];
+  async papers(teacherId: string, limit: number, cls?: ClassScope) {
+    let q = this.db.from("papers").select("*").eq("teacher_id", teacherId);
+    if (cls?.division_id) q = q.eq("division_id", cls.division_id);
+    else if (cls?.batch_id) q = q.eq("batch_id", cls.batch_id);
+    return must(await q.order("created_at", { ascending: false }).limit(limit)) as PaperRow[];
   }
   async copies(paperId: string) {
     return must(
@@ -188,11 +192,11 @@ export class SupabaseTrials implements TrialStore {
         .eq("paper_id", paperId).order("created_at").limit(1000),
     ) as CopyRow[];
   }
-  async sessions(teacherId: string, limit: number) {
-    return must(
-      await this.db.from("scan_sessions").select(SESSION_COLS).eq("teacher_id", teacherId)
-        .order("created_at", { ascending: false }).limit(limit),
-    ) as ScanSession[];
+  async sessions(teacherId: string, limit: number, cls?: ClassScope) {
+    let q = this.db.from("scan_sessions").select(SESSION_COLS).eq("teacher_id", teacherId);
+    if (cls?.division_id) q = q.eq("division_id", cls.division_id);
+    else if (cls?.batch_id) q = q.eq("batch_id", cls.batch_id);
+    return must(await q.order("created_at", { ascending: false }).limit(limit)) as ScanSession[];
   }
   async copyCount(teacherId: string) {
     const papers = must(await this.db.from("papers").select("id").eq("teacher_id", teacherId)) as { id: string }[];

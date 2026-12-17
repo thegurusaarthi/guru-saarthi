@@ -31,7 +31,7 @@ export async function jobScanSort(sessionId: string, final: boolean, deps: JobDe
     pages = await scans.pages(session.id);
   }
 
-  const roster = await scans.roster(teacher.id, session.division_id);
+  const roster = await scans.roster(teacher.id, session.division_id, session.batch_id ?? null);
   const res = sortPages(pages, roster, session.division_id ? null : paper?.standard ?? null);
   const bySeq = new Map(pages.map((p) => [p.seq, p]));
   const used = new Set<string>();
@@ -45,7 +45,7 @@ export async function jobScanSort(sessionId: string, final: boolean, deps: JobDe
       const fields = { board: paper?.board ?? null, standard: paper?.standard ?? null };
       const st = session.division_id
         ? await accounts.upsertDivisionStudent(session.division_id, c.roll, fields)
-        : await repo.upsertStudent(teacher.id, c.roll, fields);
+        : await repo.upsertStudent(teacher.id, c.roll, session.batch_id ?? null, fields);
       if (c.read_name && !st.display_name) await repo.updateStudent(st.id, { display_name: c.read_name });
       studentId = st.id;
     }

@@ -20,6 +20,7 @@ export interface ScanStore {
     contact_id: string;
     paper_id: string;
     division_id: string | null;
+    batch_id?: string | null;
     label: string;
     scan_token_hash: string;
     expires_at: string;
@@ -35,7 +36,8 @@ export interface ScanStore {
   ): Promise<void>;
   updatePage(sessionId: string, seq: number, patch: Partial<ScanPage>): Promise<void>;
   /** Students of the class: the division for schools and colleges, the teacher's students for tuition. */
-  roster(teacherId: string, divisionId: string | null): Promise<RosterEntry[]>;
+  /** The class's students: a division's, a tuition batch's, or (no batch) all the teacher's. */
+  roster(teacherId: string, divisionId: string | null, batchId?: string | null): Promise<RosterEntry[]>;
   /** One-time upload links to the private bucket. */
   uploadUrls(paths: string[]): Promise<string[]>;
   /** Short-lived links to view files. */
@@ -87,7 +89,7 @@ export function pagePaths(session: ScanSession, seq: number) {
 async function reviewData(session: ScanSession, deps: ScanApiDeps) {
   const [pages, roster, paper] = await Promise.all([
     deps.scans.pages(session.id),
-    deps.scans.roster(session.teacher_id, session.division_id),
+    deps.scans.roster(session.teacher_id, session.division_id, session.batch_id ?? null),
     deps.repo.getPaper(session.paper_id),
   ]);
   const live = pages.filter((p) => p.uploaded);
@@ -165,7 +167,7 @@ export async function scanAction(
         // Each page is read once; this also stops a forwarded link from being used to run up AI costs.
         if (seqs.some((s) => !pages.has(s) || pages.get(s)!.read_at)) throw new ScanError(409, "already read");
         const tops = await readTops(deps.ai, { bytes: b64ToBytes(image), mime: "image/jpeg" }, seqs.length);
-        const roster = await scans.roster(session.teacher_id, session.division_id);
+        const roster = await scans.roster(session.teacher_id, session.division_id, session.batch_id ?? null);
         const at = deps.now.toISOString();
         const results = [];
         for (let i = 0; i < seqs.length; i++) {
@@ -219,7 +221,7 @@ export async function scanAction(
       else if (body.restore) patch = { removed: false, not_page: false };
       else {
         let studentId = typeof body.student_id === "string" ? body.student_id : "";
-        const roster = await scans.roster(session.teacher_id, session.division_id);
+        const roster = await scans.roster(session.teacher_id, session.division_id, session.batch_id ?? null);
         if (studentId && !roster.some((r) => r.id === studentId)) throw new ScanError(400, "not in this class");
         if (!studentId) {
           const roll = cleanRoll(String(body.roll ?? ""));
@@ -229,7 +231,7 @@ export async function scanAction(
           const fields = { board: paper?.board ?? null, standard: paper?.standard ?? null };
           const st = session.division_id
             ? await deps.accounts.upsertDivisionStudent(session.division_id, roll, fields)
-            : await deps.repo.upsertStudent(session.teacher_id, roll, fields);
+            : await deps.repo.upsertStudent(session.teacher_id, roll, session.batch_id ?? null, fields);
           if (name && !st.display_name) await deps.repo.updateStudent(st.id, { display_name: name });
           studentId = st.id;
         }

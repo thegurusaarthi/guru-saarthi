@@ -73,7 +73,7 @@ async function world(now = MONDAY_9PM) {
   const teacher = await repo.createTeacher(tc.id, { standards: [8] });
   const kids: { student: Student; parentId: string }[] = [];
   for (const [i, name] of ["Riya", "Omkar"].entries()) {
-    const student = await repo.upsertStudent(teacher.id, String(i + 1), {
+    const student = await repo.upsertStudent(teacher.id, String(i + 1), null, {
       display_name: name,
       board: "STATE",
       standard: 8,

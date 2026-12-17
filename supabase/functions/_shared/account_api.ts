@@ -4,12 +4,13 @@
 // paper's marking scheme are the only AI work, exactly as on the trial class page.
 
 import type { MakePractice, PracticeBank } from "./practice_papers.ts";
+import { cleanBatch, ensureBatches, MAX_BATCHES } from "./batches.ts";
 import type { Accounts } from "./accounts.ts";
 import { dayIST, DIVISION_CAP, divisionAllowance, monthStartIST, teacherAllowance, teacherIsPro } from "./billing.ts";
 import { institutionDashboard, parentDashboard, teacherDashboard } from "./dashboard.ts";
 import type { Teacher } from "./types.ts";
 import { type Board, BOARDS } from "./types.ts";
-import { classActionFor, type ClassCtx, ClassError, type TrialDeps } from "./trials.ts";
+import { classActionFor, type ClassCtx, ClassError, classScopeOf, clsOf, type TrialDeps } from "./trials.ts";
 import {
   addChild,
   addonRequest,
@@ -224,6 +225,15 @@ export async function accountAction(action: string, b: Record<string, unknown>, 
     case "t_class_save":
       if (teacher.class_owner_id) throw new AuthError(403, "Only the class owner can change the class details.");
       return await saveClass(teacher, b, d);
+    // Switching the class the teacher works on: a tuition batch or a school division (staff too).
+    case "t_class_switch":
+      return await switchClass(teacher, b, d);
+    case "t_batch_save":
+    case "t_batch_remove":
+      if (teacher.class_owner_id || teacher.institution_id) {
+        throw new AuthError(403, "Only the class owner adds or changes batches.");
+      }
+      return action === "t_batch_save" ? await saveBatch(teacher, b, d) : await removeBatch(teacher, b, d);
     // A tuition class's own staff (the owner only).
     case "t_staff":
     case "t_staff_add":
@@ -362,7 +372,14 @@ export async function teacherCtx(teacher: Teacher, contactId: string, d: Account
   const base = owner ?? teacher;
   let className = base.display_name ?? (contact?.name ? `${contact.name}'s class` : "Your class");
   let standard = base.standards.length ? base.standards[0] : null;
+  let board = base.boards[0] ?? null;
   let divisionId: string | null = null;
+  // Tuition: the batch the teacher is working on decides the standard, roll list and papers.
+  const { batches, current } = await ensureBatches(d.repo, teacher);
+  if (current) {
+    standard = current.standard;
+    board = current.board ?? board;
+  }
   let institution: { id: string; name: string } | null = null;
   let divisions: { id: string; label: string }[] = [];
   if (teacher.institution_id) {
@@ -399,17 +416,26 @@ export async function teacherCtx(teacher: Teacher, contactId: string, d: Account
   return {
     teacher_id: base.id,
     contact_id: contactId,
-    class_name: className,
-    board: base.boards[0] ?? null,
+    class_name: current && batches.length > 1 ? `${className} · ${current.name}` : className,
+    board,
     standard,
     division_id: divisionId,
+    batch_id: current?.id ?? null,
     subjects: staff ? staff.subjects : null,
     view: {
       class_name: className,
       teacher_name: contact?.name ?? null,
-      board: base.boards[0] ?? null,
+      board,
       standard,
       standards: base.standards,
+      batches: batches.map((x) => ({
+        id: x.id,
+        name: x.name,
+        standard: x.standard,
+        join_link: `${d.siteUrl}/join.html?code=${encodeURIComponent(x.join_code)}`,
+      })),
+      batch_id: current?.id ?? null,
+      batch_name: current?.name ?? null,
       town: base.town ?? null,
       institution,
       divisions,
@@ -419,6 +445,66 @@ export async function teacherCtx(teacher: Teacher, contactId: string, d: Account
       class_owner: !isStaff(teacher),
     },
   };
+}
+
+async function switchClass(teacher: Teacher, b: Record<string, unknown>, d: AccountDeps) {
+  if (teacher.institution_id) {
+    const div = String(b.division_id ?? "");
+    const ok = (await d.accounts.listDivisions(teacher.institution_id)).some((x) => x.id === div);
+    if (!ok) throw new AuthError(400, "Choose one of your school's divisions.");
+    await d.repo.updateTeacher(teacher.id, { current_division_id: div });
+    return { ok: true };
+  }
+  const { batches } = await ensureBatches(d.repo, teacher);
+  const batch = batches.find((x) => x.id === String(b.batch_id ?? ""));
+  if (!batch) throw new AuthError(400, "Choose one of your batches.");
+  await d.repo.updateTeacher(teacher.id, { current_batch_id: batch.id });
+  return { ok: true };
+}
+
+/** Adds or renames a batch; the class's standards follow its batches. */
+async function saveBatch(teacher: Teacher, b: Record<string, unknown>, d: AccountDeps) {
+  const { batches } = await ensureBatches(d.repo, teacher);
+  const { name, standard } = cleanBatch(b);
+  if (!name) throw new AuthError(400, "Give the batch a name, for example “Std 8 Morning”.");
+  const clash = batches.find((x) => x.name.toLowerCase() === name.toLowerCase() && x.id !== b.id);
+  if (clash) throw new AuthError(409, "You already have a batch with this name.");
+  let id = String(b.id ?? "");
+  if (id) {
+    if (!batches.some((x) => x.id === id)) throw new AuthError(404, "No such batch.");
+    await d.repo.updateBatch(id, { name, standard });
+  } else {
+    if (batches.length >= MAX_BATCHES) throw new AuthError(400, `A class can have up to ${MAX_BATCHES} batches.`);
+    const made = await d.repo.createBatch(teacher.id, { name, standard, board: teacher.boards[0] ?? null });
+    id = made.id;
+    // Start working on the new batch straight away.
+    await d.repo.updateTeacher(teacher.id, { current_batch_id: id });
+  }
+  await syncStandards(teacher.id, d);
+  return { id };
+}
+
+/** The class's standards are those of its batches (Paper Maker and the website use them). */
+async function syncStandards(teacherId: string, d: AccountDeps) {
+  const stds = [
+    ...new Set((await d.repo.listBatches(teacherId)).map((x) => x.standard).filter((n): n is number => !!n)),
+  ]
+    .sort((x, y) => x - y);
+  if (stds.length) await d.repo.updateTeacher(teacherId, { standards: stds });
+}
+
+/** Removes a batch from the list (its students, papers and results are kept). */
+async function removeBatch(teacher: Teacher, b: Record<string, unknown>, d: AccountDeps) {
+  const { batches } = await ensureBatches(d.repo, teacher);
+  const batch = batches.find((x) => x.id === String(b.id ?? ""));
+  if (!batch) throw new AuthError(404, "No such batch.");
+  if (batches.length === 1) throw new AuthError(400, "A class needs at least one batch.");
+  await d.repo.updateBatch(batch.id, { archived_at: d.now.toISOString() });
+  if (teacher.current_batch_id === batch.id) {
+    await d.repo.updateTeacher(teacher.id, { current_batch_id: batches.find((x) => x.id !== batch.id)!.id });
+  }
+  await syncStandards(teacher.id, d);
+  return { ok: true };
 }
 
 async function saveClass(teacher: Teacher, b: Record<string, unknown>, d: AccountDeps) {
@@ -442,6 +528,20 @@ async function saveClass(teacher: Teacher, b: Record<string, unknown>, d: Accoun
       .sort((x, y) => x - y).slice(0, 8);
   }
   await d.repo.updateTeacher(teacher.id, patch);
+  if (!teacher.institution_id) {
+    // Tuition: one board for the whole class; a standard with no batch yet gets one.
+    const { batches } = await ensureBatches(d.repo, { ...teacher, ...patch });
+    if (patch.boards) { for (const x of batches) await d.repo.updateBatch(x.id, { board: patch.boards[0] ?? null }); }
+    for (const n of patch.standards ?? []) {
+      if (!batches.some((x) => x.standard === n) && batches.length < MAX_BATCHES) {
+        await d.repo.createBatch(teacher.id, {
+          name: `Std ${n}`,
+          standard: n,
+          board: (patch.boards ?? teacher.boards)[0] ?? null,
+        });
+      }
+    }
+  }
   return { ok: true };
 }
 
@@ -451,8 +551,8 @@ const CHECKING = new Set(["received", "queued", "reading", "marking", "batch_wai
 async function teacherHome(_teacher: Teacher, ctx: ClassCtx, d: AccountDeps) {
   const [dash, students, allPapers] = await Promise.all([
     teacherDashboard(ctx.teacher_id, { repo: d.repo, accounts: d.accounts, now: d.now, fileLink: d.fileLink }),
-    d.trials.students(ctx.teacher_id, ctx.division_id),
-    d.trials.papers(ctx.teacher_id, 20),
+    d.trials.students(ctx.teacher_id, ctx.division_id, ctx.batch_id),
+    d.trials.papers(ctx.teacher_id, 20, clsOf(ctx)),
   ]);
   const papers = allPapers.filter((p) => subjectAllowed(ctx.subjects, p.subject, p.subject_name ?? null));
   const who = new Map(students.map((s) => [s.id, s]));
@@ -520,17 +620,7 @@ async function teacherHome(_teacher: Teacher, ctx: ClassCtx, d: AccountDeps) {
     questions: e.questions.size,
   })).sort((a, b) => b.marks_lost - a.marks_lost).slice(0, 8);
 
-  // A tuition teacher with several standards sees every standard's tests on Today, each marked with its standard.
-  const many = !ctx.division_id ? ((ctx.view.standards as number[] | undefined) ?? []) : [];
-  const stds: (number | null)[] = many.length > 1 ? many : [ctx.standard];
-  const tests = d.practice
-    ? (await Promise.all(stds.map(async (n) =>
-      (await d.practice!.listTests(
-        { teacher_id: ctx.teacher_id, standard: n ? String(n) : null },
-        dayIST(d.now),
-      ).catch(() => [])).map((x) => ({ ...x, standard: many.length > 1 ? n : null }))
-    ))).flat().sort((a, b) => a.test_on.localeCompare(b.test_on))
-    : [];
+  const tests = d.practice ? await d.practice.listTests(classScopeOf(ctx), dayIST(d.now)).catch(() => []) : [];
 
   // Student rows with their ids, for opening a student.
   const byRoll = new Map(students.map((s) => [s.roll_no, s]));
@@ -571,10 +661,10 @@ async function teacherHome(_teacher: Teacher, ctx: ClassCtx, d: AccountDeps) {
 
 /** One student of the class: every checked copy on the class's papers, newest first. */
 async function teacherStudent(ctx: ClassCtx, studentId: string, d: AccountDeps) {
-  const students = await d.trials.students(ctx.teacher_id, ctx.division_id);
+  const students = await d.trials.students(ctx.teacher_id, ctx.division_id, ctx.batch_id);
   const s = students.find((x) => x.id === studentId);
   if (!s) throw new AuthError(404, "No such student in your class.");
-  const papers = (await d.trials.papers(ctx.teacher_id, 30))
+  const papers = (await d.trials.papers(ctx.teacher_id, 30, clsOf(ctx)))
     .filter((p) => subjectAllowed(ctx.subjects, p.subject, p.subject_name ?? null));
   const results = [];
   const topics = new Map<string, number>();

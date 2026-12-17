@@ -156,6 +156,8 @@ export interface NightlyTarget {
 /** The class a taught topic or a test belongs to. */
 export interface Scope {
   teacher_id?: string | null;
+  /** Tuition: one batch of the class. */
+  batch_id?: string | null;
   division_id?: string | null;
   institution_id?: string | null;
   student_id?: string | null;
@@ -223,6 +225,7 @@ export interface PracticeStore {
 /** A class for lesson plans: a school or college division, or a tuition teacher's standard. */
 export interface ClassRef {
   teacher_id: string;
+  batch_id?: string | null;
   division_id?: string | null;
   standard?: number | null;
 }

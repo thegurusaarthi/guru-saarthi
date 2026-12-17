@@ -639,6 +639,13 @@ def teachers(B: dict) -> str:
         <g><rect x="100" y="72" width="140" height="16" rx="8" fill="#1cc6d8"/><rect x="100" y="106" width="200" height="16" rx="8" fill="#1cc6d8"/>
         <rect x="100" y="140" width="60" height="16" rx="8" fill="#ffb21e"/><rect x="100" y="174" width="56" height="16" rx="8" fill="#de3b3b"/></g>
         <path d="M262 186 l8 8 l18 -20" fill="none" stroke="#de3b3b" stroke-width="3" stroke-linecap="round"/></svg></div></div>
+    <div class="fblock reveal"><div><h2>Every batch kept apart</h2>
+      <p class="lead">Teach Std 8 in the morning, Std 8 again in the evening and Std 9 after that? Make a batch for each. Every batch has its
+      own roll list, papers, results, lesson plans and parents' link, and you switch between them in one tap.</p>
+      <ul class="ticks"><li>Roll numbers only need to be unique within a batch</li><li>Each batch's parents join with their own link</li>
+      <li>On WhatsApp, send “class Std 9” to switch</li></ul></div>
+      <div class="fart water" style="display:block"><div class="report-card" style="width:100%;max-width:360px"><div class="r-title">Patil Classes</div>
+        <p style="margin:0 0 6px"><b>Std 8 Morning</b> · 32 students</p><p style="margin:0 0 6px"><b>Std 8 Evening</b> · 28 students</p><p style="margin:0"><b>Std 9</b> · 35 students</p></div></div></div>
     <div class="fblock reveal"><div><h2>Teacher Pro</h2>
       <ul class="ticks"><li>Up to 1,000 copies a month for students without a plan</li><li>Your own logo on every parent's report</li>
       <li>Subject-wise result sheet with detailed analysis and what to re-teach</li><li>Private dashboard with charts and suggestions, and its link by email every Monday</li></ul></div>
@@ -850,6 +857,7 @@ FAQ = [
         ("What if a student forgets the roll number, or pages get mixed up?", "A copy or page Flairbary cannot place for certain is not guessed. It waits on your check-and-fix page with the reason, and one tap puts it with the right student. Copies already placed go for marking straight away."),
         ("What if the handwriting is hard to read?", "Each page is read twice. Where the readings disagree, or the answer is unclear, it comes to you to confirm before any report goes out."),
         ("Can I change a mark?", "Yes: reply “fix 12 q3 2 reason”. Flairbary remembers the reason and applies it to similar answers next time."),
+        ("I teach several standards and batches. Can I keep them apart?", "Yes. Make a batch for each one in Settings, for example Std 8 Morning, Std 8 Evening and Std 9. Each batch has its own roll list (roll numbers only need to be unique within a batch), papers, results, Planner and parents' link. Switch batch from the menu at the top of the page, or send “class Std 9” on WhatsApp."),
         ("Do students have to match my answer key word for word?", "No. Your key shows the points each answer needs; answers in the student's own words get the marks when the idea is right. Send “exact 3” (or tick Exact on the class page) for a question that needs exact wording, such as a definition."),
         ("What do parents' evening practice questions cover?", "Only chapters your class has done: chapters in your checked papers count by themselves, and you can add others with “taught maths Fractions”. Log a test with “test maths 20 dec Fractions” and parents on a plan get a short revision plan in the 5 days before."),
         ("What is in a lesson plan?", "A plan for one period (30 to 60 minutes) for the chapter you choose, tested or not: what to revise first, with your class's score on those topics; what students should be able to show by the end; steps to teach it; a board example; the mistakes to watch for (your own students' mistakes once the chapter has been tested); questions to ask the class; an activity; groups by score with roll numbers; and homework. It is the Lesson planner add-on. Send “lesson maths Fractions” on WhatsApp, or use it on your free trial's class page."),

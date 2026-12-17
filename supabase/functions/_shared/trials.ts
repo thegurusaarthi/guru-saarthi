@@ -8,6 +8,7 @@
 
 import { pensFor } from "./redpen.ts";
 import { type Owner, type StaffStore, subjectAllowed } from "./staff.ts";
+import { ensureBatches } from "./batches.ts";
 import { hashToken, newToken } from "./accounts.ts";
 import { AdminError } from "./admin_auth.ts";
 import type { Copy, Paper, Repo } from "./repo.ts";
@@ -86,14 +87,16 @@ export interface TrialStore {
   setLinksExpiry(trialId: string, expiresAt: string): Promise<void>;
   dropLinks(trialId: string): Promise<void>;
   /** Reading the teacher's data for the class page. */
-  /** The roll list: a tuition teacher's own students, or a school division's. */
+  /** The roll list: a school division's, a tuition batch's, or (no batch) all a tuition teacher's students. */
   students(
     teacherId: string,
     divisionId?: string | null,
+    batchId?: string | null,
   ): Promise<{ id: string; roll_no: string; display_name: string | null }[]>;
-  papers(teacherId: string, limit: number): Promise<PaperRow[]>;
+  /** The teacher's papers; with a class given, only that division's or batch's. */
+  papers(teacherId: string, limit: number, cls?: ClassScope): Promise<PaperRow[]>;
   copies(paperId: string): Promise<CopyRow[]>;
-  sessions(teacherId: string, limit: number): Promise<ScanSession[]>;
+  sessions(teacherId: string, limit: number, cls?: ClassScope): Promise<ScanSession[]>;
   copyCount(teacherId: string): Promise<number>;
   /** Gives the Complete plan to every family the trial covers that doesn't have it yet; returns how many. */
   cover(trialId: string): Promise<number>;
@@ -364,8 +367,15 @@ export async function createTrial(b: Record<string, unknown>, adminId: string, d
       lesson_planner_until: later(t.lesson_planner_until, endsAt),
     } as never);
   } else teacher = await repo.createTeacher(contact.id, fields as never);
+  // The trial's class is one batch of the teacher's tuition (made if needed).
+  let { batches, current } = await ensureBatches(repo, teacher);
+  if (standard && current?.standard !== standard) {
+    current = batches.find((x) => x.standard === standard) ??
+      await repo.createBatch(teacher.id, { name: `Std ${standard}`, standard, board });
+    await repo.updateTeacher(teacher.id, { current_batch_id: current.id });
+  }
   for (const s of roster) {
-    await repo.upsertStudent(teacher.id, s.roll, { display_name: s.name, board, standard });
+    await repo.upsertStudent(teacher.id, s.roll, current?.id ?? null, { display_name: s.name, board, standard });
   }
   const trial = await trials.create({
     kind: "class",
@@ -486,6 +496,9 @@ export class ClassError extends Error {
  * signed in on the website. School and college teachers work on their current division, whose roll list the school
  * keeps.
  */
+/** One class of a teacher: a school division, or a tuition batch. */
+export type ClassScope = { division_id?: string | null; batch_id?: string | null };
+
 export interface ClassCtx {
   teacher_id: string;
   contact_id: string;
@@ -493,11 +506,19 @@ export interface ClassCtx {
   board: Board | null;
   standard: number | null;
   division_id: string | null;
+  /** Tuition: the batch the teacher is working on (its roll list, papers and results). */
+  batch_id?: string | null;
   /** School, college or class staff: the subjects they may work on (2 a paid year). Null: no limit. */
   subjects?: string[] | null;
   /** Shown to the page as `class` (and `trial`, for class.html). */
   view: Record<string, unknown>;
 }
+
+/** The class part of a context, for filtering papers and scans. */
+export const clsOf = (t: { division_id: string | null; batch_id?: string | null }): ClassScope => ({
+  division_id: t.division_id,
+  batch_id: t.batch_id ?? null,
+});
 
 export function trialCtx(t: Trial, now: Date): ClassCtx {
   return {
@@ -532,7 +553,6 @@ function paperView(p: PaperRow, copies: CopyRow[]) {
     board: p.board,
     question_pages: p.question_image_paths.length,
     key_pages: p.key_image_paths.length,
-    // Students send their own copies on WhatsApp with this code while it is open.
     scheme: scheme?.map((s) => ({
       q: s.q,
       max: s.max,
@@ -595,7 +615,9 @@ export async function classAction(
     if (!d.loginLink) throw new ClassError(400, "not available");
     return await d.loginLink(t.contact_id!);
   }
-  return await classActionFor(trialCtx(t, d.now), action, b, d);
+  // The trial class page works on the teacher's current batch.
+  const teacher = t.teacher_id ? await d.repo.getTeacher(t.teacher_id) : null;
+  return await classActionFor({ ...trialCtx(t, d.now), batch_id: teacher?.current_batch_id ?? null }, action, b, d);
 }
 
 /** Planner actions work on one standard: a tuition teacher who teaches several chooses which. */
@@ -614,7 +636,7 @@ const PLANNER_ACTIONS = new Set([
 function forStandard(t: ClassCtx, b: Record<string, unknown>): ClassCtx {
   const want = Number(b.standard);
   const list = (t.view.standards as number[] | undefined) ?? [];
-  if (!Number.isInteger(want) || want === t.standard || !list.includes(want) || t.division_id) return t;
+  if (!Number.isInteger(want) || want === t.standard || !list.includes(want) || t.division_id || t.batch_id) return t;
   return { ...t, standard: want };
 }
 
@@ -635,9 +657,9 @@ export async function classActionFor(
   switch (action) {
     case "info": {
       const [students, allPapers, sessions] = await Promise.all([
-        trials.students(t.teacher_id, t.division_id),
-        trials.papers(t.teacher_id, 20),
-        trials.sessions(t.teacher_id, 20),
+        trials.students(t.teacher_id, t.division_id, t.batch_id),
+        trials.papers(t.teacher_id, 20, clsOf(t)),
+        trials.sessions(t.teacher_id, 20, clsOf(t)),
       ]);
       const papers = allPapers.filter((p) => subjectAllowed(t.subjects, p.subject, p.subject_name ?? null));
       const views = await Promise.all(papers.map(async (p) => paperView(p, await trials.copies(p.id))));
@@ -664,12 +686,16 @@ export async function classActionFor(
       }
       const list = parseRollList(String(b.text ?? ""));
       if (!list.length) throw new ClassError(400, "Add at least one roll number.");
-      const existing = await trials.students(t.teacher_id, t.division_id);
+      const existing = await trials.students(t.teacher_id, t.division_id, t.batch_id);
       if (existing.length + list.filter((s) => !existing.some((e) => e.roll_no === s.roll)).length > MAX_STUDENTS) {
         throw new ClassError(400, `A class can have up to ${MAX_STUDENTS} students.`);
       }
       for (const s of list) {
-        await repo.upsertStudent(t.teacher_id, s.roll, { display_name: s.name, board: t.board, standard: t.standard });
+        await repo.upsertStudent(t.teacher_id, s.roll, t.batch_id ?? null, {
+          display_name: s.name,
+          board: t.board,
+          standard: t.standard,
+        });
       }
       return { saved: list.length };
     }
@@ -694,6 +720,9 @@ export async function classActionFor(
         standard: t.standard,
         subject,
         subject_name: subject ? null : str(b.subject, 40),
+        // The class it was set for: its roll list, results and Planner.
+        division_id: t.division_id,
+        batch_id: t.batch_id ?? null,
       });
       const base = `t/${t.teacher_id}/web/${paper.id}`;
       const qPaths = Array.from({ length: q }, (_, i) => `${base}/q${i + 1}.jpg`);
@@ -773,7 +802,7 @@ export async function classActionFor(
 
     case "scan_start": {
       const p = await ownPaper(t, b.paper_id, d);
-      if (!(await trials.students(t.teacher_id, t.division_id)).length) {
+      if (!(await trials.students(t.teacher_id, t.division_id, t.batch_id)).length) {
         throw new ClassError(400, "Add your roll list first.");
       }
       const subject = p.subject_name ?? p.subject ?? "";
@@ -783,7 +812,8 @@ export async function classActionFor(
         teacher_id: t.teacher_id,
         contact_id: t.contact_id,
         paper_id: p.id,
-        division_id: t.division_id,
+        division_id: p.division_id ?? t.division_id,
+        batch_id: p.division_id ? null : p.batch_id ?? t.batch_id ?? null,
         label,
         scan_token_hash: await hashToken(token),
         expires_at: new Date(d.now.getTime() + SCAN_LINK_DAYS * 864e5).toISOString(),
@@ -804,7 +834,10 @@ export async function classActionFor(
 
     case "results": {
       const p = await ownPaper(t, b.paper_id, d);
-      const [copies, students] = await Promise.all([trials.copies(p.id), trials.students(t.teacher_id, t.division_id)]);
+      const [copies, students] = await Promise.all([
+        trials.copies(p.id),
+        trials.students(t.teacher_id, p.division_id ?? t.division_id, p.batch_id ?? t.batch_id),
+      ]);
       const who = new Map(students.map((s) => [s.id, s]));
       const rows = copies.filter((c) => c.status !== "cancelled").map((c) => {
         const s = c.student_id ? who.get(c.student_id) : undefined;
@@ -989,13 +1022,14 @@ export async function classActionFor(
 }
 
 function lessonRef(t: ClassCtx): ClassRef {
-  return { teacher_id: t.teacher_id, standard: t.standard };
+  return { teacher_id: t.teacher_id, standard: t.standard, batch_id: t.batch_id ?? null };
 }
 
-/** Taught topics and tests of a trial class: the teacher's standard (or every standard). */
-function classScope(t: ClassCtx) {
-  return { teacher_id: t.teacher_id, standard: t.standard ? String(t.standard) : null };
+/** Taught topics and tests of a class: the batch (tuition), else the teacher's standard (or every standard). */
+export function classScopeOf(t: ClassCtx) {
+  return { teacher_id: t.teacher_id, standard: t.standard ? String(t.standard) : null, batch_id: t.batch_id ?? null };
 }
+const classScope = classScopeOf;
 
 /** Subject names as Paper Maker uses them, so both share the cached syllabus. */
 const PM_NAMES: Record<Subject, string> = {

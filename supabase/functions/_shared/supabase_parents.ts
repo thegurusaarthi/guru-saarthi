@@ -89,6 +89,24 @@ export class SupabaseParents implements ParentStore {
     }));
   }
   async classByCode(code: string) {
+    // A tuition batch's own code first: the request then names the batch.
+    const b = one(
+      must(
+        await this.db.from("batches").select(
+          "id, name, teachers!batches_teacher_id_fkey(id, display_name, contacts(name))",
+        ).eq("join_code", code)
+          .is("archived_at", null).limit(1),
+      ) as unknown as {
+        id: string;
+        name: string;
+        teachers: { id: string; display_name: string | null; contacts: { name: string | null } | null } | null;
+      }[],
+    );
+    const bt = b ? one(b.teachers) : null;
+    if (b && bt) {
+      const name = bt.display_name ?? one(bt.contacts)?.name ?? "Tuition class";
+      return { kind: "teacher" as const, id: bt.id, label: `${name} · ${b.name}`, batch_id: b.id };
+    }
     const t = one(
       must(
         await this.db.from("teachers").select("id, display_name, contacts(name)").eq("consent_link_code", code).limit(
@@ -121,7 +139,7 @@ export class SupabaseParents implements ParentStore {
   async linkRequests(parentId: string) {
     return must(
       await this.db.from("link_requests").select(
-        "id, parent_id, own_student_id, target_kind, target_id, target_label, roll_no, status, note, created_at",
+        "id, parent_id, own_student_id, target_kind, target_id, batch_id, target_label, roll_no, status, note, created_at",
       ).eq("parent_id", parentId).order("created_at", { ascending: false }).limit(20),
     ) as LinkRequest[];
   }

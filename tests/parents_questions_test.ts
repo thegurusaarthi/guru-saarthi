@@ -423,7 +423,7 @@ Deno.test("teachers edit what was read, choose rules for checking, and mark copi
   assertEquals(r.paper, null);
 
   // Marked copies are marked again from their readings.
-  const st = await repo.upsertStudent([...repo.teachers.values()][0].id, "1", {});
+  const st = await repo.upsertStudent([...repo.teachers.values()][0].id, "1", null, {});
   const c = await repo.createCopy({ uploaded_by: "x", source: "teacher", paper_id: p.paper_id, student_id: st.id });
   await repo.updateCopy(c.id, {
     status: "done",

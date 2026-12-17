@@ -2,6 +2,7 @@
 // so they can be tested with the in-memory implementation in tests/memory_repo.ts.
 
 import type {
+  Batch,
   Board,
   Contact,
   Lang,
@@ -17,6 +18,7 @@ import type {
 export interface Paper {
   id: string;
   teacher_id: string; // null in the database for a parent's own paper (see parent_id)
+  batch_id?: string | null; // tuition: the batch the paper was set for
   board: Board | null;
   standard: number | null;
   subject: Subject | null;
@@ -131,8 +133,17 @@ export interface Repo {
   updateTeacher(id: string, patch: Partial<Teacher>): Promise<void>;
 
   // students and parents
-  upsertStudent(teacherId: string, rollNo: string, fields?: Partial<Student>): Promise<Student>;
-  getStudent(teacherId: string, rollNo: string): Promise<Student | null>;
+  /** A tuition student by roll number within a batch (null batch: a class without batches, e.g. old data). */
+  upsertStudent(teacherId: string, rollNo: string, batchId: string | null, fields?: Partial<Student>): Promise<Student>;
+  getStudent(teacherId: string, rollNo: string, batchId: string | null): Promise<Student | null>;
+  // tuition batches
+  listBatches(teacherId: string): Promise<Batch[]>;
+  getBatch(id: string): Promise<Batch | null>;
+  getBatchByJoinCode(code: string): Promise<Batch | null>;
+  createBatch(teacherId: string, f: { name: string; standard: number | null; board: Board | null }): Promise<Batch>;
+  updateBatch(id: string, patch: Partial<Pick<Batch, "name" | "standard" | "board" | "archived_at">>): Promise<void>;
+  /** Puts a tuition teacher's students and papers that have no batch into one (those of a standard, or all). */
+  adoptIntoBatch(teacherId: string, batchId: string, standard: number | null): Promise<void>;
   getStudentById(id: string): Promise<Student | null>;
   updateStudent(id: string, patch: Partial<Student>): Promise<void>;
   getOrCreateParent(contactId: string): Promise<Parent>;
@@ -148,7 +159,8 @@ export interface Repo {
   createPaper(teacherId: string, fields: Partial<Paper>): Promise<Paper>;
   getPaper(id: string): Promise<Paper | null>;
   updatePaper(id: string, patch: Partial<Paper>): Promise<void>;
-  latestPaper(teacherId: string): Promise<Paper | null>;
+  /** The teacher's latest paper (in the batch, when given). */
+  latestPaper(teacherId: string, batchId?: string | null): Promise<Paper | null>;
   createCopy(fields: Partial<Copy> & { uploaded_by: string }): Promise<Copy>;
   getCopy(id: string): Promise<Copy | null>;
   updateCopy(id: string, patch: Partial<Copy>): Promise<void>;

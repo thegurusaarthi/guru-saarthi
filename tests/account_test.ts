@@ -274,8 +274,12 @@ Deno.test("a signed-in teacher uses the class tools, sees the home screen and on
 
   // Class settings.
   await call("t_class_save", { class_name: "Patil Classes, Chembur", board: "CBSE", standards: [10] });
-  const me = await call("me") as { teacher: { class_name: string; board: string; standard: number } };
-  assertEquals([me.teacher.class_name, me.teacher.board, me.teacher.standard], ["Patil Classes, Chembur", "CBSE", 10]);
+  const me = await call("me") as {
+    teacher: { class_name: string; board: string; standard: number; batches: { name: string }[] };
+  };
+  // A new standard gets its own batch; the teacher stays on the batch they were working on (Std 8).
+  assertEquals([me.teacher.class_name, me.teacher.board, me.teacher.standard], ["Patil Classes, Chembur", "CBSE", 8]);
+  assertEquals(me.teacher.batches.map((x) => x.name), ["Std 8", "Std 9", "Std 10"]);
 });
 
 Deno.test("a trial teacher makes their own sign-in from the class page", async () => {

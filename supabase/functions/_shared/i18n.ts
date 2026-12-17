@@ -20,7 +20,7 @@ const en: Dict = {
   teacher_ready:
     "You're all set, {name}! ✅\n\nYour referral code: *{ref}*\n\nShare this link in your parents' WhatsApp group so parents can join and give consent:\n{parentLink}\n\nTo check copies:\n1. Send photos of the question paper with the caption *paper*. Add the answer key with the caption *key* if you have it.\n2. Send each student's answer pages with the caption = roll number (for example *12*). Send more pages without a caption.\n3. Type *done* when a student's pages are complete.\n\nType *help* any time.",
   help_teacher:
-    "Commands:\n• photo with caption *paper* – start a new question paper\n• photo with caption *key* – add answer key pages\n• photo with caption = roll number – start a student's copy\n• *done* – finish the current copy or paper\n• *ok 12* – accept flagged answers for roll 12\n• *fix 12 q3 2 reason* – change roll 12, question 3 to 2 marks\n• *sheet* – result sheet for the latest paper\n• *code* – show your parent link again\n• *scan* – scan a whole class by turning pages under your phone; no captions\n• *dashboard* – private dashboard with charts and suggestions (Pro)\n• *email you@example.com* – dashboard link by email every Monday (Pro)\n• *pro* – Teacher Pro, ₹499/month\n• photo with caption *logo* – your logo on reports (Pro)\n• *paper maker* – model question papers with answer keys\n• *taught maths Fractions* – chapters taught (parents' practice uses only these)\n• *test maths 20 dec Fractions* – log a test for the 5-day revision plan\n• *exact 3* – Q3 of the latest paper needs exact wording\n• *lesson maths Fractions* – ready-to-use lesson plan for the chapter you choose (Lesson planner)",
+    "Commands:\n• *class Std 9* – switch to another batch (each batch has its own roll list and parent link)\n• photo with caption *paper* – start a new question paper\n• photo with caption *key* – add answer key pages\n• photo with caption = roll number – start a student's copy\n• *done* – finish the current copy or paper\n• *ok 12* – accept flagged answers for roll 12\n• *fix 12 q3 2 reason* – change roll 12, question 3 to 2 marks\n• *sheet* – result sheet for the latest paper\n• *code* – show your parent link again\n• *scan* – scan a whole class by turning pages under your phone; no captions\n• *dashboard* – private dashboard with charts and suggestions (Pro)\n• *email you@example.com* – dashboard link by email every Monday (Pro)\n• *pro* – Teacher Pro, ₹499/month\n• photo with caption *logo* – your logo on reports (Pro)\n• *paper maker* – model question papers with answer keys\n• *taught maths Fractions* – chapters taught (parents' practice uses only these)\n• *test maths 20 dec Fractions* – log a test for the 5-day revision plan\n• *exact 3* – Q3 of the latest paper needs exact wording\n• *lesson maths Fractions* – ready-to-use lesson plan for the chapter you choose (Lesson planner)",
   paper_started: "Question paper received (page {n}). Send more pages, or type *done*.",
   key_added: "Answer key page {n} received. Type *done* when finished.",
   paper_done: "Paper saved ✅ I'm preparing the marking scheme and will send it to you for one-tap approval.",
@@ -67,6 +67,11 @@ const en: Dict = {
   division_set:
     "Now checking class {division} ✅\nParent link for this class:\n{link}\nSend the question paper with the caption *paper*.",
   division_unknown: "I couldn't find that class. Type *class* and one of: {list}",
+  batch_set:
+    "Now working on {batch} ✅\nParent link for this batch:\n{link}\nSend the question paper with the caption *paper*.",
+  batch_unknown: "I couldn't find that batch. Type *class* and one of: {list}",
+  pick_batch: "Which batch is your child in?",
+  pick_batch_btn: "Choose the batch",
   need_division: "Please choose the class first, for example *class 8A*.",
   quota_reached:
     "This month's {n} copies for students without a Flairbary plan are used up, so roll {roll} was not checked. Copies of students whose parents have a plan are always checked.\n{more}",
@@ -183,7 +188,7 @@ const mr: Dict = {
   teacher_ready:
     "सर्व तयार आहे, {name}! ✅\n\nआपला रेफरल कोड: *{ref}*\n\nपालकांच्या WhatsApp ग्रुपमध्ये ही लिंक पाठवा, म्हणजे पालक जोडले जातील आणि संमती देतील:\n{parentLink}\n\nउत्तरपत्रिका तपासण्यासाठी:\n1. प्रश्नपत्रिकेचे फोटो *paper* या कॅप्शनसह पाठवा. उत्तरसूची असल्यास *key* कॅप्शनसह पाठवा.\n2. प्रत्येक विद्यार्थ्याची पाने रोल नंबरच्या कॅप्शनसह पाठवा (उदा. *12*). पुढील पाने कॅप्शनशिवाय पाठवा.\n3. सर्व पाने पाठवून झाल्यावर *done* लिहा.\n\nमदतीसाठी कधीही *help* लिहा.",
   help_teacher:
-    "आदेश:\n• *paper* कॅप्शनसह फोटो – नवीन प्रश्नपत्रिका\n• *key* कॅप्शनसह फोटो – उत्तरसूचीची पाने\n• रोल नंबर कॅप्शनसह फोटो – विद्यार्थ्याची उत्तरपत्रिका\n• *done* – सध्याची उत्तरपत्रिका किंवा प्रश्नपत्रिका पूर्ण\n• *ok 12* – रोल 12 ची तपासणी मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 ला 2 गुण\n• *sheet* – शेवटच्या प्रश्नपत्रिकेचा निकाल-पत्रक\n• *code* – पालकांची लिंक पुन्हा पहा\n• *pro* – Teacher Pro, ₹499/महिना\n• *logo* कॅप्शनसह फोटो – अहवालावर आपला लोगो (Pro)\n• *scan* – फोनखाली पाने उलटून संपूर्ण वर्ग स्कॅन करा; कॅप्शनची गरज नाही\n• *dashboard* – आलेख आणि सूचनांसह खाजगी डॅशबोर्ड (Pro)\n• *email you@example.com* – दर सोमवारी ईमेलवर डॅशबोर्ड लिंक (Pro)\n• *paper maker* – उत्तरसूचीसह नमुना प्रश्नपत्रिका\n• *taught maths Fractions* – शिकवलेले धडे (पालकांचा सराव फक्त यावर)\n• *test maths 20 dec Fractions* – 5 दिवसांच्या उजळणीसाठी चाचणी नोंदवा\n• *exact 3* – शेवटच्या पेपरच्या प्र.3 ला अचूक शब्द हवे\n• *lesson maths Fractions* – आपण निवडलेल्या धड्याचे तयार पाठ-नियोजन (पाठ-नियोजक)",
+    "आदेश:\n• *class Std 9* – दुसऱ्या बॅचवर जा (प्रत्येक बॅचची स्वतंत्र रोल यादी आणि पालक लिंक)\n• *paper* कॅप्शनसह फोटो – नवीन प्रश्नपत्रिका\n• *key* कॅप्शनसह फोटो – उत्तरसूचीची पाने\n• रोल नंबर कॅप्शनसह फोटो – विद्यार्थ्याची उत्तरपत्रिका\n• *done* – सध्याची उत्तरपत्रिका किंवा प्रश्नपत्रिका पूर्ण\n• *ok 12* – रोल 12 ची तपासणी मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 ला 2 गुण\n• *sheet* – शेवटच्या प्रश्नपत्रिकेचा निकाल-पत्रक\n• *code* – पालकांची लिंक पुन्हा पहा\n• *pro* – Teacher Pro, ₹499/महिना\n• *logo* कॅप्शनसह फोटो – अहवालावर आपला लोगो (Pro)\n• *scan* – फोनखाली पाने उलटून संपूर्ण वर्ग स्कॅन करा; कॅप्शनची गरज नाही\n• *dashboard* – आलेख आणि सूचनांसह खाजगी डॅशबोर्ड (Pro)\n• *email you@example.com* – दर सोमवारी ईमेलवर डॅशबोर्ड लिंक (Pro)\n• *paper maker* – उत्तरसूचीसह नमुना प्रश्नपत्रिका\n• *taught maths Fractions* – शिकवलेले धडे (पालकांचा सराव फक्त यावर)\n• *test maths 20 dec Fractions* – 5 दिवसांच्या उजळणीसाठी चाचणी नोंदवा\n• *exact 3* – शेवटच्या पेपरच्या प्र.3 ला अचूक शब्द हवे\n• *lesson maths Fractions* – आपण निवडलेल्या धड्याचे तयार पाठ-नियोजन (पाठ-नियोजक)",
   paper_started: "प्रश्नपत्रिका मिळाली (पान {n}). आणखी पाने पाठवा किंवा *done* लिहा.",
   key_added: "उत्तरसूचीचे पान {n} मिळाले. पूर्ण झाल्यावर *done* लिहा.",
   paper_done: "प्रश्नपत्रिका जतन झाली ✅ गुणदान योजना तयार करून मंजुरीसाठी आपल्याला पाठवत आहोत.",
@@ -227,6 +232,10 @@ const mr: Dict = {
   staff_joined: "Flairbary वर {school} मध्ये आपले स्वागत ✅\nआधी आपण तपासत असलेला वर्ग निवडा, उदा. *class 8A*.\nवर्ग: {list}",
   division_set: "आता वर्ग {division} तपासत आहोत ✅\nया वर्गाच्या पालकांसाठी लिंक:\n{link}\nप्रश्नपत्रिका *paper* कॅप्शनसह पाठवा.",
   division_unknown: "हा वर्ग सापडला नाही. *class* आणि यापैकी एक लिहा: {list}",
+  batch_set: "आता बॅच {batch} ✅\nया बॅचच्या पालकांसाठी लिंक:\n{link}\nप्रश्नपत्रिका *paper* कॅप्शनसह पाठवा.",
+  batch_unknown: "ही बॅच सापडली नाही. *class* आणि यापैकी एक लिहा: {list}",
+  pick_batch: "तुमचे मूल कोणत्या बॅचमध्ये आहे?",
+  pick_batch_btn: "बॅच निवडा",
   need_division: "कृपया आधी वर्ग निवडा, उदा. *class 8A*.",
   quota_reached:
     "Flairbary प्लॅन नसलेल्या विद्यार्थ्यांच्या या महिन्यातील {n} उत्तरपत्रिका संपल्या, त्यामुळे रोल {roll} तपासला नाही. प्लॅन असलेल्या पालकांच्या मुलांच्या उत्तरपत्रिका नेहमी तपासल्या जातात.\n{more}",
@@ -336,7 +345,7 @@ const hi: Dict = {
   teacher_ready:
     "सब तैयार है, {name}! ✅\n\nआपका रेफ़रल कोड: *{ref}*\n\nअभिभावकों के WhatsApp ग्रुप में यह लिंक भेजें, ताकि अभिभावक जुड़ें और सहमति दें:\n{parentLink}\n\nकॉपी जाँचने के लिए:\n1. प्रश्नपत्र की फ़ोटो *paper* कैप्शन के साथ भेजें। उत्तर कुंजी हो तो *key* कैप्शन के साथ भेजें।\n2. हर छात्र के पन्ने रोल नंबर वाले कैप्शन के साथ भेजें (जैसे *12*)। अगले पन्ने बिना कैप्शन भेजें।\n3. सारे पन्ने भेजने के बाद *done* लिखें।\n\nमदद के लिए कभी भी *help* लिखें।",
   help_teacher:
-    "कमांड:\n• *paper* कैप्शन के साथ फ़ोटो – नया प्रश्नपत्र\n• *key* कैप्शन के साथ फ़ोटो – उत्तर कुंजी के पन्ने\n• रोल नंबर कैप्शन के साथ फ़ोटो – छात्र की कॉपी\n• *done* – मौजूदा कॉपी या प्रश्नपत्र पूरा\n• *ok 12* – रोल 12 की जाँच मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 को 2 अंक\n• *sheet* – पिछले प्रश्नपत्र की रिज़ल्ट शीट\n• *code* – अभिभावक लिंक फिर देखें\n• *pro* – Teacher Pro, ₹499/महीना\n• *logo* कैप्शन के साथ फ़ोटो – रिपोर्ट पर आपका लोगो (Pro)\n• *scan* – फ़ोन के नीचे पन्ने पलटकर पूरी कक्षा स्कैन करें; कैप्शन की ज़रूरत नहीं\n• *dashboard* – चार्ट और सुझावों वाला निजी डैशबोर्ड (Pro)\n• *email you@example.com* – हर सोमवार ईमेल पर डैशबोर्ड लिंक (Pro)\n• *paper maker* – उत्तर कुंजी के साथ मॉडल प्रश्नपत्र\n• *taught maths Fractions* – पढ़ाए गए अध्याय (अभिभावकों का अभ्यास सिर्फ़ इन पर)\n• *test maths 20 dec Fractions* – 5 दिन के दोहराव के लिए टेस्ट दर्ज करें\n• *exact 3* – आख़िरी पेपर के प्र.3 में सटीक शब्द चाहिए\n• *lesson maths Fractions* – आपके चुने अध्याय की तैयार पाठ-योजना (पाठ-योजनाकार)",
+    "कमांड:\n• *class Std 9* – दूसरे बैच पर जाएँ (हर बैच की अपनी रोल सूची और अभिभावक लिंक)\n• *paper* कैप्शन के साथ फ़ोटो – नया प्रश्नपत्र\n• *key* कैप्शन के साथ फ़ोटो – उत्तर कुंजी के पन्ने\n• रोल नंबर कैप्शन के साथ फ़ोटो – छात्र की कॉपी\n• *done* – मौजूदा कॉपी या प्रश्नपत्र पूरा\n• *ok 12* – रोल 12 की जाँच मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 को 2 अंक\n• *sheet* – पिछले प्रश्नपत्र की रिज़ल्ट शीट\n• *code* – अभिभावक लिंक फिर देखें\n• *pro* – Teacher Pro, ₹499/महीना\n• *logo* कैप्शन के साथ फ़ोटो – रिपोर्ट पर आपका लोगो (Pro)\n• *scan* – फ़ोन के नीचे पन्ने पलटकर पूरी कक्षा स्कैन करें; कैप्शन की ज़रूरत नहीं\n• *dashboard* – चार्ट और सुझावों वाला निजी डैशबोर्ड (Pro)\n• *email you@example.com* – हर सोमवार ईमेल पर डैशबोर्ड लिंक (Pro)\n• *paper maker* – उत्तर कुंजी के साथ मॉडल प्रश्नपत्र\n• *taught maths Fractions* – पढ़ाए गए अध्याय (अभिभावकों का अभ्यास सिर्फ़ इन पर)\n• *test maths 20 dec Fractions* – 5 दिन के दोहराव के लिए टेस्ट दर्ज करें\n• *exact 3* – आख़िरी पेपर के प्र.3 में सटीक शब्द चाहिए\n• *lesson maths Fractions* – आपके चुने अध्याय की तैयार पाठ-योजना (पाठ-योजनाकार)",
   paper_started: "प्रश्नपत्र मिला (पन्ना {n})। और पन्ने भेजें या *done* लिखें।",
   key_added: "उत्तर कुंजी का पन्ना {n} मिला। पूरा होने पर *done* लिखें।",
   paper_done: "प्रश्नपत्र सहेज लिया ✅ अंक-योजना तैयार करके मंज़ूरी के लिए आपको भेज रहे हैं।",
@@ -379,6 +388,10 @@ const hi: Dict = {
     "Flairbary पर {school} में आपका स्वागत है ✅\nपहले जिस कक्षा की कॉपियाँ जाँच रहे हैं उसे चुनें, जैसे *class 8A*.\nकक्षाएँ: {list}",
   division_set: "अब कक्षा {division} की जाँच ✅\nइस कक्षा के अभिभावकों के लिए लिंक:\n{link}\nप्रश्नपत्र *paper* कैप्शन के साथ भेजें।",
   division_unknown: "यह कक्षा नहीं मिली। *class* और इनमें से एक लिखें: {list}",
+  batch_set: "अब बैच {batch} ✅\nइस बैच के अभिभावकों के लिए लिंक:\n{link}\nप्रश्नपत्र *paper* कैप्शन के साथ भेजें।",
+  batch_unknown: "यह बैच नहीं मिला। *class* और इनमें से एक लिखें: {list}",
+  pick_batch: "आपका बच्चा किस बैच में है?",
+  pick_batch_btn: "बैच चुनें",
   need_division: "कृपया पहले कक्षा चुनें, जैसे *class 8A*.",
   quota_reached:
     "Flairbary प्लान के बिना छात्रों की इस महीने की {n} कॉपियाँ पूरी हो गईं, इसलिए रोल {roll} नहीं जाँचा गया। जिन बच्चों के अभिभावकों का प्लान है, उनकी कॉपियाँ हमेशा जाँची जाती हैं।\n{more}",

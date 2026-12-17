@@ -44,13 +44,18 @@ export class MemTrials implements TrialStore {
   async dropLinks(id: string) {
     for (const [k, l] of this.links) if (l.trial_id === id) this.links.delete(k);
   }
-  async students(tid: string, divisionId?: string | null) {
+  async students(tid: string, divisionId?: string | null, batchId?: string | null) {
     return [...this.repo.students.values()]
-      .filter((s) => (divisionId ? s.division_id === divisionId : s.teacher_id === tid))
+      .filter((s) =>
+        divisionId ? s.division_id === divisionId : s.teacher_id === tid && (!batchId || s.batch_id === batchId)
+      )
       .map((s) => ({ id: s.id, roll_no: s.roll_no, display_name: s.display_name }));
   }
-  async papers(tid: string, limit = 20) {
-    return [...this.repo.papers.values()].filter((p) => p.teacher_id === tid)
+  async papers(tid: string, limit = 20, cls?: { division_id?: string | null; batch_id?: string | null }) {
+    return [...this.repo.papers.values()].filter((p) =>
+      p.teacher_id === tid &&
+      (cls?.division_id ? p.division_id === cls.division_id : !cls?.batch_id || p.batch_id === cls.batch_id)
+    )
       .map((p) => {
         const created = (p as { created_at?: string }).created_at ?? this.paperDates.get(p.id) ??
           this.now().toISOString();
@@ -71,8 +76,11 @@ export class MemTrials implements TrialStore {
       created_at: c.created_at ?? this.now().toISOString(),
     }));
   }
-  async sessions(tid: string) {
-    return [...this.scans.sessions.values()].filter((s) => s.teacher_id === tid);
+  async sessions(tid: string, _limit = 20, cls?: { division_id?: string | null; batch_id?: string | null }) {
+    return [...this.scans.sessions.values()].filter((s) =>
+      s.teacher_id === tid &&
+      (cls?.division_id ? s.division_id === cls.division_id : !cls?.batch_id || s.batch_id === cls.batch_id)
+    );
   }
   async copyCount(tid: string) {
     const ids = new Set((await this.papers(tid)).map((p) => p.id));

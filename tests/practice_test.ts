@@ -215,7 +215,11 @@ async function world(now: Date) {
   const tc = await repo.getOrCreateContact("919800000001", "Sunita");
   await repo.updateContact(tc.id, { role: "teacher", state: "t_ready" });
   const teacher = await repo.createTeacher(tc.id, { standards: [8] });
-  const student = await repo.upsertStudent(teacher.id, "12", { display_name: "Riya", board: "STATE", standard: 8 });
+  const student = await repo.upsertStudent(teacher.id, "12", null, {
+    display_name: "Riya",
+    board: "STATE",
+    standard: 8,
+  });
   const pc = await repo.getOrCreateContact("919800000002", "Asha");
   await repo.updateContact(pc.id, { role: "parent", state: "p_ready" });
   const parent = await repo.getOrCreateParent(pc.id);
@@ -267,7 +271,11 @@ Deno.test("teacher logs taught chapters, a test and exact wording on WhatsApp", 
   ]);
   out = await w.say(w.tc.wa_id, { text: "taught physics" });
   assert(out[0].body.includes("taught maths Fractions"));
-  const paper = await w.repo.createPaper(w.teacher.id, { standard: 8, subject: "maths" });
+  const paper = await w.repo.createPaper(w.teacher.id, {
+    standard: 8,
+    subject: "maths",
+    batch_id: w.repo.teachers.get(w.teacher.id)!.current_batch_id,
+  });
   await w.repo.updatePaper(paper.id, { scheme: [{ q: "Q2", max: 2, type: "short", points: [] }] });
   out = await w.say(w.tc.wa_id, { text: "exact 2" });
   assert(out[0].body.includes("ON"));

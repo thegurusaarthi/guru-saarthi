@@ -131,8 +131,8 @@ Deno.test("parent trial: the Complete plan for each of their children", async ()
   const { repo, d } = setup();
   const tc = await repo.getOrCreateContact("919820011111", "T");
   const t = await repo.createTeacher(tc.id, {});
-  const a = await repo.upsertStudent(t.id, "1", {});
-  const b = await repo.upsertStudent(t.id, "2", {});
+  const a = await repo.upsertStudent(t.id, "1", null, {});
+  const b = await repo.upsertStudent(t.id, "2", null, {});
   const p = await family(repo, "919800000009", a.id);
   await repo.linkParentStudent(p.id, b.id, { subjects: [] });
   await assertRejects(() => startTrial({ kind: "parent", parent: "9811111111" }, "admin1", d), /No parent/);

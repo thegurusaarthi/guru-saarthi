@@ -170,7 +170,11 @@ async function world() {
       { q: "2", max: 2, type: "numerical", question: "Find v", points: ["formula (1)", "answer with unit (1)"] },
     ],
   });
-  const student = await repo.upsertStudent(teacher.id, "12", { display_name: "Aarav", standard: 9, board: "STATE" });
+  const student = await repo.upsertStudent(teacher.id, "12", null, {
+    display_name: "Aarav",
+    standard: 9,
+    board: "STATE",
+  });
   const pc = await repo.getOrCreateContact("91P");
   await repo.updateContact(pc.id, { role: "parent", state: "p_ready" });
   const parent = await repo.getOrCreateParent(pc.id);
@@ -309,7 +313,7 @@ Deno.test("referral: after the refund window the 10th referral earns ₹300 cred
   for (let i = 0; i < 10; i++) {
     const c = await w.repo.getOrCreateContact(`92${i}`);
     const p = await w.repo.getOrCreateParent(c.id);
-    const st = await w.repo.upsertStudent(w.teacher.id, `${30 + i}`, {});
+    const st = await w.repo.upsertStudent(w.teacher.id, `${30 + i}`, null, {});
     await w.repo.linkParentStudent(p.id, st.id, { subjects: ["maths"], referred_by_parent: referrer.id });
     await runJob("send_plans", { contact_id: c.id, parent_id: p.id, plan: "s_four" }, w.deps);
     const subId = `sub${i + 1}`;
@@ -336,7 +340,7 @@ Deno.test("a refunded referral does not count", async () => {
   const w = await world();
   const c = await w.repo.getOrCreateContact("930");
   const p = await w.repo.getOrCreateParent(c.id);
-  const st = await w.repo.upsertStudent(w.teacher.id, "40", {});
+  const st = await w.repo.upsertStudent(w.teacher.id, "40", null, {});
   await w.repo.linkParentStudent(p.id, st.id, { subjects: ["maths"], referred_by_parent: w.parent.id });
   await runJob("send_plans", { contact_id: c.id, parent_id: p.id, plan: "s_four" }, w.deps);
   await runJob("payment_paid", { subscription_id: "sub1" }, w.deps);

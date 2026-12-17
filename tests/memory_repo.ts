@@ -11,7 +11,7 @@ import type {
   ParentOfStudent,
   Repo,
 } from "../supabase/functions/_shared/repo.ts";
-import type { Board, Contact, Parent, Student, Subject, Teacher } from "../supabase/functions/_shared/types.ts";
+import type { Batch, Board, Contact, Parent, Student, Subject, Teacher } from "../supabase/functions/_shared/types.ts";
 
 let counter = 0;
 const id = (p: string) => `${p}_${++counter}`;
@@ -114,8 +114,13 @@ export class MemoryRepo implements Repo {
     Object.assign(this.teachers.get(tid)!, structuredClone(patch));
   }
 
-  async upsertStudent(teacherId: string, rollNo: string, f: Partial<Student> = {}): Promise<Student> {
-    const existing = await this.getStudent(teacherId, rollNo);
+  async upsertStudent(
+    teacherId: string,
+    rollNo: string,
+    batchId: string | null = null,
+    f: Partial<Student> = {},
+  ): Promise<Student> {
+    const existing = await this.getStudent(teacherId, rollNo, batchId);
     if (existing) {
       const s = this.students.get(existing.id)!;
       for (const [k, v] of Object.entries(f)) {
@@ -123,13 +128,14 @@ export class MemoryRepo implements Repo {
       }
       return structuredClone(s);
     }
-    return this.newStudent({ teacher_id: teacherId, roll_no: rollNo, ...f });
+    return this.newStudent({ teacher_id: teacherId, roll_no: rollNo, ...f, batch_id: batchId });
   }
   newStudent(f: Partial<Student> & { roll_no: string }): Student {
     const s: Student = {
       id: id("s"),
       teacher_id: f.teacher_id ?? null,
       division_id: f.division_id ?? null,
+      batch_id: f.batch_id ?? null,
       track: f.track ?? "school",
       standard_label: f.standard_label ?? null,
       roll_no: f.roll_no,
@@ -141,11 +147,58 @@ export class MemoryRepo implements Repo {
     this.students.set(s.id, s);
     return structuredClone(s);
   }
-  async getStudent(teacherId: string, rollNo: string) {
+  async getStudent(teacherId: string, rollNo: string, batchId: string | null = null) {
     for (const s of this.students.values()) {
-      if (s.teacher_id === teacherId && s.roll_no === rollNo) return structuredClone(s);
+      if (s.teacher_id === teacherId && s.roll_no === rollNo && (s.batch_id ?? null) === batchId) {
+        return structuredClone(s);
+      }
     }
     return null;
+  }
+  batches = new Map<string, Batch>();
+  async listBatches(teacherId: string) {
+    return [...this.batches.values()].filter((b) => b.teacher_id === teacherId && !b.archived_at).map((b) => ({
+      ...b,
+    }));
+  }
+  async getBatch(bid: string) {
+    const b = this.batches.get(bid);
+    return b ? { ...b } : null;
+  }
+  async getBatchByJoinCode(code: string) {
+    const b = [...this.batches.values()].find((x) => x.join_code === code && !x.archived_at);
+    return b ? { ...b } : null;
+  }
+  async createBatch(teacherId: string, f: { name: string; standard: number | null; board: Board | null }) {
+    const b: Batch = {
+      id: id("batch"),
+      teacher_id: teacherId,
+      ...f,
+      join_code: `b${(this.batches.size + 1).toString().padStart(6, "0")}`,
+      archived_at: null,
+      created_at: new Date(Date.now() + this.batches.size).toISOString(),
+    };
+    this.batches.set(b.id, b);
+    return { ...b };
+  }
+  async updateBatch(bid: string, patch: Partial<Pick<Batch, "name" | "standard" | "board" | "archived_at">>) {
+    Object.assign(this.batches.get(bid)!, patch);
+  }
+  async adoptIntoBatch(teacherId: string, batchId: string, standard: number | null) {
+    for (
+      const x of [...this.students.values(), ...this.papers.values()] as {
+        teacher_id?: string | null;
+        batch_id?: string | null;
+        division_id?: string | null;
+        standard?: number | null;
+      }[]
+    ) {
+      if (
+        x.teacher_id === teacherId && !x.batch_id && !x.division_id && (standard === null || x.standard === standard)
+      ) {
+        x.batch_id = batchId;
+      }
+    }
   }
   async getStudentById(sid: string) {
     const s = this.students.get(sid);
@@ -237,6 +290,7 @@ export class MemoryRepo implements Repo {
       scheme: f.scheme ?? null,
       scheme_approved: false,
       division_id: f.division_id ?? null,
+      batch_id: f.batch_id ?? null,
       subject_name: f.subject_name ?? null,
       title: f.title ?? null,
       ...(f.parent_id ? { parent_id: f.parent_id } : {}),
@@ -251,8 +305,10 @@ export class MemoryRepo implements Repo {
   async updatePaper(pid: string, patch: Partial<Paper>) {
     Object.assign(this.papers.get(pid)!, structuredClone(patch));
   }
-  async latestPaper(teacherId: string) {
-    const all = [...this.papers.values()].filter((p) => p.teacher_id === teacherId);
+  async latestPaper(teacherId: string, batchId?: string | null) {
+    const all = [...this.papers.values()].filter((p) =>
+      p.teacher_id === teacherId && (!batchId || p.batch_id === batchId)
+    );
     return all.length ? structuredClone(all[all.length - 1]) : null;
   }
   async createCopy(f: Partial<Copy> & { uploaded_by: string }): Promise<Copy> {

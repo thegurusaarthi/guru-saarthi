@@ -62,6 +62,8 @@ export interface LinkRequest {
   own_student_id: string;
   target_kind: "teacher" | "division";
   target_id: string;
+  /** Tuition: the batch whose code the parent used (roll numbers are per batch). */
+  batch_id?: string | null;
   target_label: string | null;
   roll_no: string;
   status: "pending" | "approved" | "rejected" | "withdrawn";
@@ -91,7 +93,9 @@ export interface ParentStore {
   /** Copies on the parent's own papers since a date, newest first. */
   uploads(parentId: string, sinceIso: string): Promise<UploadRow[]>;
   /** A class or school division by the code on its join link. */
-  classByCode(code: string): Promise<{ kind: "teacher" | "division"; id: string; label: string } | null>;
+  classByCode(
+    code: string,
+  ): Promise<{ kind: "teacher" | "division"; id: string; label: string; batch_id?: string | null } | null>;
   addLinkRequest(r: Omit<LinkRequest, "id" | "status" | "note" | "created_at">): Promise<{ id: string }>;
   linkRequests(parentId: string): Promise<LinkRequest[]>;
   addPlanRequest(parentId: string, studentId: string, plan: string): Promise<void>;
@@ -540,6 +544,7 @@ export async function linkRequest(contactId: string, b: Record<string, unknown>,
     own_student_id: k.id,
     target_kind: target.kind,
     target_id: target.id,
+    batch_id: target.batch_id ?? null,
     target_label: target.label,
     roll_no: roll,
   });
@@ -583,7 +588,8 @@ export async function approveLink(
     ...(own.standard_label ? { standard_label: own.standard_label, track: "degree" as const } : {}),
   };
   const student = r.target_kind === "teacher"
-    ? (await d.repo.getStudent(r.target_id, r.roll_no)) ?? (await d.repo.upsertStudent(r.target_id, r.roll_no, fields))
+    ? (await d.repo.getStudent(r.target_id, r.roll_no, r.batch_id ?? null)) ??
+      (await d.repo.upsertStudent(r.target_id, r.roll_no, r.batch_id ?? null, fields))
     : (await d.accounts.getDivisionStudent(r.target_id, r.roll_no)) ??
       (await d.accounts.upsertDivisionStudent(r.target_id, r.roll_no, fields));
   await d.repo.linkParentStudent(r.parent_id, student.id, {

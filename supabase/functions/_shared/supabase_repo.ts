@@ -12,7 +12,7 @@ import type {
   ParentOfStudent,
   Repo,
 } from "./repo.ts";
-import type { Board, Contact, Parent, Student, Subject, Teacher } from "./types.ts";
+import type { Batch, Board, Contact, Parent, Student, Subject, Teacher } from "./types.ts";
 import type { WhatsAppClient } from "./whatsapp.ts";
 
 export function serviceClient(): SupabaseClient {
@@ -76,21 +76,49 @@ export class SupabaseRepo implements Repo {
     must(await this.db.from("teachers").update(patch).eq("id", id));
   }
 
-  async upsertStudent(teacherId: string, rollNo: string, f: Partial<Student> = {}) {
-    const existing = await this.getStudent(teacherId, rollNo);
+  async upsertStudent(teacherId: string, rollNo: string, batchId: string | null, f: Partial<Student> = {}) {
+    const existing = await this.getStudent(teacherId, rollNo, batchId);
     const clean = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined && v !== null));
+    delete (clean as Record<string, unknown>).batch_id;
     if (existing) {
       if (Object.keys(clean).length) must(await this.db.from("students").update(clean).eq("id", existing.id));
       return { ...existing, ...clean } as Student;
     }
     return must(
-      await this.db.from("students").insert({ teacher_id: teacherId, roll_no: rollNo, ...clean }).select("*").single(),
+      await this.db.from("students").insert({ teacher_id: teacherId, roll_no: rollNo, batch_id: batchId, ...clean })
+        .select("*").single(),
     ) as Student;
   }
-  async getStudent(teacherId: string, rollNo: string) {
+  async getStudent(teacherId: string, rollNo: string, batchId: string | null) {
+    const q = this.db.from("students").select("*").eq("teacher_id", teacherId).eq("roll_no", rollNo);
+    return must(await (batchId ? q.eq("batch_id", batchId) : q.is("batch_id", null)).maybeSingle()) as Student | null;
+  }
+  async listBatches(teacherId: string) {
     return must(
-      await this.db.from("students").select("*").eq("teacher_id", teacherId).eq("roll_no", rollNo).maybeSingle(),
-    ) as Student | null;
+      await this.db.from("batches").select("*").eq("teacher_id", teacherId).is("archived_at", null).order("created_at"),
+    ) as Batch[];
+  }
+  async getBatch(id: string) {
+    return must(await this.db.from("batches").select("*").eq("id", id).maybeSingle()) as Batch | null;
+  }
+  async getBatchByJoinCode(code: string) {
+    return must(
+      await this.db.from("batches").select("*").eq("join_code", code).is("archived_at", null).maybeSingle(),
+    ) as Batch | null;
+  }
+  async createBatch(teacherId: string, f: { name: string; standard: number | null; board: Board | null }) {
+    return must(await this.db.from("batches").insert({ teacher_id: teacherId, ...f }).select("*").single()) as Batch;
+  }
+  async updateBatch(id: string, patch: Partial<Pick<Batch, "name" | "standard" | "board" | "archived_at">>) {
+    must(await this.db.from("batches").update(patch).eq("id", id));
+  }
+  async adoptIntoBatch(teacherId: string, batchId: string, standard: number | null) {
+    for (const table of ["students", "papers"]) {
+      let q = this.db.from(table).update({ batch_id: batchId }).eq("teacher_id", teacherId).is("batch_id", null);
+      if (table === "students") q = q.is("division_id", null);
+      if (standard !== null) q = q.eq("standard", standard);
+      must(await q);
+    }
   }
   async getStudentById(id: string) {
     return must(await this.db.from("students").select("*").eq("id", id).maybeSingle()) as Student | null;
@@ -174,10 +202,10 @@ export class SupabaseRepo implements Repo {
   async updatePaper(id: string, patch: Partial<Paper>) {
     must(await this.db.from("papers").update(patch).eq("id", id));
   }
-  async latestPaper(teacherId: string) {
+  async latestPaper(teacherId: string, batchId?: string | null) {
+    const q = this.db.from("papers").select("*").eq("teacher_id", teacherId);
     return must(
-      await this.db.from("papers").select("*").eq("teacher_id", teacherId).order("created_at", { ascending: false })
-        .limit(1).maybeSingle(),
+      await (batchId ? q.eq("batch_id", batchId) : q).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     ) as Paper | null;
   }
   async createCopy(f: Partial<Copy> & { uploaded_by: string }) {
