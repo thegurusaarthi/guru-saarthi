@@ -31,9 +31,6 @@ export interface Paper {
   check_rules?: { on: string[]; custom: string[] } | null;
   /** A parent's own paper (they check their child's test themselves); teacher_id is then empty. */
   parent_id?: string | null;
-  /** Students send their own copies on WhatsApp with "test <code>" while this is open. */
-  submit_code?: string | null;
-  submit_until?: string | null;
 }
 
 export interface Copy {
@@ -152,10 +149,6 @@ export interface Repo {
   getPaper(id: string): Promise<Paper | null>;
   updatePaper(id: string, patch: Partial<Paper>): Promise<void>;
   latestPaper(teacherId: string): Promise<Paper | null>;
-  /** The paper whose self-submission code this is (open or not). */
-  paperBySubmitCode(code: string): Promise<Paper | null>;
-  /** Copies already made for this paper and student. */
-  copiesOfPaperForStudent(paperId: string, studentId: string): Promise<{ id: string; status: string }[]>;
   createCopy(fields: Partial<Copy> & { uploaded_by: string }): Promise<Copy>;
   getCopy(id: string): Promise<Copy | null>;
   updateCopy(id: string, patch: Partial<Copy>): Promise<void>;

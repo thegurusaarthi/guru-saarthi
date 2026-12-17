@@ -97,7 +97,6 @@ const CLASS_ACTIONS = new Set([
   "remark",
   "rules",
   "rules_save",
-  "submit_code",
 ]);
 
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);

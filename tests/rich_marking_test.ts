@@ -1,11 +1,10 @@
 // 17 Dec (evening): step marks, kinds of mistakes and red-pen positions for families on a plan; marks lost to repeated
-// mistakes; students sending their own copies with a test code; practice papers; the add-on at 20 tests.
+// mistakes; practice papers; the add-on at 20 tests.
 
 import { deepStrictEqual as assertEquals, ok as assert, rejects } from "node:assert";
 import { PDFDocument } from "npm:pdf-lib@1.17.1";
 import { makePdf } from "../supabase/functions/_shared/archive.ts";
 import { TESTS_ADDON } from "../supabase/functions/_shared/billing.ts";
-import { handleMessage, submitCodeOf } from "../supabase/functions/_shared/conversation.ts";
 import { mistakeSummary } from "../supabase/functions/_shared/dashboard.ts";
 import { cleanSteps, cleanWhere, finaliseMarks, markCopy } from "../supabase/functions/_shared/marking.ts";
 import {
@@ -183,54 +182,6 @@ Deno.test("marks lost to repeated mistakes, last 30 days", () => {
     { created_at: day(40), kinds: [{ kind: "concept", lost: 5 }] }, // too old
   ], NOW);
   assertEquals(s, [{ kind: "units", marks: 4, tests: 2 }, { kind: "steps", marks: 2, tests: 1 }]);
-});
-
-Deno.test("students send their own copies of a class test with the teacher's code", async () => {
-  assertEquals(submitCodeOf("test 482913"), "482913");
-  assertEquals(submitCodeOf("चाचणी 482913"), "482913");
-  assertEquals(submitCodeOf("maths"), null);
-
-  const repo = new MemoryRepo();
-  const accounts = new MemoryAccounts(repo);
-  const media = new MemoryMedia();
-  const tc = await repo.getOrCreateContact("919800000001", "Teacher");
-  const teacher = await repo.createTeacher(tc.id, { display_name: "Patil Classes", standards: [8], plan: "free" });
-  const st = await repo.upsertStudent(teacher.id, "12", { display_name: "Riya", standard: 8 });
-  const pc = await repo.getOrCreateContact("919800000002", "Meera");
-  await repo.updateContact(pc.id, { role: "parent", state: "p_ready", ui_lang: "en" });
-  const parent = await repo.getOrCreateParent(pc.id);
-  await repo.linkParentStudent(parent.id, st.id, { subjects: ["science"], consent_at: NOW.toISOString() });
-  const paper = await repo.createPaper(teacher.id, { subject: "science", scheme: SCHEME, title: "Unit test 3" });
-  await repo.updatePaper(paper.id, {
-    submit_code: "482913",
-    submit_until: new Date(NOW.getTime() + 864e5).toISOString(),
-  });
-
-  let n = 0;
-  const send = (m: Partial<InMsg>) =>
-    handleMessage({ from: "919800000002", id: `m${++n}`, type: "text", ...m } as InMsg, {
-      repo,
-      media,
-      accounts,
-      businessNumber: "1555",
-      now: () => NOW,
-    });
-  let out = await send({ type: "image", mediaId: "a1", text: "test 482913" });
-  assert(out[0].body!.includes("first page of Riya's copy"));
-  out = await send({ type: "image", mediaId: "a2" });
-  assertEquals(out, []); // no reply for the next pages
-  out = await send({ text: "done" });
-  assert(out[0].body!.includes("2 page(s) of Riya's copy"));
-  const copy = [...repo.copies.values()].find((c) => c.paper_id === paper.id)!;
-  assertEquals([copy.source, copy.status, copy.page_paths.length, copy.student_id], ["student", "queued", 2, st.id]);
-  assert(repo.jobs.some((j) => j.kind === "mark_copy" && j.payload.copy_id === copy.id));
-  // It counts in the class's checks for the month.
-  assertEquals(copy.quota_scope, `teacher:${teacher.id}`);
-  // Sending again is refused; a wrong or closed code is explained.
-  out = await send({ type: "image", mediaId: "a3", text: "test 482913" });
-  assert(out[0].body!.includes("already been sent"));
-  out = await send({ type: "image", mediaId: "a4", text: "test 111111" });
-  assert(out[0].body!.includes("isn't open"));
 });
 
 Deno.test("practice papers wait for an admin, then go to every family who asked; never repeated for a child", async () => {

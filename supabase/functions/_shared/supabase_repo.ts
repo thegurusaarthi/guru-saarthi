@@ -180,14 +180,6 @@ export class SupabaseRepo implements Repo {
         .limit(1).maybeSingle(),
     ) as Paper | null;
   }
-  async copiesOfPaperForStudent(paperId: string, studentId: string) {
-    return must(
-      await this.db.from("copies").select("id, status").eq("paper_id", paperId).eq("student_id", studentId),
-    ) as { id: string; status: string }[];
-  }
-  async paperBySubmitCode(code: string) {
-    return must(await this.db.from("papers").select("*").eq("submit_code", code).maybeSingle()) as Paper | null;
-  }
   async createCopy(f: Partial<Copy> & { uploaded_by: string }) {
     return must(await this.db.from("copies").insert(f).select("*").single()) as Copy;
   }

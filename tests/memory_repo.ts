@@ -255,14 +255,6 @@ export class MemoryRepo implements Repo {
     const all = [...this.papers.values()].filter((p) => p.teacher_id === teacherId);
     return all.length ? structuredClone(all[all.length - 1]) : null;
   }
-  async copiesOfPaperForStudent(paperId: string, studentId: string) {
-    return [...this.copies.values()].filter((c) => c.paper_id === paperId && c.student_id === studentId)
-      .map((c) => ({ id: c.id, status: c.status }));
-  }
-  async paperBySubmitCode(code: string) {
-    const p = [...this.papers.values()].find((x) => x.submit_code === code);
-    return p ? structuredClone(p) : null;
-  }
   async createCopy(f: Partial<Copy> & { uploaded_by: string }): Promise<Copy> {
     const c = {
       id: id("copy"),
