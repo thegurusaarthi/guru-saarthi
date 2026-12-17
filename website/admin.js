@@ -411,16 +411,33 @@
       ${t.email ? `<a class="btn alt" href="mailto:${esc(t.email)}?subject=${encodeURIComponent("Your Flairbary trial")}&body=${encodeURIComponent(msg)}">Email</a>` : ""}
       <small class="muted" style="flex-basis:100%">Anyone with this link can open the class page until the trial ends, so send it only to the teacher. A new link does not stop older ones.</small></div>`;
   }
+  const KIND_NAMES = { class: "Class", school: "School or college", parent: "Parent" };
+  function showKind() {
+    const k = $("#trialKind").value;
+    $("#newTrial").querySelectorAll("[data-kind]").forEach((el) => (el.hidden = el.dataset.kind !== k));
+  }
+  $("#trialKind").addEventListener("change", showKind);
+  /** Only the fields of the chosen kind of trial (and days and notes). */
+  function trialBody() {
+    const f = $("#newTrial");
+    return Object.fromEntries([...f.querySelectorAll("[name]")]
+      .filter((i) => !i.closest("[data-kind]") || !i.closest("[data-kind]").hidden)
+      .map((i) => [i.name, i.value]));
+  }
   async function trials() {
     const r = await call("trials");
+    const sel = $("#trialInst");
+    const keep = sel.value;
+    sel.innerHTML = `<option value="">Choose…</option>${(r.institutions || []).map((i) => `<option value="${i.id}">${esc(i.name)}${i.town ? `, ${esc(i.town)}` : ""}</option>`).join("")}`;
+    sel.value = keep;
     $("#trialList").innerHTML = r.trials.length
-      ? `<table><tr><th>Teacher</th><th>Class</th><th>Ends</th><th>Students</th><th>Copies</th><th></th></tr>${
+      ? `<table><tr><th>Who</th><th>Name</th><th>Ends</th><th>Families on Complete</th><th>Students / copies</th><th></th></tr>${
         r.trials.map((t) =>
-          `<tr><td><b>${esc(t.teacher_name)}</b><br><small class="muted">${t.phone ? "+" + esc(t.phone) : ""} ${esc(t.email || "")}</small></td>
+          `<tr><td><span class="tag">${esc(KIND_NAMES[t.kind] || "Class")}</span><br><b>${esc(t.teacher_name)}</b><br><small class="muted">${t.phone ? "+" + esc(t.phone) : ""} ${esc(t.email || "")}</small></td>
           <td>${esc(t.class_name)}${t.notes ? `<br><small class="muted">${esc(t.notes)}</small>` : ""}</td>
           <td>${t.active ? `${esc(day(t.ends_at))}<br><span class="tag">${t.days_left} day${t.days_left === 1 ? "" : "s"} left</span>` : `<span class="tag off">ended</span>`}</td>
-          <td>${t.students}</td><td>${t.copies}</td>
-          <td><div class="row">${t.active ? `<button class="btn alt" data-trial="trial_link" data-id="${t.id}">New link</button>` : ""}
+          <td>${t.families ?? 0}</td><td>${t.students == null ? "–" : `${t.students} / ${t.copies}`}</td>
+          <td><div class="row">${t.active && t.kind === "class" ? `<button class="btn alt" data-trial="trial_link" data-id="${t.id}">New link</button>` : ""}
             <button class="btn alt" data-trial="trial_extend" data-id="${t.id}">+7 days</button>
             ${t.active ? `<button class="btn warn" data-trial="trial_end" data-id="${t.id}">End</button>` : ""}</div></td></tr>`
         ).join("")
@@ -438,8 +455,11 @@
       const btn = e.target.closest("button");
       btn.disabled = true;
       try {
-        const r = await act("trial_create", formData($("#newTrial")), "Trial started");
-        $("#trialNew").innerHTML = linkBox(r.link, r.trial);
+        const r = await act("trial_create", trialBody(), "Trial started");
+        const fam = r.trial.families ? ` ${r.trial.families} famil${r.trial.families === 1 ? "y has" : "ies have"} the Complete plan until ${day(r.trial.ends_at)}.` : "";
+        $("#trialNew").innerHTML = r.link
+          ? linkBox(r.link, r.trial) + (fam ? `<p class="muted">${esc(fam.trim())}</p>` : "")
+          : `<div class="linkbox"><b>Trial started for ${esc(r.trial.class_name)}</b><span>Everything is on until ${esc(day(r.trial.ends_at))}.${esc(fam)}</span></div>`;
         $("#newTrial").querySelectorAll("input:not([name=days]), textarea").forEach((i) => (i.value = ""));
         trials();
       } catch { /* shown */ } finally {
@@ -629,13 +649,62 @@
     };
   }
 
+  // ---------- practice papers to check before families get them ----------
+  async function practiceBox() {
+    const r = await call("practice_review");
+    const box = $("#practiceBox");
+    const waiting = r.papers.filter((p) => p.status === "waiting");
+    const decided = r.papers.filter((p) => p.status !== "waiting");
+    const pointsOf = (p, q) => ((p.scheme || []).find((s) => s.q === q) || {}).points || [];
+    box.innerHTML = `${waiting.length ? waiting.map((p) => `<details class="pp" data-pp="${p.id}"${waiting.length === 1 ? " open" : ""}>
+        <summary><b>${esc(p.title)}</b> · ${esc({ STATE: "State board", CBSE: "CBSE", ICSE: "ICSE" }[p.board] || "Any board")} · Std ${esc(p.standard || "–")} · ${esc(p.subject.charAt(0).toUpperCase() + p.subject.slice(1))} · ${p.total} marks
+          ${p.asking ? `<span class="tag warn">${p.asking} famil${p.asking === 1 ? "y" : "ies"} waiting</span>` : ""}</summary>
+        ${p.questions.map((q) => `<div class="pp-q" data-q="${esc(q.q)}"><b>${esc(q.q)}</b>
+          <div><textarea rows="2" data-f="text" aria-label="Question ${esc(q.q)}">${esc(q.text)}</textarea>
+            <small class="muted">Answer key: what a full-mark answer needs, one point per line</small>
+            <textarea rows="${Math.max(2, pointsOf(p, q.q).length)}" data-f="points" aria-label="Answer key for ${esc(q.q)}">${esc(pointsOf(p, q.q).join("\n"))}</textarea></div>
+          <label class="muted" style="font-size:12px">Marks<input type="number" min="0.5" max="20" step="0.5" value="${q.max}" data-f="max"></label></div>`).join("")}
+        <div class="row" style="margin-top:10px"><button class="btn go" data-pp-ok="${p.id}">Approve${p.asking ? " and send to the families" : ""}</button>
+          <button class="btn warn" data-pp-no="${p.id}">Reject</button></div></details>`).join("") : `<p class="muted">Nothing to check.</p>`}
+      ${decided.length ? `<details style="margin-top:12px"><summary class="muted">Checked recently (${decided.length})</summary><table>${decided.map((p) => `<tr>
+        <td>${esc(p.title)}</td><td>Std ${esc(p.standard || "–")} · ${esc(p.subject)}</td><td>${esc(day(p.reviewed_at))}</td>
+        <td><span class="tag${p.status === "approved" ? "" : " off"}">${esc(p.status)}</span></td></tr>`).join("")}</table></details>` : ""}`;
+    box.onclick = async (e) => {
+      const ok = e.target.closest("[data-pp-ok]");
+      const no = e.target.closest("[data-pp-no]");
+      if (ok) {
+        const card = ok.closest("[data-pp]");
+        const edits = [...card.querySelectorAll("[data-q]")].map((row) => ({
+          q: row.dataset.q,
+          text: row.querySelector("[data-f=text]").value,
+          max: Number(row.querySelector("[data-f=max]").value),
+          points: row.querySelector("[data-f=points]").value.split("\n").map((x) => x.trim()).filter(Boolean),
+        }));
+        ok.disabled = true;
+        try {
+          const out = await act("practice_approve", { id: ok.dataset.ppOk, edits }, "Approved");
+          if (out.given) toast(`Sent to ${out.given} famil${out.given === 1 ? "y" : "ies"}`);
+          practiceBox();
+        } catch {
+          ok.disabled = false;
+        }
+      } else if (no) {
+        if (!confirmInline(no, "Reject? Click again")) return;
+        const note = prompt("Why? (optional, for our notes)") ?? "";
+        const out = await act("practice_reject", { id: no.dataset.ppNo, note }, "Rejected");
+        if (out.told) toast(`${out.told} famil${out.told === 1 ? "y" : "ies"} will be asked to request it again`);
+        practiceBox();
+      }
+    };
+  }
+
   async function open() {
     $("#login").hidden = true;
     $("#app").hidden = false;
     $("#out").hidden = false;
     try {
       await overview();
-      await Promise.all([trials(), admins(), parentsBox(), staffBox()]);
+      await Promise.all([trials(), admins(), parentsBox(), staffBox(), practiceBox()]);
     } catch (e) {
       if (e.message !== "signed out") toast(e.message, true);
     }

@@ -12,6 +12,8 @@ export interface Institution {
   staff_code: string;
   logo_path: string | null;
   year_end: string | null;
+  /** Free trial (given by an admin): every feature for all standards, copies checked straight away. */
+  trial_until?: string | null;
 }
 
 export interface Division {

@@ -1,16 +1,20 @@
-// Free 7-day trials that work on the website alone (no WhatsApp needed).
-// An admin creates the trial (teacher, class, roll list); the teacher gets a private link to class.html, where they
-// add the question paper, approve the marking scheme, scan the class with Flairbary Scan, and see marks.
+// Free trials, given by an admin, for every kind of account (17 Dec: owner):
+// - a teacher or tuition class: Teacher Pro, Paper Maker and the Lesson planner, copies checked straight away, staff
+//   access, and a private link to class.html (add the paper, approve the marking scheme, scan, see marks);
+// - a school or college: every feature for all its standards, copies checked straight away, staff access;
+// - a parent: the Complete plan for each of their children.
+// Every family of a trial class or school (and a trial parent's children) has the Complete plan until the trial ends:
+// subscriptions with provider 'trial' (₹0, no commission, not counted as paying). See migration 20261217000005.
 
 import { pensFor } from "./redpen.ts";
-import { subjectAllowed } from "./staff.ts";
+import { type Owner, type StaffStore, subjectAllowed } from "./staff.ts";
 import { hashToken, newToken } from "./accounts.ts";
 import { AdminError } from "./admin_auth.ts";
 import type { Copy, Paper, Repo } from "./repo.ts";
 import { SCAN_LINK_DAYS, type ScanStore } from "./scan_api.ts";
 import type { ScanSession } from "./scan.ts";
 import { type Board, BOARDS, type MarkingResult, type Subject, SUBJECTS } from "./types.ts";
-import { dayIST } from "./billing.ts";
+import { dayIST, teacherIsPro } from "./billing.ts";
 import { LESSON_LOOKBACK_DAYS, lessonForClass, type OutlineFn, testedTopics } from "./lessonplan.ts";
 import type { ClassRef, PracticeStore } from "./practice.ts";
 import {
@@ -31,10 +35,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Ids of papers, copies and scans: UUIDs in the database (looser here so tests can use short ids). */
 const ROW_ID = /^[0-9a-z_-]{1,64}$/i;
 
+export type TrialKind = "class" | "school" | "parent";
+export const TRIAL_KINDS: TrialKind[] = ["class", "school", "parent"];
+
 export interface Trial {
   id: string;
-  teacher_id: string;
-  contact_id: string;
+  /** class: a teacher or tuition class; school: a school or college; parent: one parent's children. */
+  kind?: TrialKind;
+  teacher_id: string | null;
+  contact_id: string | null;
+  institution_id?: string | null;
+  parent_id?: string | null;
   teacher_name: string;
   class_name: string;
   phone: string | null;
@@ -84,6 +95,22 @@ export interface TrialStore {
   copies(paperId: string): Promise<CopyRow[]>;
   sessions(teacherId: string, limit: number): Promise<ScanSession[]>;
   copyCount(teacherId: string): Promise<number>;
+  /** Gives the Complete plan to every family the trial covers that doesn't have it yet; returns how many. */
+  cover(trialId: string): Promise<number>;
+  /** Moves the end of the trial's family plans (extend), or ends them now. */
+  setCover(trialId: string, until: string, ended: boolean): Promise<void>;
+  /** Family-child links covered by the trial. */
+  coveredCount(trialId: string): Promise<number>;
+  institution(
+    id: string,
+  ): Promise<
+    { id: string; name: string; kind: string; admin_contact_id: string | null; trial_until?: string | null } | null
+  >;
+  setInstitutionTrial(id: string, until: string | null): Promise<void>;
+  /** Schools and colleges, for the admin's trial form. */
+  institutions(): Promise<{ id: string; name: string; town: string | null; kind: string }[]>;
+  /** A parent by mobile number or email. */
+  findParent(v: string): Promise<{ parent_id: string; contact_id: string; name: string | null } | null>;
 }
 
 export interface TrialDeps {
@@ -102,6 +129,8 @@ export interface TrialDeps {
   outline?: OutlineFn;
   /** A one-time link to set a password for the website (class.html "Create your sign-in"). */
   loginLink?: (contactId: string) => Promise<{ link: string; expires_at: string }>;
+  /** Staff seats: open during a class or school trial. */
+  staff?: StaffStore;
 }
 
 // ---------- helpers ----------
@@ -161,6 +190,7 @@ export function trialView<E extends Record<string, unknown> = Record<never, neve
 ) {
   return {
     id: t.id,
+    kind: t.kind ?? "class",
     teacher_name: t.teacher_name,
     class_name: t.class_name,
     phone: t.phone,
@@ -178,13 +208,117 @@ export function trialView<E extends Record<string, unknown> = Record<never, neve
 }
 
 async function newClassLink(t: Trial, d: TrialDeps): Promise<string> {
+  if ((t.kind ?? "class") !== "class" || !t.contact_id) {
+    throw new AdminError(400, "Only a class trial has a class page link.");
+  }
   const token = newToken();
   await d.trials.saveLink(await hashToken(token), t.id, t.contact_id, t.ends_at);
   return `${d.siteUrl}/class.html#t=${token}`;
 }
 
+const later = (a: string | null | undefined, b: string) => (a && a > b ? a : b);
+
+/** Staff seats of a trial class or school are open until the trial ends (end: closed again, unless paid for). */
+async function trialSeats(d: TrialDeps, owner: Owner, untilIso: string, endedAt: string | null, oldEndIso?: string) {
+  if (!d.staff) return;
+  const until = dayIST(new Date(untilIso));
+  const oldEnd = oldEndIso ? dayIST(new Date(oldEndIso)) : null;
+  for (const m of await d.staff.staffOf(owner)) {
+    const paid = m.seat?.paid_until ?? null;
+    if (endedAt) {
+      // Only seats the trial opened (open exactly until the trial's end) close again.
+      if (paid && paid === oldEnd) {
+        await d.staff.saveSeat(m.teacher_id, owner, {
+          paid_until: dayIST(new Date(new Date(endedAt).getTime() - 864e5)),
+        });
+      }
+    } else if (!paid || paid < until) {
+      await d.staff.saveSeat(m.teacher_id, owner, { paid_until: until });
+    }
+  }
+}
+
+/** What the admin's trial form needs: schools and colleges to choose from. */
+export async function trialTargets(d: TrialDeps) {
+  return { institutions: await d.trials.institutions() };
+}
+
 // ---------- admin side ----------
 
+/** The admin's trial form: a class (with its class page link), a school or college, or a parent. */
+export async function startTrial(b: Record<string, unknown>, adminId: string, d: TrialDeps) {
+  const kind = TRIAL_KINDS.includes(String(b.kind ?? "class") as TrialKind) ? String(b.kind ?? "class") : "class";
+  if (kind === "school") return await createSchoolTrial(b, adminId, d);
+  if (kind === "parent") return await createParentTrial(b, adminId, d);
+  return await createTrial(b, adminId, d);
+}
+
+function trialDays(v: unknown) {
+  return Math.min(60, Math.max(1, Math.round(Number(v) || TRIAL_DAYS)));
+}
+
+async function createSchoolTrial(b: Record<string, unknown>, adminId: string, d: TrialDeps) {
+  const { trials, now } = d;
+  const instId = String(b.institution_id ?? "");
+  if (!ROW_ID.test(instId)) throw new AdminError(400, "Choose the school or college.");
+  const inst = await trials.institution(instId);
+  if (!inst) throw new AdminError(404, "No such school or college.");
+  const endsAt = new Date(now.getTime() + trialDays(b.days) * 864e5).toISOString();
+  await trials.setInstitutionTrial(inst.id, later(inst.trial_until, endsAt));
+  const trial = await trials.create({
+    kind: "school",
+    institution_id: inst.id,
+    parent_id: null,
+    teacher_id: null,
+    contact_id: inst.admin_contact_id,
+    teacher_name: inst.name,
+    class_name: inst.name,
+    phone: null,
+    email: null,
+    board: null,
+    standard: null,
+    notes: str(b.notes, 300),
+    starts_at: now.toISOString(),
+    ends_at: endsAt,
+    created_by: adminId,
+  });
+  await trialSeats(d, { institution_id: inst.id }, endsAt, null);
+  const families = await trials.cover(trial.id);
+  return { trial: trialView(trial, now, { families }), link: null };
+}
+
+async function createParentTrial(b: Record<string, unknown>, adminId: string, d: TrialDeps) {
+  const { trials, now } = d;
+  const who = str(b.parent, 120);
+  if (!who) throw new AdminError(400, "Enter the parent's mobile number or email.");
+  const p = await trials.findParent(who);
+  if (!p) {
+    throw new AdminError(404, "No parent with this number or email. They sign up first (flairbary.in → New parent).");
+  }
+  const endsAt = new Date(now.getTime() + trialDays(b.days) * 864e5).toISOString();
+  const name = p.name ?? who;
+  const trial = await trials.create({
+    kind: "parent",
+    institution_id: null,
+    parent_id: p.parent_id,
+    teacher_id: null,
+    contact_id: p.contact_id,
+    teacher_name: name,
+    class_name: name,
+    phone: /^\d/.test(who) ? cleanPhone(who) : null,
+    email: who.includes("@") ? who.toLowerCase() : null,
+    board: null,
+    standard: null,
+    notes: str(b.notes, 300),
+    starts_at: now.toISOString(),
+    ends_at: endsAt,
+    created_by: adminId,
+  });
+  const families = await trials.cover(trial.id);
+  return { trial: trialView(trial, now, { families }), link: null };
+}
+
+/** A teacher or tuition class: everything on, and a private class page link. */
 export async function createTrial(b: Record<string, unknown>, adminId: string, d: TrialDeps) {
   const { repo, trials, now } = d;
   const teacherName = str(b.teacher_name, 60);
@@ -197,7 +331,7 @@ export async function createTrial(b: Record<string, unknown>, adminId: string, d
   const board = BOARDS.includes(String(b.board) as Board) ? String(b.board) as Board : null;
   const std = Number(b.standard);
   const standard = Number.isInteger(std) && std >= 5 && std <= 12 ? std : null;
-  const days = Math.min(60, Math.max(1, Math.round(Number(b.days) || TRIAL_DAYS)));
+  const days = trialDays(b.days);
   const roster = parseRollList(String(b.roll_list ?? ""));
   const endsAt = new Date(now.getTime() + days * 864e5).toISOString();
 
@@ -217,13 +351,26 @@ export async function createTrial(b: Record<string, unknown>, adminId: string, d
     plan: "pro" as const,
     plan_until: endsAt,
     trial_until: endsAt,
+    // Every add-on too: Paper Maker and the Lesson planner (a later paid date is kept).
+    paper_maker_until: endsAt,
+    lesson_planner_until: endsAt,
   };
-  if (teacher) await repo.updateTeacher(teacher.id, fields);
-  else teacher = await repo.createTeacher(contact.id, fields);
+  if (teacher) {
+    const t = teacher as typeof teacher & { paper_maker_until?: string | null };
+    await repo.updateTeacher(teacher.id, {
+      ...fields,
+      plan_until: later(teacherIsPro(t.plan, t.plan_until ?? null, now) ? t.plan_until : null, endsAt),
+      paper_maker_until: later(t.paper_maker_until, endsAt),
+      lesson_planner_until: later(t.lesson_planner_until, endsAt),
+    } as never);
+  } else teacher = await repo.createTeacher(contact.id, fields as never);
   for (const s of roster) {
     await repo.upsertStudent(teacher.id, s.roll, { display_name: s.name, board, standard });
   }
   const trial = await trials.create({
+    kind: "class",
+    institution_id: null,
+    parent_id: null,
     teacher_id: teacher.id,
     contact_id: contact.id,
     teacher_name: teacherName,
@@ -237,7 +384,9 @@ export async function createTrial(b: Record<string, unknown>, adminId: string, d
     ends_at: endsAt,
     created_by: adminId,
   });
-  return { trial: trialView(trial, now, { students: roster.length }), link: await newClassLink(trial, d) };
+  await trialSeats(d, { owner_teacher_id: teacher.id }, endsAt, null);
+  const families = await trials.cover(trial.id);
+  return { trial: trialView(trial, now, { students: roster.length, families }), link: await newClassLink(trial, d) };
 }
 
 async function trialOr404(id: unknown, d: TrialDeps): Promise<Trial> {
@@ -252,8 +401,9 @@ export async function listTrials(d: TrialDeps) {
   const rows = await d.trials.list(100);
   return await Promise.all(rows.map(async (t) =>
     trialView(t, d.now, {
-      students: (await d.trials.students(t.teacher_id)).length,
-      copies: await d.trials.copyCount(t.teacher_id),
+      students: t.teacher_id ? (await d.trials.students(t.teacher_id)).length : null,
+      copies: t.teacher_id ? await d.trials.copyCount(t.teacher_id) : null,
+      families: await d.trials.coveredCount(t.id),
     })
   ));
 }
@@ -270,8 +420,27 @@ export async function extendTrial(id: unknown, daysIn: unknown, d: TrialDeps) {
   const from = Math.max(d.now.getTime(), new Date(t.ends_at).getTime());
   const endsAt = new Date(from + days * 864e5).toISOString();
   await d.trials.update(t.id, { ends_at: endsAt, ended_at: null });
-  await d.repo.updateTeacher(t.teacher_id, { plan: "pro", plan_until: endsAt, trial_until: endsAt });
-  await d.trials.setLinksExpiry(t.id, endsAt);
+  const kind = t.kind ?? "class";
+  if (kind === "class" && t.teacher_id) {
+    const teacher = await d.repo.getTeacher(t.teacher_id);
+    const tt = teacher as (typeof teacher & { paper_maker_until?: string | null }) | null;
+    await d.repo.updateTeacher(t.teacher_id, {
+      plan: "pro",
+      plan_until: later(tt?.plan_until, endsAt),
+      trial_until: endsAt,
+      paper_maker_until: later(tt?.paper_maker_until, endsAt),
+      lesson_planner_until: later(tt?.lesson_planner_until, endsAt),
+    } as never);
+    await d.trials.setLinksExpiry(t.id, endsAt);
+    await trialSeats(d, { owner_teacher_id: t.teacher_id }, endsAt, null);
+  } else if (kind === "school" && t.institution_id) {
+    const inst = await d.trials.institution(t.institution_id);
+    await d.trials.setInstitutionTrial(t.institution_id, later(inst?.trial_until, endsAt));
+    await trialSeats(d, { institution_id: t.institution_id }, endsAt, null);
+  }
+  await d.trials.setCover(t.id, endsAt, false);
+  // Families who joined while the trial had ended are covered now too.
+  await d.trials.cover(t.id);
   return trialView({ ...t, ends_at: endsAt, ended_at: null }, d.now);
 }
 
@@ -279,8 +448,28 @@ export async function endTrial(id: unknown, d: TrialDeps) {
   const t = await trialOr404(id, d);
   const at = d.now.toISOString();
   await d.trials.update(t.id, { ended_at: at });
-  await d.repo.updateTeacher(t.teacher_id, { plan: "free", plan_until: null, trial_until: null });
-  await d.trials.dropLinks(t.id);
+  const kind = t.kind ?? "class";
+  // Anything paid for beyond the trial's end stays; what the trial gave ends now.
+  const keep = (v: string | null | undefined) => (v && v > t.ends_at ? v : null);
+  if (kind === "class" && t.teacher_id) {
+    const teacher = await d.repo.getTeacher(t.teacher_id);
+    const tt = teacher as (typeof teacher & { paper_maker_until?: string | null }) | null;
+    const paidPro = keep(tt?.plan_until);
+    await d.repo.updateTeacher(t.teacher_id, {
+      plan: paidPro ? "pro" : "free",
+      plan_until: paidPro,
+      trial_until: null,
+      paper_maker_until: keep(tt?.paper_maker_until),
+      lesson_planner_until: keep(tt?.lesson_planner_until),
+    } as never);
+    await d.trials.dropLinks(t.id);
+    await trialSeats(d, { owner_teacher_id: t.teacher_id }, t.ends_at, at, t.ends_at);
+  } else if (kind === "school" && t.institution_id) {
+    const inst = await d.trials.institution(t.institution_id);
+    await d.trials.setInstitutionTrial(t.institution_id, keep(inst?.trial_until));
+    await trialSeats(d, { institution_id: t.institution_id }, t.ends_at, at, t.ends_at);
+  }
+  await d.trials.setCover(t.id, at, true);
   return trialView({ ...t, ended_at: at }, d.now);
 }
 
@@ -312,8 +501,8 @@ export interface ClassCtx {
 
 export function trialCtx(t: Trial, now: Date): ClassCtx {
   return {
-    teacher_id: t.teacher_id,
-    contact_id: t.contact_id,
+    teacher_id: t.teacher_id!,
+    contact_id: t.contact_id!,
     class_name: t.class_name,
     board: t.board,
     standard: t.standard,
@@ -328,6 +517,7 @@ async function classTrial(token: string, d: TrialDeps): Promise<Trial> {
   if (!link) throw new ClassError(401, "link");
   const t = await d.trials.get(link.trial_id);
   if (!t || !trialActive(t, d.now) || new Date(link.expires_at) < d.now) throw new ClassError(401, "ended");
+  if ((t.kind ?? "class") !== "class" || !t.teacher_id || !t.contact_id) throw new ClassError(401, "link");
   return t;
 }
 
@@ -405,7 +595,7 @@ export async function classAction(
   const t = await classTrial(token, d);
   if (action === "login_link") {
     if (!d.loginLink) throw new ClassError(400, "not available");
-    return await d.loginLink(t.contact_id);
+    return await d.loginLink(t.contact_id!);
   }
   return await classActionFor(trialCtx(t, d.now), action, b, d);
 }

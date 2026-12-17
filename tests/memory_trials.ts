@@ -3,13 +3,21 @@
 import type { Trial, TrialStore } from "../supabase/functions/_shared/trials.ts";
 import type { MemoryRepo } from "./memory_repo.ts";
 import type { MemoryScans } from "./memory_scan.ts";
+import type { MemoryAccounts } from "./memory_accounts.ts";
 
 export class MemTrials implements TrialStore {
   rows = new Map<string, Trial>();
   links = new Map<string, { trial_id: string; expires_at: string }>();
   /** created_at of papers made without one (tests use a fixed clock). */
   paperDates = new Map<string, string>();
-  constructor(private repo: MemoryRepo, private scans: MemoryScans, private now: () => Date = () => new Date()) {}
+  /** Trial plans given to families: like subscriptions with provider 'trial'. */
+  subs: { trial_id: string; parent_id: string; student_id: string; until: string; ended: boolean }[] = [];
+  constructor(
+    private repo: MemoryRepo,
+    private scans: MemoryScans,
+    private now: () => Date = () => new Date(),
+    private accounts?: MemoryAccounts,
+  ) {}
   async create(t: Parameters<TrialStore["create"]>[0]) {
     const row: Trial = { ...t, id: crypto.randomUUID(), created_at: t.starts_at, ended_at: null };
     this.rows.set(row.id, row);
@@ -69,5 +77,73 @@ export class MemTrials implements TrialStore {
   async copyCount(tid: string) {
     const ids = new Set((await this.papers(tid)).map((p) => p.id));
     return [...this.repo.copies.values()].filter((c) => c.paper_id && ids.has(c.paper_id)).length;
+  }
+  async cover(trialId: string) {
+    const t = this.rows.get(trialId);
+    if (!t || t.ended_at || new Date(t.ends_at) <= this.now()) return 0;
+    let n = 0;
+    for (const l of this.repo.links) {
+      const st = this.repo.students.get(l.student_id);
+      const div = st?.division_id ? this.accounts?.divisions.get(st.division_id) : null;
+      const covered = (t.kind === "class" && st?.teacher_id === t.teacher_id) ||
+        (t.kind === "school" && div?.institution_id === t.institution_id) ||
+        (t.kind === "parent" && l.parent_id === t.parent_id);
+      if (!covered) continue;
+      if (this.subs.some((x) => x.trial_id === t.id && x.parent_id === l.parent_id && x.student_id === l.student_id)) {
+        continue;
+      }
+      this.subs.push({
+        trial_id: t.id,
+        parent_id: l.parent_id,
+        student_id: l.student_id,
+        until: t.ends_at,
+        ended: false,
+      });
+      this.repo.activeSubs.add(`${l.parent_id}:${l.student_id}`);
+      n++;
+    }
+    return n;
+  }
+  async setCover(trialId: string, until: string, ended: boolean) {
+    for (const x of this.subs.filter((x) => x.trial_id === trialId)) {
+      x.until = until;
+      x.ended = ended;
+      if (ended) this.repo.activeSubs.delete(`${x.parent_id}:${x.student_id}`);
+      else this.repo.activeSubs.add(`${x.parent_id}:${x.student_id}`);
+    }
+  }
+  async coveredCount(trialId: string) {
+    return this.subs.filter((x) => x.trial_id === trialId).length;
+  }
+  async institution(id: string) {
+    const i = this.accounts?.institutions.get(id);
+    return i
+      ? {
+        id: i.id,
+        name: i.name,
+        kind: i.kind,
+        admin_contact_id: i.admin_contact_id,
+        trial_until: i.trial_until ?? null,
+      }
+      : null;
+  }
+  async setInstitutionTrial(id: string, until: string | null) {
+    const i = this.accounts?.institutions.get(id);
+    if (i) i.trial_until = until;
+  }
+  async institutions() {
+    return [...(this.accounts?.institutions.values() ?? [])].map((i) => ({
+      id: i.id,
+      name: i.name,
+      town: null,
+      kind: i.kind,
+    }));
+  }
+  async findParent(v: string) {
+    const d = v.replace(/\D/g, "");
+    const phone = d.length === 10 ? `91${d}` : d;
+    const c = [...this.repo.contacts.values()].find((c) => c.wa_id === phone || c.wa_id === `web:${phone}`);
+    const p = c ? [...this.repo.parents.values()].find((p) => p.contact_id === c.id) : null;
+    return p && c ? { parent_id: p.id, contact_id: c.id, name: c.name ?? null } : null;
   }
 }

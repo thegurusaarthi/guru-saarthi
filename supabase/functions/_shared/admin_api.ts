@@ -20,11 +20,13 @@ import { PLANS, TESTS_ADDON } from "./billing.ts";
 import { activateSeats, cleanSubjects, seatState } from "./staff.ts";
 import { SupabaseStaff } from "./supabase_staff.ts";
 import { authUrl, type DriveSettings } from "./drive.ts";
-import { createTrial, endTrial, extendTrial, listTrials, type TrialDeps, trialLink } from "./trials.ts";
+import { endTrial, extendTrial, listTrials, startTrial, type TrialDeps, trialLink, trialTargets } from "./trials.ts";
 import { SupabaseUsers } from "./supabase_users.ts";
 import { newLoginLink } from "./user_auth.ts";
 import { approveLink, type LinkRequest } from "./parent_api.ts";
 import { SupabaseAccounts } from "./supabase_accounts.ts";
+import { approvePractice, rejectPractice } from "./practice_papers.ts";
+import { SupabasePracticeBank } from "./supabase_practice_papers.ts";
 
 export { AdminError };
 
@@ -115,8 +117,16 @@ export async function adminAction(token: string, action: string, b: Record<strin
         count(
           "subscriptions",
           (q) =>
-            (q as unknown as { in: (c: string, v: string[]) => { gt: (c: string, v: string) => unknown } })
-              .in("status", ["active", "cancelled"]).gt("current_period_end", now.toISOString()),
+            (q as unknown as {
+              in: (
+                c: string,
+                v: string[],
+              ) => { gt: (c: string, v: string) => { neq: (c: string, v: string) => unknown } };
+            })
+              .in("status", ["active", "cancelled"]).gt("current_period_end", now.toISOString()).neq(
+                "provider",
+                "trial",
+              ),
         ),
         count("institutions"),
       ]);
@@ -457,13 +467,15 @@ export async function adminAction(token: string, action: string, b: Record<strin
 
     // ---------- free web trials ----------
     case "trials":
-      return { trials: await listTrials(td) };
+      return { trials: await listTrials(td), ...(await trialTargets(td)) };
     case "trial_create": {
-      const out = await createTrial(b, me.id, td);
+      const out = await startTrial(b, me.id, td);
       await log(db, me.id, "trial_create", `trial:${out.trial.id}`, {
+        kind: out.trial.kind,
         teacher: out.trial.teacher_name,
         class: out.trial.class_name,
         days_left: out.trial.days_left,
+        families: (out.trial as { families?: number }).families ?? 0,
       });
       return out;
     }
@@ -572,6 +584,33 @@ export async function adminAction(token: string, action: string, b: Record<strin
       return { until };
     }
     // ---------- staff access (₹49 a year each, 2 subjects) and tickets ----------
+    // ---------- practice papers: check each new paper's questions and answer key before families get it ----------
+    case "practice_review": {
+      const bank = new SupabasePracticeBank(db);
+      return { papers: await bank.forReview(40) };
+    }
+    case "practice_approve": {
+      const pid = id(b.id, "paper");
+      const out = await approvePractice(pid, b.edits, me.id, {
+        bank: new SupabasePracticeBank(db),
+        now,
+        createPaper: async (parentId, f) =>
+          must(
+            await db.from("papers").insert({ ...f, parent_id: parentId, teacher_id: null }).select("id").single(),
+          ) as { id: string },
+        updatePaper: async (paperId, patch) => {
+          must(await db.from("papers").update(patch).eq("id", paperId));
+        },
+      });
+      await log(db, me.id, "practice_approve", `practice:${pid}`, { given: out.given });
+      return out;
+    }
+    case "practice_reject": {
+      const pid = id(b.id, "paper");
+      const out = await rejectPractice(pid, me.id, { bank: new SupabasePracticeBank(db), now });
+      await log(db, me.id, "practice_reject", `practice:${pid}`, { told: out.told, note: text(b.note, 300) });
+      return out;
+    }
     case "staff_overview": {
       const tickets = must(
         await db.from("support_tickets").select("*").eq("status", "open").order("created_at", { ascending: true }),

@@ -5,7 +5,7 @@
 
 import type { MakePractice, PracticeBank } from "./practice_papers.ts";
 import type { Accounts } from "./accounts.ts";
-import { dayIST, divisionAllowance, monthStartIST, teacherAllowance, teacherIsPro } from "./billing.ts";
+import { dayIST, DIVISION_CAP, divisionAllowance, monthStartIST, teacherAllowance, teacherIsPro } from "./billing.ts";
 import { institutionDashboard, parentDashboard, teacherDashboard } from "./dashboard.ts";
 import type { Teacher } from "./types.ts";
 import { type Board, BOARDS } from "./types.ts";
@@ -188,7 +188,11 @@ export async function accountAction(action: string, b: Record<string, unknown>, 
       if (!inst) throw new AuthError(403, "This part of Flairbary is for Principals and Heads of Department.");
       const owner = { institution_id: inst.id };
       if (action === "i_staff_add") {
-        return await addStaff({ ...staffDeps(d) }, owner, null, b);
+        // On a free trial, a new staff member's access is open until the trial ends.
+        const trialDay = inst.trial_until && new Date(inst.trial_until) > d.now
+          ? dayIST(new Date(inst.trial_until))
+          : null;
+        return await addStaff({ ...staffDeps(d), seatUntil: trialDay }, owner, null, b);
       }
       if (action === "i_staff_request") return await requestAccess(d.staff, contactId, owner, b.teacher_ids, d.now);
       return await staffView(d.staff, owner, d.now);
@@ -228,7 +232,10 @@ export async function accountAction(action: string, b: Record<string, unknown>, 
     case "t_staff_request": {
       if (isStaff(teacher)) throw new AuthError(403, "Only the class owner manages staff.");
       const owner = { owner_teacher_id: teacher.id };
-      if (action === "t_staff_add") return await addStaff(staffDeps(d), owner, teacher, b);
+      if (action === "t_staff_add") {
+        const trialDay = live(teacher.trial_until, d.now) ? dayIST(new Date(teacher.trial_until!)) : null;
+        return await addStaff({ ...staffDeps(d), seatUntil: trialDay }, owner, teacher, b);
+      }
       if (action === "t_staff_remove") return await removeClassStaff(d.staff, teacher.id, b.teacher_id);
       if (action === "t_staff_request") return await requestAccess(d.staff, contactId, owner, b.teacher_ids, d.now);
       return await staffView(d.staff, owner, d.now);
@@ -319,15 +326,18 @@ async function planOf(teacher: Teacher, d: AccountDeps) {
     const inst = await d.accounts.getInstitution(teacher.institution_id);
     const div = teacher.current_division_id;
     const paying = div ? (await d.accounts.divisionPaying(div)).paying : 0;
-    const allowed = divisionAllowance(inst?.kind ?? "school", paying);
+    const instTrial = live(inst?.trial_until ?? null, now);
+    const allowed = instTrial
+      ? DIVISION_CAP[inst?.kind ?? "school"]
+      : divisionAllowance(inst?.kind ?? "school", paying);
     const used = div ? await d.accounts.countQuotaCopies(`division:${div}`, monthStartIST(now)) : 0;
     return {
-      name: inst?.name ?? "School plan",
+      name: instTrial ? `${inst?.name ?? "School"} · free trial` : inst?.name ?? "School plan",
       kind: "institution",
-      until: null,
+      until: instTrial ? inst!.trial_until! : null,
       copies_used: used,
       copies_allowed: allowed,
-      instant: false,
+      instant: instTrial,
       paper_maker: true,
       lesson_planner: true,
     };

@@ -1,14 +1,20 @@
 // 17 Dec (evening): step marks, kinds of mistakes and red-pen positions for families on a plan; marks lost to repeated
 // mistakes; students sending their own copies with a test code; practice papers; the add-on at 20 tests.
 
-import { deepStrictEqual as assertEquals, ok as assert } from "node:assert";
+import { deepStrictEqual as assertEquals, ok as assert, rejects } from "node:assert";
 import { PDFDocument } from "npm:pdf-lib@1.17.1";
 import { makePdf } from "../supabase/functions/_shared/archive.ts";
 import { TESTS_ADDON } from "../supabase/functions/_shared/billing.ts";
 import { handleMessage, submitCodeOf } from "../supabase/functions/_shared/conversation.ts";
 import { mistakeSummary } from "../supabase/functions/_shared/dashboard.ts";
 import { cleanSteps, cleanWhere, finaliseMarks, markCopy } from "../supabase/functions/_shared/marking.ts";
-import { givePractice, practiceSpec } from "../supabase/functions/_shared/practice_papers.ts";
+import {
+  approvePractice,
+  givePractice,
+  practiceOf,
+  practiceSpec,
+  rejectPractice,
+} from "../supabase/functions/_shared/practice_papers.ts";
 import { pensFor } from "../supabase/functions/_shared/redpen.ts";
 import type { InMsg, SchemeItem } from "../supabase/functions/_shared/types.ts";
 import { MemoryAccounts } from "./memory_accounts.ts";
@@ -227,50 +233,85 @@ Deno.test("students send their own copies of a class test with the teacher's cod
   assert(out[0].body!.includes("isn't open"));
 });
 
-Deno.test("practice papers are written once, shared, and never repeated for a child", async () => {
+Deno.test("practice papers wait for an admin, then go to every family who asked; never repeated for a child", async () => {
   const bank = new MemoryPracticeBank(() => NOW);
   let made = 0;
   const make = async () => {
     made++;
     return {
-      questions: [{
-        id: "Q1",
-        topic: "Light",
-        difficulty: "easy" as const,
-        type: "mcq",
-        marks: 1,
-        question: `Question ${made}`,
-      }],
-      scheme: [{ q: "Q1", max: 1, type: "mcq", points: ["(a)"], topic: "Light" } as SchemeItem],
+      questions: [
+        { id: "Q1", topic: "Light", difficulty: "easy" as const, type: "mcq", marks: 1, question: `Question ${made}` },
+        {
+          id: "Q2",
+          topic: "Light",
+          difficulty: "medium" as const,
+          type: "short",
+          marks: 2,
+          question: "Why is the sky blue?",
+        },
+      ],
+      scheme: [
+        { q: "Q1", max: 1, type: "mcq", points: ["(a)"], topic: "Light" } as SchemeItem,
+        { q: "Q2", max: 2, type: "short", points: ["Scattering"], topic: "Light" } as SchemeItem,
+      ],
     };
   };
-  const papers: string[] = [];
+  const papers: { id: string; parent: string; patch?: Record<string, unknown> }[] = [];
   const d = {
     bank,
     make,
     now: NOW,
-    createPaper: async () => {
-      papers.push(`paper${papers.length + 1}`);
-      return { id: papers.at(-1)! };
+    createPaper: async (parent: string) => {
+      papers.push({ id: `paper${papers.length + 1}`, parent });
+      return { id: papers.at(-1)!.id };
     },
-    updatePaper: async () => {},
+    updatePaper: async (id: string, patch: Record<string, unknown>) => {
+      papers.find((p) => p.id === id)!.patch = patch;
+    },
   };
   const riya = { id: "s1", board: "STATE" as const, standard: 8 };
   const aarav = { id: "s2", board: "STATE" as const, standard: 8 };
+  // A new paper is written once and waits: nobody gets it yet.
   const a = await givePractice(riya, "p1", { subject: "science", chapter: "Light" }, d);
   const b = await givePractice(aarav, "p2", { subject: "science", chapter: "Light" }, d);
-  assertEquals(made, 1); // the second family got the same paper from the bank
-  assertEquals(a.questions, b.questions);
-  await givePractice(riya, "p1", { subject: "science", chapter: "Light" }, d);
-  assertEquals(made, 2); // Riya already had the first one
-  await givePractice(riya, "p1", { subject: "science", chapter: "Light" }, d);
-  let refused = false;
-  try {
-    await givePractice(riya, "p1", { subject: "science", chapter: "Light" }, d);
-  } catch {
-    refused = true;
-  }
-  assert(refused); // 3 a day
+  assertEquals([a.ready, b.ready, made, papers.length], [false, false, 1, 0]);
+  // Asking again for the same paper while it's being checked is refused politely.
+  await rejects(() => givePractice(riya, "p1", { subject: "science", chapter: "Light" }, d), /being checked/);
+  // The admin fixes a point and a mark, then approves: both families get their own copy with the fixed key.
+  const id = bank.papers[0].id;
+  const out = await approvePractice(
+    id,
+    [{ q: "Q2", max: 3, points: ["Scattering of light", "Blue scatters most"] }],
+    "admin1",
+    d,
+  );
+  assertEquals(out.given, 2);
+  assertEquals(papers.map((p) => p.parent), ["p1", "p2"]);
+  const scheme = papers[0].patch!.scheme as SchemeItem[];
+  assertEquals([scheme[1].max, scheme[1].points, bank.papers[0].total], [3, [
+    "Scattering of light",
+    "Blue scatters most",
+  ], 4]);
+  assertEquals(papers[0].patch!.scheme_approved, true);
+  const view = await practiceOf("s1", new Set(), { bank, now: NOW });
+  assertEquals([view.ready.length, view.waiting.length, view.ready[0].total], [1, 0, 4]);
+  // A third family gets the approved paper straight away; Riya, who had it, gets a new one written (waiting).
+  const c = await givePractice({ id: "s3", board: "STATE", standard: 8 }, "p3", {
+    subject: "science",
+    chapter: "Light",
+  }, d);
+  assertEquals([c.ready, made], [true, 1]);
+  const again = await givePractice(riya, "p1", { subject: "science", chapter: "Light" }, d);
+  assertEquals([again.ready, made], [false, 2]);
+  // Rejected: the family is told to ask again.
+  await rejectPractice(bank.papers[1].id, "admin1", d);
+  assertEquals((await practiceOf("s1", new Set(), { bank, now: NOW })).failed.length, 1);
+  // 3 asks a day (Riya has asked twice).
+  await givePractice(riya, "p1", { subject: "maths", chapter: "Ratio" }, d);
+  await rejects(
+    () => givePractice(riya, "p1", { subject: "english", chapter: "Letter" }, d),
+    /3 practice papers a day/,
+  );
   const spec = practiceSpec("STATE", 8, "science", "Light", "Marathi");
   assertEquals([spec.total_marks, spec.language, spec.sections.reduce((t, s) => t + s.count * s.marks_each, 0)], [
     20,

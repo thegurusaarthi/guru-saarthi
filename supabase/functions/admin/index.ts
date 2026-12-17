@@ -2,6 +2,7 @@
 
 import { adminAction, AdminError } from "../_shared/admin_api.ts";
 import { env, services } from "../_shared/env.ts";
+import { AuthError } from "../_shared/user_auth.ts";
 
 const ALLOWED = (Deno.env.get("DASHBOARD_ORIGINS") ?? "https://flairbary.in,https://www.flairbary.in").split(",");
 
@@ -31,7 +32,7 @@ Deno.serve(async (req) => {
     const out = await adminAction(String(body.t ?? ""), String(body.action ?? ""), body, {
       db: s.db,
       admins: s.admins,
-      trial: { repo: s.repo, trials: s.trials, scans: s.scans, siteUrl: s.siteUrl, apiBase: s.apiBase },
+      trial: { repo: s.repo, trials: s.trials, scans: s.scans, siteUrl: s.siteUrl, apiBase: s.apiBase, staff: s.staff },
       bootstrap: { email: Deno.env.get("ADMIN_EMAIL"), password: Deno.env.get("ADMIN_PASSWORD") },
       drive: s.driveSettings,
       driveClientId: Deno.env.get("GOOGLE_OAUTH_CLIENT_ID") ?? "",
@@ -40,7 +41,7 @@ Deno.serve(async (req) => {
     });
     return new Response(JSON.stringify(out), { headers: h });
   } catch (e) {
-    if (e instanceof AdminError) {
+    if (e instanceof AdminError || e instanceof AuthError) {
       return new Response(JSON.stringify({ error: e.message }), { status: e.status, headers: h });
     }
     console.error("admin", e);

@@ -65,12 +65,67 @@ export class SupabaseAdmins implements AdminStore {
 }
 
 const TRIAL_COLS =
-  "id, teacher_id, contact_id, teacher_name, class_name, phone, email, board, standard, notes, starts_at, ends_at, ended_at, created_by, created_at";
+  "id, kind, teacher_id, contact_id, institution_id, parent_id, teacher_name, class_name, phone, email, board, standard, notes, starts_at, ends_at, ended_at, created_by, created_at";
 const SESSION_COLS =
   "id, teacher_id, contact_id, paper_id, division_id, label, status, expires_at, created_at, sorted_at";
 
 export class SupabaseTrials implements TrialStore {
   constructor(private db: SupabaseClient) {}
+
+  async cover(trialId: string) {
+    return Number(must(await this.db.rpc("trial_cover", { p_trial: trialId })) ?? 0);
+  }
+  async setCover(trialId: string, until: string, ended: boolean) {
+    must(
+      await this.db.from("subscriptions").update({ current_period_end: until, status: ended ? "expired" : "active" })
+        .eq("trial_id", trialId),
+    );
+  }
+  async coveredCount(trialId: string) {
+    const { count, error } = await this.db.from("subscriptions").select("id", { count: "exact", head: true }).eq(
+      "trial_id",
+      trialId,
+    );
+    if (error) throw new Error(error.message);
+    return count ?? 0;
+  }
+  async institution(id: string) {
+    return must(
+      await this.db.from("institutions").select("id, name, kind, admin_contact_id, trial_until").eq("id", id)
+        .maybeSingle(),
+    ) as { id: string; name: string; kind: string; admin_contact_id: string | null; trial_until: string | null } | null;
+  }
+  async setInstitutionTrial(id: string, until: string | null) {
+    must(await this.db.from("institutions").update({ trial_until: until }).eq("id", id));
+  }
+  async institutions() {
+    return must(
+      await this.db.from("institutions").select("id, name, town, kind").order("name", { ascending: true }).limit(500),
+    ) as { id: string; name: string; town: string | null; kind: string }[];
+  }
+  async findParent(v: string) {
+    let contactId: string | null = null;
+    if (v.includes("@")) {
+      const l = must(
+        await this.db.from("user_logins").select("contact_id").eq("email", v.trim().toLowerCase()).maybeSingle(),
+      ) as { contact_id: string } | null;
+      contactId = l?.contact_id ?? null;
+    } else {
+      const d = v.replace(/\D/g, "");
+      const phone = d.length === 10 ? `91${d}` : d;
+      if (!phone) return null;
+      const rows = must(
+        await this.db.from("contacts").select("id, wa_id").in("wa_id", [phone, `web:${phone}`]),
+      ) as { id: string; wa_id: string }[];
+      // The WhatsApp record first: a website record with the same number is merged into it.
+      contactId = (rows.find((r) => r.wa_id === phone) ?? rows[0])?.id ?? null;
+    }
+    if (!contactId) return null;
+    const p = must(
+      await this.db.from("parents").select("id, contact_id, contacts(name)").eq("contact_id", contactId).maybeSingle(),
+    ) as { id: string; contact_id: string; contacts: { name: string | null } | null } | null;
+    return p ? { parent_id: p.id, contact_id: p.contact_id, name: p.contacts?.name ?? null } : null;
+  }
 
   async create(t: Parameters<TrialStore["create"]>[0]) {
     return must(await this.db.from("trials").insert(t).select(TRIAL_COLS).single()) as Trial;

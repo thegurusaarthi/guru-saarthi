@@ -244,7 +244,7 @@ export async function staffView(store: StaffStore, owner: Owner, now: Date) {
  * one-time link to set their password; their access starts once it is paid for.
  */
 export async function addStaff(
-  deps: { repo: Repo; users: UserStore; store: StaffStore; siteUrl: string; now: Date },
+  deps: { repo: Repo; users: UserStore; store: StaffStore; siteUrl: string; now: Date; seatUntil?: string | null },
   owner: Owner,
   ownerTeacher: Teacher | null,
   b: Record<string, unknown>,
@@ -282,7 +282,8 @@ export async function addStaff(
       display_name: ownerTeacher?.display_name ?? null,
     };
   const teacher = await repo.createTeacher(contact.id, fields as Partial<Teacher>);
-  await store.saveSeat(teacher.id, owner, {});
+  // During the school's or class's free trial, access is open until the trial ends (YYYY-MM-DD).
+  await store.saveSeat(teacher.id, owner, deps.seatUntil ? { paid_until: deps.seatUntil } : {});
   const login = await users.loginOf(contact.id);
   const link = login ? null : await newLoginLink(users, contact.id, "staff", deps.siteUrl, now);
   return { teacher_id: teacher.id, link: link?.link ?? null, has_password: Boolean(login) };

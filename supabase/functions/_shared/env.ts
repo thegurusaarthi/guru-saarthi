@@ -127,8 +127,9 @@ export function services() {
       if (error) throw error;
     },
     async findActiveSub(parentId, studentId) {
+      // A free trial is not a plan the family bought: they can still buy one, and add-ons follow the paid plan.
       const { data, error } = await db.from("subscriptions").select("*").eq("parent_id", parentId)
-        .eq("student_id", studentId).in("status", ["active", "cancelled"]).gt(
+        .eq("student_id", studentId).neq("provider", "trial").in("status", ["active", "cancelled"]).gt(
           "current_period_end",
           new Date().toISOString(),
         )

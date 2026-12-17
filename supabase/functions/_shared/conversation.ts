@@ -9,6 +9,7 @@ import { SCAN_LINK_DAYS, type ScanStore } from "./scan_api.ts";
 import {
   academicYearEnd,
   dayIST,
+  DIVISION_CAP,
   divisionAllowance,
   monthStartIST,
   parentUploads,
@@ -717,12 +718,14 @@ export async function checkCopyLimit(
   let scope: string;
   let allowance: number;
   let more: string;
+  let instTrial = false;
   if (teacher.institution_id && divisionId) {
     const inst = await accounts.getInstitution(teacher.institution_id);
     const d = await accounts.getDivision(divisionId);
     const { paying } = await accounts.divisionPaying(divisionId);
     scope = `division:${divisionId}`;
-    allowance = divisionAllowance(inst?.kind ?? "school", paying);
+    instTrial = Boolean(inst?.trial_until && new Date(inst.trial_until) > now);
+    allowance = instTrial ? DIVISION_CAP[inst?.kind ?? "school"] : divisionAllowance(inst?.kind ?? "school", paying);
     more = t(lang, "quota_more_division", {
       link: d && deps.businessNumber ? parentJoinLink(deps.businessNumber, d.join_code) : "",
     });
@@ -738,7 +741,7 @@ export async function checkCopyLimit(
   }
   // Students without a plan are checked too, in batch mode (half the AI cost, results within 24 hours).
   // Free web trials are checked straight away, so the teacher sees results the same day.
-  const onTrial = Boolean(teacher.trial_until && new Date(teacher.trial_until) > now);
+  const onTrial = instTrial || Boolean(teacher.trial_until && new Date(teacher.trial_until) > now);
   await repo.updateCopy(copyId, { quota_scope: scope, priority: onTrial ? "instant" : "batch" });
   return null;
 }

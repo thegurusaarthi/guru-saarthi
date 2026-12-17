@@ -105,6 +105,7 @@
             <div style="display:grid;gap:8px"><button class="btn scan" data-check="${o.id}"${o.uploads_used >= o.uploads_allowed ? " disabled" : ""}>${icon("camera")}Check a test</button>
             <button class="btn ghost small" data-practice="${o.id}">Get a practice paper</button></div></div>
           ${addonHtml(o)}
+          ${practiceHtml(o)}
           ${o.uploads.length ? `<div class="people" style="margin-top:12px">${o.uploads.slice(0, 8).map((u) => `<button data-copy="${u.copy_id}"><span class="roll" style="font-size:12px">${esc(dt(u.created_at, { day: "numeric", month: "short" }))}</span>
             <span><b>${esc(subjectName(u.subject))}</b><br><small class="muted">${esc(statusWord(u.status))}</small></span>
             ${u.total != null && u.max_total ? `<b class="num" style="color:${tcol(Math.round((u.total / u.max_total) * 100))}">${u.total}/${u.max_total}</b>` : `<span class="spin"></span>`}</button>`).join("")}</div>` : ""}</section>`;
@@ -273,6 +274,20 @@
       }
     });
   }
+  /** Practice papers: ready to print and check, and new ones our team is checking before they're given out. */
+  function practiceHtml(o) {
+    const p = o.practice;
+    if (!p) return "";
+    const ready = p.ready.filter((x) => !x.checked).slice(0, 4);
+    const rows = [
+      ...ready.map((x) => `<div class="pp-row"><span><b>${esc(x.title)}</b><br><small class="muted">${x.total} marks · ready ${esc(dt(x.given_at, { day: "numeric", month: "short" }))}</small></span>
+        <span class="pp-acts"><button class="btn ghost small" data-pp-print="${x.paper_id}">Print</button><button class="btn small" data-pp-check="${x.paper_id}">Check the answers</button></span></div>`),
+      ...p.waiting.map((x) => `<div class="pp-row"><span><b>${esc(subjectName(x.subject))}${x.chapter ? `: ${esc(x.chapter)}` : ""}</b><br><small class="muted">A new paper: our team is checking its questions and answers. It appears here when it's ready, usually within a day.</small></span><span class="spin"></span></div>`),
+      ...p.failed.slice(0, 2).map((x) => `<div class="pp-row"><span><b>${esc(subjectName(x.subject))}${x.chapter ? `: ${esc(x.chapter)}` : ""}</b><br><small class="muted">We couldn't prepare that paper. Please ask for it again.</small></span></div>`),
+    ];
+    return rows.length ? `<div class="pp-list"><h3>Practice papers</h3>${rows.join("")}</div>` : "";
+  }
+
   /** A practice paper: choose the subject (and a chapter), print it, then check the answers. */
   function practiceDrawer(o, view) {
     const opts = Object.entries(FB.SUBJECTS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
@@ -288,6 +303,11 @@
       try {
         const r = await api("p_practice", { student_id: o.id, subject: $("#pp-sub", d).value, chapter: $("#pp-ch", d).value.trim() });
         $(".form", d).hidden = true;
+        if (!r.ready) {
+          $("#pp-out", d).innerHTML = `<div class="notice"><p><b>A new paper is being written for this chapter.</b> Our team checks every new paper's questions and answers before any family gets it. It will appear under “Practice papers” on ${esc(o.display_name)}'s page, usually within a day.</p></div>`;
+          parentToday(view);
+          return;
+        }
         $("#pp-out", d).innerHTML = `<section class="sheet practice-paper"><header><h2>${esc(r.title)}</h2><span class="side-note">${r.total} marks</span></header>
           <ol class="pp-q">${r.questions.map((q) => `<li><span>${esc(q.text)}</span><b>${q.max}</b></li>`).join("")}</ol></section>
           <p style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ghost" id="pp-print">Print the paper</button><button class="btn scan" id="pp-check">${icon("camera")}Check the answers</button></p>`;
@@ -379,6 +399,19 @@
       if (ck) {
         const kid = kids.find((x) => (checksOf(x) || {}).id === ck.dataset.check);
         return checkDrawer(kid ? checksOf(kid) : null, view);
+      }
+      const ppp = t.closest("[data-pp-print], [data-pp-check]");
+      if (ppp) {
+        const id = ppp.dataset.ppPrint || ppp.dataset.ppCheck;
+        for (const kid of kids) {
+          const o = checksOf(kid);
+          const x = o && o.practice && o.practice.ready.find((r) => r.paper_id === id);
+          if (!x) continue;
+          if (ppp.dataset.ppPrint) printPaper(x, o);
+          else checkDrawer(o, view, x);
+          return;
+        }
+        return;
       }
       const pr = t.closest("[data-practice]");
       if (pr) {

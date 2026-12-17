@@ -64,10 +64,23 @@ export class SupabasePapers implements PaperStore {
     return count ?? 0;
   }
   async enabledStandards(institutionId: string, feature: "paper_maker" | "lesson_planner" = "paper_maker") {
-    const rows = must(
-      await this.db.from("institution_standards").select("standard_label, board").eq("institution_id", institutionId)
-        .eq(feature, true).eq("academic_year", academicYear(new Date())),
-    ) as { standard_label: string; board: Board | null }[];
+    // A school or college on a free trial has every feature for all its standards.
+    const inst = must(await this.db.from("institutions").select("trial_until").eq("id", institutionId).maybeSingle()) as
+      | { trial_until: string | null }
+      | null;
+    const trial = Boolean(inst?.trial_until && new Date(inst.trial_until) > new Date());
+    let q = this.db.from("institution_standards").select("standard_label, board").eq("institution_id", institutionId)
+      .eq("academic_year", academicYear(new Date()));
+    if (!trial) q = q.eq(feature, true);
+    const rows = must(await q) as { standard_label: string; board: Board | null }[];
+    if (trial && !rows.length) {
+      const divs = must(
+        await this.db.from("divisions").select("standard_label").eq("institution_id", institutionId),
+      ) as {
+        standard_label: string;
+      }[];
+      return [...new Set(divs.map((x) => x.standard_label))].map((standard) => ({ standard, board: null }));
+    }
     return rows.map((r) => ({ standard: r.standard_label, board: r.board }));
   }
   async cachedOutline(board: Board | null, standard: string, subject: string, chapter: string) {

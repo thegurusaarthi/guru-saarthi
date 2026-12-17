@@ -66,6 +66,11 @@
   textarea { width: 100%; padding: 8px 11px; border: 1.5px solid var(--line); border-radius: 10px; font: inherit; color: var(--sea); }
   .linkbox { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; background: #fff6df; border-radius: 14px; padding: 12px; margin-top: 12px; }
   .linkbox input { flex: 1 1 320px; font-size: 14px; }
+  .pp { border: 1px solid var(--line, #d6ecef); border-radius: 14px; padding: 12px 14px; margin-top: 12px; }
+  .pp summary { cursor: pointer; }
+  .pp-q { display: grid; grid-template-columns: 44px 1fr 70px; gap: 8px; align-items: start; padding: 8px 0; border-top: 1px dashed #d6ecef; }
+  .pp-q textarea { width: 100%; font: inherit; font-size: 14px; }
+  .pp-q input[type=number] { width: 64px; }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--sea); color: #fff; padding: 9px 18px; border-radius: 999px; font-weight: 600; z-index: 9; }
   .toast.bad { background: #a32121; }
   code { background: var(--foam); padding: 1px 6px; border-radius: 6px; }
@@ -92,22 +97,30 @@
   <div class="card"><h2>Overview</h2><div class="stats" id="stats"></div></div>
   <div class="card" id="trials">
     <h2>Free trials</h2>
-    <p class="muted">A trial gives a class Teacher Pro on the website for 7 days: the teacher adds the question paper, scans copies with the phone and sees the marks. No WhatsApp needed. You send the teacher their private link.</p>
+    <p class="muted">Everything is switched on for the trial, at no charge: a class gets Teacher Pro, Paper Maker, the Lesson planner, staff access and a private class page link; a school or college gets every feature for all its standards and staff access; a parent gets the Complete plan for each child. Every family of a trial class or school also gets the Complete plan until the trial ends (families who join during the trial too). Copies are checked straight away.</p>
     <div class="form" id="newTrial">
-      <label>Teacher's name<input name="teacher_name" placeholder="Sunita Patil" maxlength="60"></label>
-      <label>Class name<input name="class_name" placeholder="Patil Classes, Std 8" maxlength="60"></label>
-      <label>Phone<input name="phone" placeholder="98XXXXXXXX" inputmode="tel"></label>
-      <label>Email (optional)<input name="email" type="email" placeholder="teacher@gmail.com"></label>
-      <label>Board<select name="board"><option value="">Any</option><option value="STATE">State board</option><option value="CBSE">CBSE</option><option value="ICSE">ICSE</option></select></label>
-      <label>Standard<select name="standard"><option value="">Any</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option></select></label>
+      <label>Who<select name="kind" id="trialKind"><option value="class">A teacher or tuition class</option><option value="school">A school or college</option><option value="parent">A parent</option></select></label>
       <label>Days<input name="days" type="number" min="1" max="60" value="7"></label>
-      <label style="grid-column: 1 / -1"><span>Roll list (optional; the teacher can add it too). One per line, like “12 Riya Patil”, or a range like “1-40”.</span>
+      <label data-kind="class">Teacher's name<input name="teacher_name" placeholder="Sunita Patil" maxlength="60"></label>
+      <label data-kind="class">Class name<input name="class_name" placeholder="Patil Classes, Std 8" maxlength="60"></label>
+      <label data-kind="class">Phone<input name="phone" placeholder="98XXXXXXXX" inputmode="tel"></label>
+      <label data-kind="class">Email (optional)<input name="email" type="email" placeholder="teacher@gmail.com"></label>
+      <label data-kind="class">Board<select name="board"><option value="">Any</option><option value="STATE">State board</option><option value="CBSE">CBSE</option><option value="ICSE">ICSE</option></select></label>
+      <label data-kind="class">Standard<select name="standard"><option value="">Any</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option></select></label>
+      <label data-kind="class" style="grid-column: 1 / -1"><span>Roll list (optional; the teacher can add it too). One per line, like “12 Riya Patil”, or a range like “1-40”.</span>
         <textarea name="roll_list" rows="3" placeholder="1-40"></textarea></label>
+      <label data-kind="school" hidden style="grid-column: span 2">School or college<select name="institution_id" id="trialInst"><option value="">Choose…</option></select></label>
+      <label data-kind="parent" hidden style="grid-column: span 2">Parent's mobile number or email<input name="parent" placeholder="98XXXXXXXX or name@gmail.com" maxlength="120"></label>
       <label style="grid-column: 1 / -1">Notes for us (optional)<input name="notes" maxlength="300" placeholder="Met at the Chembur teachers' meet"></label>
       <button class="btn go" data-do="trial_create">Start the trial</button>
     </div>
     <div id="trialNew"></div>
     <div id="trialList" class="muted" style="margin-top:14px"></div>
+  </div>
+  <div class="card" id="practiceCard">
+    <h2>Practice papers to check</h2>
+    <p class="muted">A new practice paper reaches families only after an admin checks its questions and answer key. Families who asked for it get it the moment you approve. Fix any mark or point first; one wrong key would repeat for every family.</p>
+    <div id="practiceBox" class="muted">Loading…</div>
   </div>
   <div class="card" id="staffCard">
     <h2>Staff access and tickets</h2>

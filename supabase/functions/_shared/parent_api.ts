@@ -5,7 +5,7 @@
 // never one a teacher or school made, so signing up shows no other child's marks. Joining a class happens only
 // through the class's join link, or through a link request that Flairbary approves after checking with the class.
 
-import { givePractice, type MakePractice, type PracticeBank } from "./practice_papers.ts";
+import { givePractice, type MakePractice, type PracticeBank, practiceOf } from "./practice_papers.ts";
 import { pensFor } from "./redpen.ts";
 import type { Accounts } from "./accounts.ts";
 import { monthStartIST, PARENT_UPLOADS, parentUploads, PLANS, TESTS_ADDON } from "./billing.ts";
@@ -275,6 +275,12 @@ export async function ownSide(contactId: string, d: ParentDeps) {
       addon_requested: open.some((r) => r.student_id === id && r.plan === TESTS_ADDON.code),
       plan_requested: open.find((r) => r.student_id === id && r.plan !== TESTS_ADDON.code)?.plan ?? null,
       uploads: uploads.filter((u) => u.student_id === id),
+      practice: d.bank && c.plan
+        ? await practiceOf(id, new Set(uploads.filter((u) => u.student_id === id).map((u) => u.paper_id)), {
+          bank: d.bank,
+          now: d.now,
+        })
+        : null,
     };
   };
   const children = await Promise.all(kids.map(async (k) => ({
@@ -460,7 +466,7 @@ export async function practicePaper(contactId: string, b: Record<string, unknown
       bank: d.bank,
       make: d.makePractice,
       now: d.now,
-      createPaper: (f) => d.parents.createPaper(parent.id, f),
+      createPaper: (pid, f) => d.parents.createPaper(pid, f),
       updatePaper: (id, patch) => d.repo.updatePaper(id, patch as never),
     },
   );
