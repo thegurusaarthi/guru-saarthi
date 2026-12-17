@@ -6,7 +6,17 @@ import { cleanItem, conventionsText, QUESTION_TYPES, ruleOn, type RulesChoice, r
 import type { AIProvider, ImagePart } from "./ai.ts";
 import { type Agreement, compareReadings } from "./compare.ts";
 import type { Correction } from "./repo.ts";
-import type { Board, MarkingResult, QuestionMark, QuestionReading, SchemeItem, Subject } from "./types.ts";
+import {
+  type Board,
+  type MarkingResult,
+  MISTAKE_KINDS,
+  type MistakeKind,
+  type QuestionMark,
+  type QuestionReading,
+  type SchemeItem,
+  type StepMark,
+  type Subject,
+} from "./types.ts";
 
 /** Question types that start in teacher-confirm mode until they pass the gold-set gate. */
 export const DEFAULT_CONFIRM_TYPES = new Set(["essay", "map", "construction", "translation_sanskrit"]);
@@ -58,6 +68,21 @@ export interface ReadContext {
   subject: Subject | null;
   questionLabels: string[]; // labels from the scheme so answers can be mapped
   handwritingNotes: string[]; // learned notes for this child
+  /** Also say where each answer is written, for red-pen marks on the copy (reading A, families on a plan). */
+  locate?: boolean;
+}
+
+/** A position the model gave, checked: page from 1, box [top, left, bottom, right] in 0-1000. */
+export function cleanWhere(v: unknown, pages: number): QuestionReading["where"] {
+  const w = v as { page?: unknown; box?: unknown } | null;
+  if (!w || !Array.isArray(w.box) || w.box.length !== 4) return null;
+  const page = Math.round(Number(w.page));
+  if (!(page >= 1 && page <= pages)) return null;
+  const b = w.box.map((x) => Math.max(0, Math.min(1000, Math.round(Number(x)))));
+  if (b.some((x) => !Number.isFinite(x))) return null;
+  const [top, left, bottom, right] = b;
+  if (bottom - top < 5 || right - left < 5) return null;
+  return { page, box: [top, left, bottom, right] };
 }
 
 export async function readCopy(
@@ -78,6 +103,9 @@ export async function readCopy(
   const method = variant === "A"
     ? "Read the pages in order and transcribe each answer as a whole."
     : "First transcribe every line exactly as written, top to bottom on every page, then group the lines by question.";
+  const locate = ctx.locate && variant === "A"
+    ? 'Also give "where" for each answer: {"page": the page number from 1, "box": [top, left, bottom, right]} covering the lines of that answer, with coordinates from 0 to 1000 on that page. If an answer runs onto the next page, give the part where it starts.'
+    : "";
   const res = await ai.json<{ answers: QuestionReading[] }>({
     role: "read",
     purpose: "read",
@@ -88,7 +116,10 @@ export async function readCopy(
       guide,
       notes,
       labels,
-      'Return JSON {"answers": [{"q": "label", "text": "transcription", "illegible": false}]}.',
+      locate,
+      locate
+        ? 'Return JSON {"answers": [{"q": "label", "text": "transcription", "illegible": false, "where": {"page": 1, "box": [0, 0, 0, 0]}}]}.'
+        : 'Return JSON {"answers": [{"q": "label", "text": "transcription", "illegible": false}]}.',
     ].filter(Boolean).join("\n\n"),
     images: pages,
     // Same system text and the same photos first in both readings: the second reading gets the photos from
@@ -96,7 +127,11 @@ export async function readCopy(
     imagesFirst: true,
     temperature: variant === "A" ? 0 : 0.2,
   });
-  return res.answers.map((a) => ({ q: String(a.q), text: String(a.text ?? ""), illegible: Boolean(a.illegible) }));
+  return res.answers.map((a) => {
+    const r: QuestionReading = { q: String(a.q), text: String(a.text ?? ""), illegible: Boolean(a.illegible) };
+    if (locate) r.where = cleanWhere((a as { where?: unknown }).where, pages.length);
+    return r;
+  });
 }
 
 // ---------- 3. marking ----------
@@ -113,6 +148,8 @@ export interface MarkContext {
   confirmTypes?: Set<string>;
   /** The teacher's rules for checking (null = the defaults). */
   checkRules?: RulesChoice | null;
+  /** Families on a plan: marks step by step where marks were lost, the kind of mistake, and a presentation tip. */
+  rich?: boolean;
 }
 
 interface RawMark {
@@ -121,6 +158,8 @@ interface RawMark {
   confidence: number;
   lost: string;
   good: string;
+  steps?: { step: string; awarded: number; max: number }[];
+  kind?: string;
 }
 
 interface RawMarking {
@@ -128,6 +167,33 @@ interface RawMarking {
   handwriting_score: number;
   weakest_topic: string;
   practice_questions: string[];
+  presentation_tip?: string;
+}
+
+/** Extra instructions for families on a plan. Kept short: only questions that lost marks get steps. */
+export const RICH_MARKING = [
+  'For each question that lost marks and is marked by "steps" or "points" (sums, numericals, reasons, answers in brief, long answers), also return "steps": the steps or points of that question in order, each {"step": a few words saying what the student did or missed, e.g. "Converted 5 minutes to 300 s", "awarded", "max"}. The step marks must add up to the question\'s "awarded" and its maximum. Leave "steps" out for questions with full marks and for objective questions.',
+  `For each question that lost marks, also return "kind": the main kind of mistake, one of ${
+    MISTAKE_KINDS.map((k) => `"${k}"`).join(", ")
+  } ("concept" = wrong or missing idea, "steps" = method or a step missing, "calculation" = arithmetic slip, "units" = unit or notation missing or wrong, "incomplete" = answer left short or not attempted, "language" = spelling or grammar in a language subject, "presentation" = diagram, labelling or underlining).`,
+  'Also return "presentation_tip": one short sentence on presentation that would earn marks in the board exam (underlining key words, labelled diagrams, units, neat steps); empty if presentation is good.',
+].join("\n");
+
+/** Step marks that agree with the question's marks, or nothing. Exported for tests. */
+export function cleanSteps(raw: unknown, awarded: number, max: number): StepMark[] | undefined {
+  if (!Array.isArray(raw) || !raw.length) return undefined;
+  const steps = raw.slice(0, 8).map((s) => {
+    const o = s as { step?: unknown; awarded?: unknown; max?: unknown };
+    const m = Math.max(0, Number(o.max) || 0);
+    return {
+      step: String(o.step ?? "").trim().slice(0, 120),
+      awarded: Math.max(0, Math.min(m, Number(o.awarded) || 0)),
+      max: m,
+    };
+  }).filter((s) => s.step && s.max > 0);
+  const sum = (k: "awarded" | "max") => Math.round(steps.reduce((t, s) => t + s[k], 0) * 2) / 2;
+  if (steps.length < 2 || sum("max") !== max || sum("awarded") !== awarded) return undefined;
+  return steps;
 }
 
 /** How answers are judged: the concept, not the wording (see the "between tests" plan). Exported for tests. */
@@ -177,8 +243,11 @@ export async function markCopy(ai: AIProvider, ctx: MarkContext): Promise<Markin
       `This teacher's marking preferences:\n${rules}`,
       'For every scheme question return {"q", "awarded", "confidence" (0-1, how sure you are of the mark), "lost" (one short sentence saying what was missing or wrong, e.g. "Explained what photosynthesis makes, but not that it needs sunlight"; empty if full marks), "good" (one short sentence)}. If an answer is missing, award 0 with confidence 1.',
       'Also return "handwriting_score" (1-5, legibility and presentation), "weakest_topic" (a few words) and "practice_questions" (3 short questions on the weakest topic, at the same level).',
-      'Return JSON {"marks": [...], "handwriting_score": n, "weakest_topic": "...", "practice_questions": [...]}.',
-    ].join("\n\n"),
+      ctx.rich ? RICH_MARKING : "",
+      ctx.rich
+        ? 'Return JSON {"marks": [...], "handwriting_score": n, "weakest_topic": "...", "practice_questions": [...], "presentation_tip": "..."}.'
+        : 'Return JSON {"marks": [...], "handwriting_score": n, "weakest_topic": "...", "practice_questions": [...]}.',
+    ].filter(Boolean).join("\n\n"),
   });
 
   return finaliseMarks(raw, ctx);
@@ -217,6 +286,12 @@ export function finaliseMarks(raw: RawMarking, ctx: MarkContext): MarkingResult 
       good: r?.good ?? "",
       needs_teacher: reason !== undefined,
       reason_for_flag: reason,
+      ...(ctx.rich && r && awarded < item.max
+        ? {
+          steps: cleanSteps(r.steps, awarded, item.max),
+          kind: (MISTAKE_KINDS as readonly string[]).includes(String(r.kind)) ? r.kind as MistakeKind : null,
+        }
+        : {}),
     };
   });
   // Choice questions ("answer any 4 of these 5"): only the best (or the first answered) count.
@@ -257,6 +332,7 @@ export function finaliseMarks(raw: RawMarking, ctx: MarkContext): MarkingResult 
     handwriting_score: Math.max(1, Math.min(5, Math.round(Number(raw.handwriting_score) || 3))),
     weakest_topic: raw.weakest_topic ?? "",
     practice_questions: (raw.practice_questions ?? []).slice(0, 3),
+    ...(ctx.rich ? { presentation_tip: String(raw.presentation_tip ?? "").trim().slice(0, 200) } : {}),
   };
 }
 
@@ -272,6 +348,8 @@ export interface PipelineInput {
   teacherRules: string[];
   checkRules?: RulesChoice | null;
   findMemory: (item: SchemeItem) => Promise<Correction[]>;
+  /** Families on a plan: answer positions (red pen), step marks, kinds of mistakes, a presentation tip. */
+  rich?: boolean;
 }
 
 export type PipelineOutput =
@@ -292,6 +370,7 @@ export async function runPipeline(ai: AIProvider, input: PipelineInput): Promise
     subject: input.subject,
     questionLabels: input.scheme.map((s) => s.q),
     handwritingNotes: input.handwritingNotes,
+    locate: input.rich,
   };
   // Every copy is read twice. Reading B starts after reading A so that the photos are already in Gemini's cache.
   const readingA = await readCopy(ai, input.pages, ctx, "A");
@@ -317,6 +396,7 @@ export async function runPipeline(ai: AIProvider, input: PipelineInput): Promise
     memory: memory.slice(0, 6),
     teacherRules: input.teacherRules,
     checkRules: input.checkRules,
+    rich: input.rich,
   });
   return { status: result.needs_teacher ? "needs_teacher" : "done", readingA, readingB, agreement, result };
 }

@@ -107,6 +107,26 @@ export interface QuestionReading {
   q: string;
   text: string; // transcription; "[?]" marks unreadable words
   illegible: boolean;
+  /** Where the answer is written (copies of families on a plan): page from 1, box [top, left, bottom, right] 0-1000. */
+  where?: { page: number; box: [number, number, number, number] } | null;
+}
+
+/** Kinds of mistakes, for "marks lost to repeated mistakes". */
+export const MISTAKE_KINDS = [
+  "concept",
+  "steps",
+  "calculation",
+  "units",
+  "incomplete",
+  "language",
+  "presentation",
+] as const;
+export type MistakeKind = typeof MISTAKE_KINDS[number];
+
+export interface StepMark {
+  step: string; // e.g. "Wrote Q = I × t"
+  awarded: number;
+  max: number;
 }
 
 export interface QuestionMark {
@@ -120,6 +140,10 @@ export interface QuestionMark {
   reason_for_flag?: string;
   /** false for an extra answer in a choice question ("answer any 4") that does not count. */
   counted?: boolean;
+  /** Marks step by step, for sums and long answers that lost marks (families on a plan). */
+  steps?: StepMark[];
+  /** The kind of mistake, when marks were lost (families on a plan). */
+  kind?: MistakeKind | null;
 }
 
 export interface MarkingResult {
@@ -130,6 +154,8 @@ export interface MarkingResult {
   handwriting_score: number; // 1..5
   weakest_topic: string;
   practice_questions: string[];
+  /** One tip on presentation: underlining, diagrams, units, neatness (families on a plan). */
+  presentation_tip?: string;
 }
 
 /** Outgoing WhatsApp action produced by the conversation engine. */

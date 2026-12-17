@@ -512,7 +512,7 @@
   });
 
   // ---------- parents who signed up on the website ----------
-  const PLAN_NAMES = { s_four: "Basic", s_all: "Complete", s_yearly: "Yearly", d_four: "Degree Basic", d_all: "Degree Complete", d_yearly: "Degree Yearly", tests25: "Add-on: 25 more tests a month (₹49/month)" };
+  const PLAN_NAMES = { s_four: "Basic", s_all: "Complete", s_yearly: "Yearly", d_four: "Degree Basic", d_all: "Degree Complete", d_yearly: "Degree Yearly", tests25: "Add-on: 20 more tests a month (₹49/month)" };
   const cls = (st) => (st ? (st.standard ? `Std ${st.standard}` : st.standard_label || "") : "");
   const who = (p) => { const c = p && p.contacts; return c ? `${esc(c.name || "")} <small class="muted">+${esc(String(c.wa_id || "").replace(/^web:/, ""))}</small>` : ""; };
   async function parentsBox() {
@@ -559,7 +559,7 @@
     const op = e.target.closest("[data-open-person]");
     const ag = e.target.closest("[data-addon-give]");
     if (ag) {
-      if (!confirm("Has the parent paid ₹49 for the add-on? This gives the child 25 more tests a month for 30 days.")) return;
+      if (!confirm("Has the parent paid ₹49 for the add-on? This gives the child 20 more tests a month for 30 days.")) return;
       const r = await act("addon_give", { id: ag.dataset.addonGive }, "Add-on given");
       if (r) toast(`Add-on until ${day(r.until)}`);
       parentsBox();

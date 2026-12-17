@@ -802,6 +802,103 @@ async function applyFix(
   return [text(contact.wa_id, t(lang, "fix_saved", { roll: fix.roll, q: fix.q, mark }))];
 }
 
+// ---------- students send their own copies of a class test ----------
+
+/** "test 482913", "482913", "चाचणी 482913" → "482913". */
+export function submitCodeOf(caption: string): string | null {
+  const m = caption.trim().toLowerCase().match(/^(?:test|टेस्ट|चाचणी|परीक्षा)?\s*#?\s*(\d{6})$/);
+  return m ? m[1] : null;
+}
+
+/**
+ * A page of a class test sent by the family. The first page (with the code) gets one reply; later pages are added
+ * without a reply, to keep WhatsApp messages (and their cost) to one at the start and one at the end.
+ */
+async function selfSubmitPage(
+  contact: Contact,
+  parentId: string,
+  links: {
+    student: {
+      id: string;
+      display_name: string | null;
+      roll_no: string;
+      teacher_id: string | null;
+      division_id?: string | null;
+    };
+  }[],
+  code: string | null,
+  open: { id: string; pages: number; name: string; paper_id: string } | undefined,
+  mediaId: string,
+  deps: EngineDeps,
+): Promise<OutMsg[]> {
+  const { repo } = deps;
+  const lang = contact.ui_lang;
+  const to = contact.wa_id;
+  const now = (deps.now ?? (() => new Date()))();
+  if (!code && open) {
+    const path = await deps.media.saveWhatsAppMedia(mediaId, `p/${parentId}`);
+    const copy = await repo.getCopy(open.id);
+    if (copy && copy.page_paths.length < 30) await repo.updateCopy(copy.id, { page_paths: [...copy.page_paths, path] });
+    await repo.updateContact(contact.id, { state_data: { submit: { ...open, pages: open.pages + 1 } } });
+    return [];
+  }
+  const paper = code ? await repo.paperBySubmitCode(code) : null;
+  if (!paper || !paper.submit_until || new Date(paper.submit_until) < now) return [text(to, t(lang, "submit_unknown"))];
+  const link = links.find((l) =>
+    paper.division_id ? l.student.division_id === paper.division_id : l.student.teacher_id === paper.teacher_id
+  );
+  if (!link) return [text(to, t(lang, "submit_not_class"))];
+  const name = link.student.display_name ?? `Roll ${link.student.roll_no}`;
+  if (open && open.paper_id !== paper.id) await selfSubmitDone(contact, open, deps, true);
+  const already = await repo.copiesOfPaperForStudent(paper.id, link.student.id);
+  if (already.some((c) => !["uploading", "cancelled", "photo_rejected"].includes(c.status))) {
+    return [text(to, t(lang, "submit_already", { name }))];
+  }
+  const path = await deps.media.saveWhatsAppMedia(mediaId, `p/${parentId}`);
+  const copy = await repo.createCopy({
+    uploaded_by: contact.id,
+    source: "student",
+    paper_id: paper.id,
+    student_id: link.student.id,
+    subject: paper.subject,
+    subject_name: paper.subject_name ?? null,
+    page_paths: [path],
+    status: "uploading",
+  } as never);
+  await repo.updateContact(contact.id, { state_data: { submit: { id: copy.id, pages: 1, name, paper_id: paper.id } } });
+  return [
+    text(
+      to,
+      t(lang, "submit_started", {
+        name,
+        title: paper.title ?? (paper.subject ? subjectName(lang, paper.subject) : paper.subject_name ?? "the test"),
+      }),
+    ),
+  ];
+}
+
+async function selfSubmitDone(
+  contact: Contact,
+  open: { id: string; pages: number; name: string; paper_id: string },
+  deps: EngineDeps,
+  quiet = false,
+): Promise<OutMsg[]> {
+  const { repo } = deps;
+  const lang = contact.ui_lang;
+  await repo.updateContact(contact.id, { state_data: {} });
+  const paper = await repo.getPaper(open.paper_id);
+  const teacher = paper ? await repo.getTeacher(paper.teacher_id) : null;
+  const copy = await repo.getCopy(open.id);
+  if (!paper || !teacher || !copy) return quiet ? [] : [text(contact.wa_id, t(lang, "submit_unknown"))];
+  const student = copy.student_id ? await repo.getStudentById(copy.student_id) : null;
+  // Counts in the class's checks for the month, like the teacher's own scans.
+  const blocked = await checkCopyLimit(teacher, copy.id, student?.roll_no ?? "", deps, paper.division_id ?? null);
+  if (blocked) return quiet ? [] : [text(contact.wa_id, t(lang, "submit_limit", { name: open.name }))];
+  await repo.updateCopy(copy.id, { status: "queued" });
+  await repo.enqueue("mark_copy", { copy_id: copy.id });
+  return quiet ? [] : [text(contact.wa_id, t(lang, "submit_done", { name: open.name, n: open.pages }))];
+}
+
 // ---------- school and college staff ----------
 
 async function staffJoin(contact: Contact, staffCode: string, deps: EngineDeps): Promise<OutMsg[]> {
@@ -1099,6 +1196,16 @@ async function parentFlow(
   // Study helper, voice notes, referrals, storage and the dashboard need any active plan;
   // full reports and uploads are per class (a second class needs the half-price add-on).
   const subscribed = link ? await accounts.parentHasPlan(parent.id) : false;
+
+  // A class test the child's teacher opened for self-submission: "test 482913" on the first page, then "done".
+  const submit = sd.submit as { id: string; pages: number; name: string; paper_id: string } | undefined;
+  if ((msg.type === "image" || msg.type === "document") && msg.mediaId) {
+    const code = submitCodeOf(msg.text ?? "");
+    if (code || (submit && !(msg.text ?? "").trim())) {
+      return await selfSubmitPage(contact, parent.id, links, code, submit, msg.mediaId, deps);
+    }
+  }
+  if (lower === "done" && submit) return await selfSubmitDone(contact, submit, deps);
 
   if (msg.type === "image" || msg.type === "document") {
     if (!msg.mediaId || !link) return [text(to, t(lang, "invalid"))];

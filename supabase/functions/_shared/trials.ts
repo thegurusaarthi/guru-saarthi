@@ -2,6 +2,7 @@
 // An admin creates the trial (teacher, class, roll list); the teacher gets a private link to class.html, where they
 // add the question paper, approve the marking scheme, scan the class with Flairbary Scan, and see marks.
 
+import { pensFor } from "./redpen.ts";
 import { subjectAllowed } from "./staff.ts";
 import { hashToken, newToken } from "./accounts.ts";
 import { AdminError } from "./admin_auth.ts";
@@ -341,6 +342,9 @@ function paperView(p: PaperRow, copies: CopyRow[]) {
     board: p.board,
     question_pages: p.question_image_paths.length,
     key_pages: p.key_image_paths.length,
+    // Students send their own copies on WhatsApp with this code while it is open.
+    submit_code: p.submit_code && p.submit_until && new Date(p.submit_until) > new Date() ? p.submit_code : null,
+    submit_until: p.submit_until ?? null,
     scheme: scheme?.map((s) => ({
       q: s.q,
       max: s.max,
@@ -544,6 +548,24 @@ export async function classActionFor(
         paper: p ? p.check_rules ?? null : null,
       };
     }
+    case "submit_code": {
+      // Lets students send their own copies of this paper on WhatsApp for 7 days, with a 6-digit code.
+      const p = await ownPaper(t, b.paper_id, d);
+      if (b.on === false) {
+        await repo.updatePaper(p.id, { submit_code: null, submit_until: null });
+        return { code: null };
+      }
+      let code = p.submit_code ?? "";
+      for (let i = 0; !code && i < 8; i++) {
+        const c = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+        if (!(await repo.paperBySubmitCode(c))) code = c;
+      }
+      if (!code) throw new ClassError(500, "Please try again.");
+      const until = new Date(d.now.getTime() + 7 * 864e5).toISOString();
+      await repo.updatePaper(p.id, { submit_code: code, submit_until: until });
+      return { code, until };
+    }
+
     case "rules_save": {
       const rules = cleanRules(b.rules);
       if (b.paper_id) {
@@ -608,6 +630,8 @@ export async function classActionFor(
             good: m.good,
             flagged: m.needs_teacher,
             why: m.reason_for_flag ?? null,
+            steps: m.steps ?? null,
+            kind: m.kind ?? null,
           })) ?? [],
         };
       }).sort((a, b) => a.roll.localeCompare(b.roll, undefined, { numeric: true }));
@@ -627,7 +651,10 @@ export async function classActionFor(
 
     case "copy_pages": {
       const { copy } = await ownCopy(t, b.copy_id, d);
-      return { pages: copy.page_paths.length ? await scans.viewUrls(copy.page_paths, 1800) : [] };
+      return {
+        pages: copy.page_paths.length ? await scans.viewUrls(copy.page_paths, 1800) : [],
+        pens: pensFor(copy.reading_a, copy.result),
+      };
     }
 
     case "copy_fix": {

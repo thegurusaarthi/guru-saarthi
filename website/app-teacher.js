@@ -481,18 +481,48 @@
     return r;
   }
 
+  /** Students send their own copies on WhatsApp with a 6-digit code (7 days). */
+  function submitBox(p) {
+    const msg = (code) => `Please send photos of your answer pages for this test to Flairbary on WhatsApp (+91 98205 43299), from the number linked to our class. On the first page, write the caption: test ${code}. Send the pages in order, then send: done`;
+    return p.submit_code
+      ? `<div class="addon on submitbox" style="margin-bottom:14px"><span><b>Students can send their own copies</b> on WhatsApp with the code <b class="num" style="font-size:20px;letter-spacing:.06em">${esc(p.submit_code)}</b> until ${esc(dt(p.submit_until, { day: "numeric", month: "short" }))}. Copies come into this sheet and count in your monthly checks.</span>
+          <span style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn small" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg(p.submit_code))}">${icon("wa")}Share in the class group</a>
+          <button class="btn ghost small" data-sub-copy="${esc(msg(p.submit_code))}">Copy the message</button><button class="btn ghost small" data-sub-off="${p.id}">Close</button></span></div>`
+      : `<div class="addon submitbox" style="margin-bottom:14px"><span>No time to scan? <b>Let students send their own copies</b> on WhatsApp with a test code (open for 7 days).</span>
+          <button class="btn ghost small" data-sub-on="${p.id}">Turn on</button></div>`;
+  }
+  function bindSubmit(body) {
+    body.addEventListener("click", async (e) => {
+      const p = body._paper;
+      const on = e.target.closest("[data-sub-on]");
+      const off = e.target.closest("[data-sub-off]");
+      const cp = e.target.closest("[data-sub-copy]");
+      if (cp) { navigator.clipboard.writeText(cp.dataset.subCopy).then(() => toast("Message copied")); return; }
+      if ((!on && !off) || !p) return;
+      const r = await act("submit_code", { paper_id: p.id, on: Boolean(on) }, on ? "Code ready" : "Closed");
+      if (!r) return;
+      p.submit_code = r.code;
+      p.submit_until = r.until || null;
+      T.info = null;
+      const box = $(".submitbox", body);
+      if (box) box.outerHTML = submitBox(p);
+    });
+  }
+
   async function resultsTab(body, p) {
     body.innerHTML = `<div class="loading"><span class="spin"></span>Loading the result sheet…</div>`;
     const r = await resultsOf(p);
+    body._paper = p;
+    if (!body.dataset.subBound) { bindSubmit(body); body.dataset.subBound = "1"; }
     if (!r.rows.length) {
-      body.innerHTML = `<div class="sheet empty"><h3>No copies yet</h3><p>Scan the copies of this test and the marks appear here, usually within minutes${plan().kind === "free" ? " (within 24 hours on the free plan)" : ""}.</p>
+      body.innerHTML = `${submitBox(p)}<div class="sheet empty"><h3>No copies yet</h3><p>Scan the copies of this test and the marks appear here, usually within minutes${plan().kind === "free" ? " (within 24 hours on the free plan)" : ""}.</p>
         <button class="btn scan" data-scan="${p.id}">${icon("camera")}Open the scanner</button></div>`;
       return;
     }
     const qs = (p.scheme || []).map((s) => s.q);
     const state = { q: "", filter: "all", sort: "roll", dir: 1 };
     const pctOf = (x) => (x.total != null && x.max_total ? Math.round((x.total / x.max_total) * 100) : null);
-    body.innerHTML = `${r.missing.length ? `<div class="notice"><p><b>No copy yet from ${plural(r.missing.length, "roll number")}:</b> ${esc(r.missing.slice(0, 30).join(", "))}${r.missing.length > 30 ? " …" : ""}</p></div>` : ""}
+    body.innerHTML = `${submitBox(p)}${r.missing.length ? `<div class="notice"><p><b>No copy yet from ${plural(r.missing.length, "roll number")}:</b> ${esc(r.missing.slice(0, 30).join(", "))}${r.missing.length > 30 ? " …" : ""}</p></div>` : ""}
       <div class="toolbar"><input type="search" id="rs-q" placeholder="Search roll or name" aria-label="Search roll or name">
         <div class="seg" role="group" aria-label="Show" style="margin:0">${[["all", "All"], ["check", `To check (${r.rows.filter((x) => x.to_confirm).length})`], ["low", "Below 35%"]].map(([k, v]) => `<button data-f="${k}" aria-selected="${k === "all"}">${v}</button>`).join("")}</div>
         <span class="grow"></span><span class="muted">Class average <b class="num">${r.average_pct ?? "–"}%</b></span></div>
@@ -544,7 +574,7 @@
       ${x.to_confirm ? `<div class="notice red"><p>Flairbary wasn't sure about the answers marked in red. Change a mark if it's wrong, or accept them all.</p><button class="btn small" data-ok>Marks are right</button></div>` : ""}
       <section class="sheet"><header><h2>Marks</h2><span class="side-note">tap Change to fix a mark</span></header><div class="marks">${x.marks.map((m) => `<div class="mk${m.flagged ? " flag" : ""}">
         <span class="q">Q${esc(String(m.q).replace(/^q/i, ""))}</span>
-        <div><p>${m.flagged && m.why ? `<b style="color:#b42323">${esc(m.why)}</b><br>` : ""}${m.lost ? esc(m.lost) : m.good ? esc(m.good) : ""}</p>
+        <div><p>${m.flagged && m.why ? `<b style="color:#b42323">${esc(m.why)}</b><br>` : ""}${m.lost ? esc(m.lost) : m.good ? esc(m.good) : ""}${m.kind && FB.KINDS[m.kind] ? `<span class="kind">${esc(FB.KINDS[m.kind])}</span>` : ""}</p>${FB.steps(m.steps)}
           <div class="fixrow" hidden><input type="number" min="0" max="${m.max}" step="0.5" value="${m.awarded}" aria-label="New marks for Q${esc(m.q)}"><input type="text" placeholder="Why (optional, helps Flairbary learn)" aria-label="Reason"><button class="btn small" data-fix="${esc(m.q)}">Save</button></div>
           <button class="btn quiet small" data-edit style="padding:0;min-height:28px">Change</button></div>
         <span class="m${m.awarded === m.max ? " full" : ""}">${m.awarded}/${m.max}</span></div>`).join("") || `<p class="muted">Not marked yet.</p>`}</div></section>
@@ -565,7 +595,7 @@
         if (await act("copy_ok", { copy_id: x.id }, "Marks accepted; the parent gets them now")) refreshAfterFix(p, x.id);
       } else if (e.target.closest("[data-pages]")) {
         const r = await act("copy_pages", { copy_id: x.id });
-        if (r) $("#pages", d).innerHTML = r.pages.length ? r.pages.map((u, i) => `<img src="${esc(u)}" alt="Page ${i + 1}" loading="lazy">`).join("") : `<p class="muted">The photos of this copy are no longer kept.</p>`;
+        if (r) $("#pages", d).innerHTML = r.pages.length ? FB.redpen(r.pages, r.pens) : `<p class="muted">The photos of this copy are no longer kept.</p>`;
       }
     });
   }

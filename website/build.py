@@ -60,9 +60,19 @@ limit of the teacher's or institution's plan. For schools and colleges, each div
 every paying parent or student in that division, up to the limit of the plan.</p>
 <p><strong>Tests parents check themselves.</strong> Parents on a paid plan can upload a question paper, its answer key and their
 child's answer pages on flairbary.in to have the test checked: up to 4 tests a month on Basic and 10 a month on Complete and Yearly, for each
-child on a plan. Photos of school tests sent on WhatsApp count in the same number. A parent of a child on a paid plan can add 25 more tests a
+child on a plan. Photos of school tests sent on WhatsApp count in the same number. A parent of a child on a paid plan can add 20 more tests a
 month for ₹49 a month; the add-on is not available on the free service and ends when the child's plan ends. The count starts again on the
 first day of each month; unused tests do not carry over.</p>
+<p><strong>Practice papers.</strong> Parents on a paid plan can ask for practice papers for their child, up to 3 a day for each child.
+Practice papers are written by Flairbary for practice, are shared between families and are never repeated for the same child. Checking a
+practice paper counts as one of the month's tests. They are not board or university papers.</p>
+<p><strong>Copies sent by families with a test code.</strong> A teacher, school or college can turn on a test code for a paper for up to 7
+days. While it is open, a parent can send the child's answer pages for that test on WhatsApp from the number linked to the class, once for each
+child. These copies are checked and counted exactly like copies the class scans, including towards the class's or division's monthly
+limit.</p>
+<p><strong>Detailed feedback.</strong> On a paid plan, reports can include step marks for sums and long answers, the kind of each mistake,
+corrections drawn on the photos of the copy, a presentation tip and, for tests a parent checks, the points a full-mark answer needed. Like
+all Flairbary marks, this is practice feedback and may differ from how a school, board or university examiner would mark.</p>
 <p><strong>Staff access.</strong> Schools, colleges and tuition classes pay a yearly fee for each staff member who uses Flairbary, as agreed
 with us. Each staff member chooses 2 subjects for each paid year and can check papers only in those subjects. A staff member who chose the wrong
 subjects can raise a ticket; we change them after checking.</p>
@@ -145,7 +155,10 @@ India's Digital Personal Data Protection Act, 2023.</p>
 <li>WhatsApp number and display name of teachers and parents.</li>
 <li>Teacher's name, area, boards, standards and subjects taught.</li>
 <li>Child's roll number, first name (optional), board and standard.</li>
-<li>Photos of question papers and answer copies, the text read from them, and the marks and feedback.</li>
+<li>Photos of question papers and answer copies, the text read from them, where each answer sits on the page (to draw corrections on the
+copy), and the marks and feedback.</li>
+<li>For practice papers: which paper each child was given, so the same paper is never given twice. The papers themselves contain no personal
+data.</li>
 <li>Parent's chosen subjects and languages, and the date of consent.</li>
 <li>Payment status and plan. Card, UPI and bank details are handled by Zoho Payments, not by us.</li>
 <li>Questions asked to the study helper, and its answers, to provide the service and keep it safe.</li>
@@ -179,7 +192,7 @@ We share data with authorities only when the law requires it.</p>
 <h2>5. How long we keep it</h2>
 <p>Photos of answer copies are deleted about a day after the copy is marked; the marks and the report are kept. For a student whose
 parent or student account has a paid plan, the copy is kept as one PDF in Flairbary's Google Drive, which only Flairbary can open, for
-30 days after upload, or until the end of the academic year (31 May, or the academic year end set by the school or college) if the
+30 days after upload (with the red-pen corrections drawn in), or until the end of the academic year (31 May, or the academic year end set by the school or college) if the
 parent chose to keep copies for the year, and then deleted. If the plan ends, the 30-day rule applies again. Parents, students and
 their teachers get download links that work for 7 days. When a teacher scans a class, small previews of the pages are made for the
 teacher's check-and-fix page; they, and any scanned photo that was not an answer page, are deleted within 30 days. A copy of the photos

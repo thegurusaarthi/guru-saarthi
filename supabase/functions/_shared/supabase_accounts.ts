@@ -175,6 +175,8 @@ export class SupabaseAccounts implements Accounts {
       max_total: Number(r.max_total),
       weakest_topic: r.result?.weakest_topic ?? null,
       lost: (r.result?.marks ?? []).filter((m) => m.lost).map((m) => `Q${m.q}: ${m.lost}`),
+      kinds: (r.result?.marks ?? []).filter((m) => m.kind && m.counted !== false && m.awarded < m.max)
+        .map((m) => ({ kind: m.kind!, lost: m.max - m.awarded })),
       created_at: r.created_at,
     }));
   }

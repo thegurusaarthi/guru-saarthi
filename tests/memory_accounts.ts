@@ -171,6 +171,8 @@ export class MemoryAccounts implements Accounts {
         max_total: c.max_total ?? 0,
         weakest_topic: c.result!.weakest_topic,
         lost: c.result!.marks.filter((m) => m.lost).map((m) => `Q${m.q}: ${m.lost}`),
+        kinds: c.result!.marks.filter((m) => m.kind && m.counted !== false && m.awarded < m.max)
+          .map((m) => ({ kind: m.kind!, lost: m.max - m.awarded })),
         created_at: c.created_at,
       }));
   }

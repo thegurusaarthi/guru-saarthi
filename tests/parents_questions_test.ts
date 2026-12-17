@@ -268,7 +268,7 @@ Deno.test("parents sign up with their child's school and classes, and check test
     .catch((e) => e as AuthError);
   assertEquals((used as AuthError).extra?.code, "tests_used");
 
-  // The ₹49 add-on: asked for on the website, given by us; 25 more tests this month.
+  // The ₹49 add-on: asked for on the website, given by us; 20 more tests this month.
   await call("p_addon_request", { student_id: kid.id });
   await assertRejects(() => call("p_addon_request", { student_id: kid.id }), AuthError); // already asked
   assertEquals(parents.planRequests.at(-1)!.plan, "tests25");
@@ -277,13 +277,13 @@ Deno.test("parents sign up with their child's school and classes, and check test
   const link = repo.links.find((l) => l.student_id === kid.id)! as { tests_addon_until?: string };
   link.tests_addon_until = new Date(NOW.getTime() + 30 * 864e5).toISOString();
   home = await call("p_home") as typeof home;
-  assertEquals(home.own_children[0].uploads_allowed, 29);
+  assertEquals(home.own_children[0].uploads_allowed, 24);
   await call("p_upload_new", { student_id: kid.id, subject: "maths", question_pages: 1, copy_pages: 1 });
 
-  // Complete gives 10 (and the add-on 25 more).
+  // Complete gives 10 (and the add-on 20 more).
   parents.plans.set(`${parentId}:${kid.id}`, "s_all");
   home = await call("p_home") as typeof home;
-  assertEquals(home.own_children[0].uploads_allowed, 35);
+  assertEquals(home.own_children[0].uploads_allowed, 30);
   delete link.tests_addon_until;
   home = await call("p_home") as typeof home;
   assertEquals(home.own_children[0].uploads_allowed, 10);

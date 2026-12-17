@@ -111,6 +111,13 @@ const en: Dict = {
     "✅ Your child's copies will be kept until {date}, the end of the school year, and then deleted. Type *storage* again to go back to 30 days.",
   storage_off: "✅ Copies will be deleted 30 days after upload. Type *storage* to keep them for the school year.",
   need_plan: "This is part of the paid plans. Type *plans* to see them.",
+  submit_started: "Got the first page of {name}'s copy for {title}. Send the other pages in order, then *done*.",
+  submit_done:
+    "Thank you! {n} page(s) of {name}'s copy are with the teacher for checking. The marks come once it's checked.",
+  submit_unknown: "That test code isn't open. Please check the code with the teacher.",
+  submit_not_class: "This test is for another class. Please check the code with the teacher.",
+  submit_already: "{name}'s copy for this test has already been sent.",
+  submit_limit: "{name}'s copy is in, but the class has used this month's free checks, so the teacher will check it.",
   staff_use_website:
     "You work with your tuition class on flairbary.in: sign in there to scan copies, add papers and see results.",
   staff_access_off:
@@ -269,6 +276,12 @@ const mr: Dict = {
     "✅ आपल्या मुलाच्या उत्तरपत्रिका शैक्षणिक वर्षाच्या शेवटपर्यंत ({date}) ठेवल्या जातील, नंतर हटवल्या जातील. 30 दिवसांवर परत जाण्यासाठी पुन्हा *storage* लिहा.",
   storage_off: "✅ उत्तरपत्रिका अपलोडनंतर 30 दिवसांनी हटवल्या जातील. वर्षभर ठेवण्यासाठी *storage* लिहा.",
   need_plan: "हे पेड प्लॅनमध्ये आहे. पाहण्यासाठी *plans* लिहा.",
+  submit_started: "{title} साठी {name} च्या उत्तरपत्रिकेचे पहिले पान मिळाले. उरलेली पाने क्रमाने पाठवा, मग *done* लिहा.",
+  submit_done: "धन्यवाद! {name} च्या उत्तरपत्रिकेची {n} पाने तपासणीसाठी शिक्षकांकडे गेली. तपासून झाल्यावर गुण मिळतील.",
+  submit_unknown: "हा चाचणी कोड सुरू नाही. कृपया शिक्षकांकडून कोड तपासा.",
+  submit_not_class: "ही चाचणी दुसऱ्या वर्गाची आहे. कृपया शिक्षकांकडून कोड तपासा.",
+  submit_already: "या चाचणीसाठी {name} ची उत्तरपत्रिका आधीच पाठवली आहे.",
+  submit_limit: "{name} ची उत्तरपत्रिका मिळाली, पण वर्गाच्या या महिन्याच्या मोफत तपासण्या संपल्या आहेत, त्यामुळे शिक्षक ती तपासतील.",
   staff_use_website:
     "तुम्ही तुमच्या ट्युशन क्लाससोबत flairbary.in वर काम करता: प्रती स्कॅन करणे, पेपर जोडणे आणि निकाल पाहण्यासाठी तिथे साइन इन करा.",
   staff_access_off:
@@ -419,6 +432,12 @@ const hi: Dict = {
     "✅ आपके बच्चे की कॉपियाँ शैक्षणिक वर्ष के अंत ({date}) तक रखी जाएँगी, फिर हटा दी जाएँगी। 30 दिन पर वापस जाने के लिए फिर से *storage* लिखें।",
   storage_off: "✅ कॉपियाँ अपलोड के 30 दिन बाद हटा दी जाएँगी। साल भर रखने के लिए *storage* लिखें।",
   need_plan: "यह पेड प्लान में है। देखने के लिए *plans* लिखें।",
+  submit_started: "{title} के लिए {name} की कॉपी का पहला पेज मिल गया। बाकी पेज क्रम से भेजें, फिर *done* लिखें।",
+  submit_done: "धन्यवाद! {name} की कॉपी के {n} पेज जाँच के लिए शिक्षक के पास हैं। जाँच होने पर अंक मिलेंगे।",
+  submit_unknown: "यह टेस्ट कोड चालू नहीं है। कृपया शिक्षक से कोड जाँच लें।",
+  submit_not_class: "यह टेस्ट दूसरी कक्षा का है। कृपया शिक्षक से कोड जाँच लें।",
+  submit_already: "इस टेस्ट के लिए {name} की कॉपी पहले ही भेजी जा चुकी है।",
+  submit_limit: "{name} की कॉपी मिल गई, पर कक्षा की इस महीने की मुफ़्त जाँच पूरी हो चुकी है, इसलिए शिक्षक इसे जाँचेंगे।",
   staff_use_website:
     "आप अपनी ट्यूशन क्लास के साथ flairbary.in पर काम करते हैं: कॉपियाँ स्कैन करने, पेपर जोड़ने और नतीजे देखने के लिए वहाँ साइन इन करें।",
   staff_access_off:

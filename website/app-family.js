@@ -65,7 +65,7 @@
   let childIdx = 0;
   const PRICES = { school: [["s_four", "Basic", "₹169 a month", "Any 4 subjects · 4 tests a month you check yourself"], ["s_all", "Complete", "₹219 a month", "All subjects · 10 tests a month you check yourself"], ["s_yearly", "Yearly", "₹1,699 a year", "Everything in Complete, 12 months"]],
     degree: [["d_four", "Basic", "₹349 a month", "Any 4 course subjects · 4 tests a month"], ["d_all", "Complete", "₹499 a month", "All course subjects · 10 tests a month"], ["d_yearly", "Yearly", "₹2,499 a year", "Everything in Complete, 12 months"]] };
-  // Tests checked by the parent: plan + the ₹49 add-on (25 more a month), for own children and class-linked ones.
+  // Tests checked by the parent: plan + the ₹49 add-on (20 more a month), for own children and class-linked ones.
   const checksOf = (k) => k.own || (k.dash && (P.class_checks || []).find((c) => c.id === k.dash.id)
     ? { ...(P.class_checks || []).find((c) => c.id === k.dash.id), display_name: k.name } : null);
   const classOf = (k) => (k.standard ? `Std ${k.standard}` : k.standard_label || "");
@@ -102,7 +102,8 @@
         html += `<section class="sheet checkbox"><div class="ck"><div><h2 style="font-size:22px">Check a test yourself</h2>
             <p class="muted" style="margin:4px 0 0">Photograph the question paper, the answer key if you have it, and ${esc(o.display_name)}'s answer pages. Marks come back in a few minutes.</p></div>
             <div class="ckq"><b class="num">${o.uploads_used}</b><span> of ${o.uploads_allowed} this month</span><div class="meter${pct >= 100 ? " full" : pct >= 80 ? " warn" : ""}"><i style="width:${Math.min(100, pct)}%"></i></div></div>
-            <button class="btn scan" data-check="${o.id}"${o.uploads_used >= o.uploads_allowed ? " disabled" : ""}>${icon("camera")}Check a test</button></div>
+            <div style="display:grid;gap:8px"><button class="btn scan" data-check="${o.id}"${o.uploads_used >= o.uploads_allowed ? " disabled" : ""}>${icon("camera")}Check a test</button>
+            <button class="btn ghost small" data-practice="${o.id}">Get a practice paper</button></div></div>
           ${addonHtml(o)}
           ${o.uploads.length ? `<div class="people" style="margin-top:12px">${o.uploads.slice(0, 8).map((u) => `<button data-copy="${u.copy_id}"><span class="roll" style="font-size:12px">${esc(dt(u.created_at, { day: "numeric", month: "short" }))}</span>
             <span><b>${esc(subjectName(u.subject))}</b><br><small class="muted">${esc(statusWord(u.status))}</small></span>
@@ -115,6 +116,7 @@
           <p class="muted">${esc(dt(last.date, { weekday: "long", day: "numeric", month: "long" }))}${last.weakest_topic ? ` · needs practice in <b>${esc(last.weakest_topic)}</b>` : ""}</p>
           ${k.dash.repeated_weak_topics.length ? `<p style="display:flex;gap:8px;flex-wrap:wrap;margin:0">${k.dash.repeated_weak_topics.slice(0, 4).map((t) => `<span class="chip mango">${esc(t.topic)} · ${t.times} tests</span>`).join("")}</p>` : ""}</div></div></section>`;
       html += subjectsHtml(marked);
+      html += mistakesHtml(k.dash.mistakes, k.name);
       if (marked.length > 1) html += `<section class="sheet" style="margin-top:18px"><header><h2>Every test</h2><span class="side-note">hover a point for the subject</span></header><div id="pk-line" data-label="Scores over time"></div></section>`;
       html += `<section class="sheet" style="margin-top:18px"><header><h2>Results</h2><span class="side-note">tap a test for its marks</span></header><div class="table-wrap" style="border:0"><table class="data"><thead><tr><th>Date</th><th>Subject</th><th class="r">Marks</th><th>Needs practice</th><th></th></tr></thead><tbody>
         ${[...k.dash.results].reverse().map((r) => `<tr data-copy="${esc(r.copy_id || "")}"><td style="white-space:nowrap">${esc(dt(r.date))}</td><td>${esc(subjectName(r.subject))}</td>
@@ -131,7 +133,7 @@
     bind(view, kids);
   }
 
-  /** The ₹49 add-on: 25 more tests a month, for a child on a paid plan. */
+  /** The ₹49 add-on: 20 more tests a month, for a child on a paid plan. */
   function addonHtml(o) {
     const a = P.addon || { rupees: 49, tests: 25 };
     if (o.addon) {
@@ -143,6 +145,21 @@
     const out = o.uploads_used >= o.uploads_allowed;
     return `<div class="addon${out ? " warn" : ""}"><span>${out ? `This month's ${o.uploads_allowed} tests are used.` : "Need more tests?"} Add <b>${a.tests} more tests a month</b> for <b>₹${a.rupees} a month</b>.</span>
       <button class="btn ${out ? "" : "ghost "}small" data-addon="${o.id}">Add ${a.tests} tests</button></div>`;
+  }
+
+  /** Marks lost in the last 30 days, by kind of mistake (families on a plan). */
+  const TIPS = { units: "Ask them to write the unit after every numerical answer.", steps: "Ask them to write every step, even the easy ones: steps earn marks.",
+    calculation: "Ask them to check each calculation once before moving on.", incomplete: "Watch the time in tests: unfinished answers lose the most.",
+    concept: "Go over the chapter's main ideas again before the next test.", language: "Ten minutes of reading aloud a day helps spelling and grammar.",
+    presentation: "Underline key words and label every diagram." };
+  function mistakesHtml(list, name) {
+    if (!list || !list.length) return "";
+    const top = list.slice(0, 5);
+    const max = Math.max(...top.map((x) => x.marks), 1);
+    return `<section class="sheet" style="margin-top:18px"><header><h2>Where ${esc(name)} lost marks this month</h2><span class="side-note">last 30 days</span></header>
+      <div class="mistakes">${top.map((x) => `<div class="row"><span>${esc(FB.KINDS[x.kind] || x.kind)}</span><div class="bar"><i style="width:${Math.round((x.marks / max) * 100)}%"></i></div>
+        <b>${plural(x.marks, "mark")} <small class="muted" style="font-weight:500">in ${plural(x.tests, "test")}</small></b></div>`).join("")}</div>
+      ${TIPS[top[0].kind] ? `<p class="muted" style="margin:12px 0 0">${esc(TIPS[top[0].kind])}</p>` : ""}</section>`;
   }
 
   function subjectsHtml(marked) {
@@ -210,34 +227,37 @@
     return { child_name: v("child_name"), standard: std === "degree" ? null : Number(std) || null, course: std === "degree" ? v("course") : "", board: v("board"), school_name: v("school_name"), school_area: v("school_area"), medium: v("medium"), tuition_name: v("tuition_name"), tuition_teacher: v("tuition_teacher"), tuition_area: v("tuition_area"), agree: v("agree") };
   }
 
-  function checkDrawer(o, view) {
+  /** Check a test; with "practice" set, a practice paper whose questions and marking we already have. */
+  function checkDrawer(o, view, practice = null) {
     const opts = Object.entries(FB.SUBJECTS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
-    const d = FB.drawer(`Check ${esc(o.display_name)}'s test`, `
+    const d = FB.drawer(practice ? `Check: ${esc(practice.title)}` : `Check ${esc(o.display_name)}'s test`, `
       <p class="muted">${o.uploads_allowed - o.uploads_used} of ${o.uploads_allowed} tests left this month. Clear, flat photos in good light work best.</p>
       <div class="form">
-        <div class="row2"><label class="field">Subject<select id="ck-sub">${opts}<option value="other">Another subject…</option></select></label>
+        ${practice ? "" : `<div class="row2"><label class="field">Subject<select id="ck-sub">${opts}<option value="other">Another subject…</option></select></label>
           <label class="field" id="ck-other-w" hidden>Subject name<input id="ck-other" maxlength="40"></label></div>
         <div class="drop-zone"><label class="field">1. Question paper <small>1 to 12 photos, in order</small><input id="ck-q" type="file" accept="image/*" multiple></label></div>
-        <div class="drop-zone"><label class="field">2. Answer key or model answers <small>optional; marking follows them closely</small><input id="ck-k" type="file" accept="image/*" multiple></label></div>
-        <div class="drop-zone"><label class="field">3. ${esc(o.display_name)}'s answer pages <small>1 to 24 photos, in order</small><input id="ck-c" type="file" accept="image/*" multiple></label></div>
+        <div class="drop-zone"><label class="field">2. Answer key or model answers <small>optional; marking follows them closely</small><input id="ck-k" type="file" accept="image/*" multiple></label></div>`}
+        <div class="drop-zone"><label class="field">${practice ? "" : "3. "}${esc(o.display_name)}'s answer pages <small>1 to 24 photos, in order</small><input id="ck-c" type="file" accept="image/*" multiple></label></div>
         <div class="progress" id="ck-bar" hidden><i></i></div>
         <p><button class="btn scan" id="ck-go">${icon("upload")}Send for checking</button></p>
         <p class="muted" style="font-size:14px">Flairbary reads the paper, works out the marks for each question (objective questions on the answer only, sums on their steps, written answers on their ideas) and checks every page twice.</p></div>`);
-    $("#ck-sub", d).addEventListener("change", (e) => ($("#ck-other-w", d).hidden = e.target.value !== "other"));
+    if (!practice) $("#ck-sub", d).addEventListener("change", (e) => ($("#ck-other-w", d).hidden = e.target.value !== "other"));
     $("#ck-go", d).addEventListener("click", async (e) => {
-      const q = [...$("#ck-q", d).files], k = [...$("#ck-k", d).files], c = [...$("#ck-c", d).files];
-      if (!q.length) return toast("Add the photos of the question paper.", true);
+      const files = (id) => ($(id, d) ? [...$(id, d).files] : []);
+      const q = files("#ck-q"), k = files("#ck-k"), c = files("#ck-c");
+      if (!practice && !q.length) return toast("Add the photos of the question paper.", true);
       if (!c.length) return toast(`Add the photos of ${o.display_name}'s answers.`, true);
       if (q.length > 12 || k.length > 12 || c.length > 24) return toast("Too many photos: up to 12 of the paper and key, 24 of the answers.", true);
-      const sv = $("#ck-sub", d).value;
-      const subject = sv === "other" ? $("#ck-other", d).value.trim() : sv;
-      if (!subject) return toast("Type the subject.", true);
+      const sv = practice ? "" : $("#ck-sub", d).value;
+      const subject = practice ? "" : sv === "other" ? $("#ck-other", d).value.trim() : sv;
+      if (!practice && !subject) return toast("Type the subject.", true);
       const btn = e.currentTarget;
       btn.disabled = true;
       const bar = $("#ck-bar", d);
       bar.hidden = false;
       try {
-        const r = await api("p_upload_new", { student_id: o.id, subject, question_pages: q.length, key_pages: k.length, copy_pages: c.length });
+        const r = await api("p_upload_new", practice ? { student_id: o.id, paper_id: practice.paper_id, copy_pages: c.length }
+          : { student_id: o.id, subject, question_pages: q.length, key_pages: k.length, copy_pages: c.length });
         const jobs = [...q.map((f, i) => [f, r.question_urls[i]]), ...k.map((f, i) => [f, r.key_urls[i]]), ...c.map((f, i) => [f, r.copy_urls[i]])];
         let n = 0;
         const next = async () => { while (jobs.length) { const [f, url] = jobs.shift(); await putPhoto(url, await shrinkPhoto(f)); $("i", bar).style.width = `${Math.round((++n / (q.length + k.length + c.length)) * 100)}%`; } };
@@ -253,6 +273,48 @@
       }
     });
   }
+  /** A practice paper: choose the subject (and a chapter), print it, then check the answers. */
+  function practiceDrawer(o, view) {
+    const opts = Object.entries(FB.SUBJECTS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+    const d = FB.drawer(`A practice paper for ${esc(o.display_name)}`, `
+      <p class="muted">A 20-mark paper in the board's pattern: objective questions, short answers and a longer one. Print it, let ${esc(o.display_name)} write it, then send the answer pages to check. Checking it counts as one of this month's tests.</p>
+      <div class="form"><div class="row2"><label class="field">Subject<select id="pp-sub">${opts}</select></label>
+        <label class="field">Chapter <small>optional</small><input id="pp-ch" maxlength="80" placeholder="e.g. Light"></label></div>
+        <p><button class="btn" id="pp-go">Get the paper</button></p></div><div id="pp-out"></div>`);
+    $("#pp-go", d).addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spin" style="border-color:rgba(255,255,255,.4);border-top-color:#fff"></span>Getting the paper…`;
+      try {
+        const r = await api("p_practice", { student_id: o.id, subject: $("#pp-sub", d).value, chapter: $("#pp-ch", d).value.trim() });
+        $(".form", d).hidden = true;
+        $("#pp-out", d).innerHTML = `<section class="sheet practice-paper"><header><h2>${esc(r.title)}</h2><span class="side-note">${r.total} marks</span></header>
+          <ol class="pp-q">${r.questions.map((q) => `<li><span>${esc(q.text)}</span><b>${q.max}</b></li>`).join("")}</ol></section>
+          <p style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ghost" id="pp-print">Print the paper</button><button class="btn scan" id="pp-check">${icon("camera")}Check the answers</button></p>`;
+        $("#pp-print", d).addEventListener("click", () => printPaper(r, o));
+        $("#pp-check", d).addEventListener("click", () => { FB.closeDrawer(); checkDrawer(o, view, r); });
+      } catch (err) {
+        if (err.message !== "signin") toast(err.message, true);
+        btn.disabled = false;
+        btn.textContent = "Get the paper";
+      }
+    });
+  }
+  function printPaper(r, o) {
+    const w = window.open("", "_blank");
+    if (!w) return toast("Allow pop-ups to print the paper.", true);
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(r.title)}</title><style>
+      body{font-family:Mukta,Arial,sans-serif;margin:32px 40px;color:#111;font-size:15px;line-height:1.5}h1{font-size:20px;margin:0 0 4px}
+      .meta{display:flex;justify-content:space-between;border-bottom:1.5px solid #111;padding-bottom:6px;margin-bottom:14px}
+      ol{padding-left:22px}li{margin-bottom:12px}li b{float:right;margin-left:12px}</style></head><body>
+      <h1>${esc(r.title)}</h1><div class="meta"><span>Name: ${esc(o.display_name)}</span><span>Total marks: ${r.total}</span></div>
+      <ol>${r.questions.map((q) => `<li><b>[${q.max}]</b>${esc(q.text)}</li>`).join("")}</ol>
+      <p style="margin-top:28px;font-size:12px;color:#555">Flairbary practice paper · flairbary.in</p></body></html>`);
+    w.document.close();
+    w.focus();
+    w.print();
+  }
+
   async function shrinkPhoto(file) {
     let bmp;
     try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch { throw new Error(`Couldn't open ${file.name}. Use JPG or PNG photos.`); }
@@ -270,6 +332,7 @@
 
   async function copyDrawer(copyId) {
     const d = FB.drawer("Test", `<div class="loading"><span class="spin"></span>Loading…</div>`);
+    d.classList.add("wide");
     let r;
     try { r = await api("p_copy", { copy_id: copyId }); } catch (e) { $(".body", d).innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
     $("h2", d).textContent = `${subjectName(r.subject)} test`;
@@ -277,9 +340,13 @@
     $(".body", d).innerHTML = pct == null ? `<div class="wait"><span class="spin"></span>${esc(statusWord(r.status))}… marks come back in a few minutes.</div>`
       : `<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">${FB.redmark(`${r.total}/${r.max_total}`, `${pct}% · ${dt(r.created_at)}`, "")}
           <div style="display:grid;gap:8px">${r.weakest_topic ? `<span class="chip mango">Needs practice: ${esc(r.weakest_topic)}</span>` : ""}</div></div>
+        ${r.pages && r.pages.length ? `<section class="sheet"><header><h2>Corrections on the copy</h2><span class="side-note">tap a page to zoom</span></header>${FB.redpen(r.pages, r.pens)}</section>` : r.download ? `<p><a class="btn ghost small" href="${esc(r.download)}">Download the corrected copy (PDF)</a></p>` : ""}
         <section class="sheet"><header><h2>Question by question</h2></header><div class="marks">${r.marks.map((m) => `<div class="mk${m.unsure ? " flag" : ""}">
-          <span class="q">Q${esc(String(m.q).replace(/^q/i, ""))}</span><div>${m.question ? `<p style="color:var(--sea)">${esc(m.question)}</p>` : ""}<p>${esc(m.lost || m.good || "")}${m.unsure ? ` <b style="color:#b42323">(handwriting unclear: this mark may change)</b>` : ""}</p></div>
+          <span class="q">Q${esc(String(m.q).replace(/^q/i, ""))}</span><div>${m.question ? `<p style="color:var(--sea)">${esc(m.question)}</p>` : ""}<p>${esc(m.lost || m.good || "")}${m.kind && FB.KINDS[m.kind] ? `<span class="kind">${esc(FB.KINDS[m.kind])}</span>` : ""}${m.unsure ? ` <b style="color:#b42323">(handwriting unclear: this mark may change)</b>` : ""}</p>
+          ${FB.steps(m.steps)}
+          ${m.needed && m.needed.length ? `<p class="muted" style="margin:8px 0 0;font-size:14px"><b>A full-mark answer needed:</b></p><ul class="needed">${m.needed.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div>
           <span class="m${m.awarded === m.max ? " full" : ""}">${m.awarded}/${m.max}</span></div>`).join("")}</div></section>
+        ${r.presentation_tip ? `<div class="notice"><p><b>Presentation:</b> ${esc(r.presentation_tip)}</p></div>` : ""}
         ${r.practice.length ? `<section class="sheet"><header><h2>Practice for this week</h2></header><ol style="margin:0;padding-left:20px">${r.practice.map((q) => `<li style="margin-bottom:6px">${esc(q)}</li>`).join("")}</ol></section>` : ""}`;
   }
 
@@ -313,12 +380,18 @@
         const kid = kids.find((x) => (checksOf(x) || {}).id === ck.dataset.check);
         return checkDrawer(kid ? checksOf(kid) : null, view);
       }
+      const pr = t.closest("[data-practice]");
+      if (pr) {
+        const kid = kids.find((x) => (checksOf(x) || {}).id === pr.dataset.practice);
+        if (kid) practiceDrawer(checksOf(kid), view);
+        return;
+      }
       const ad = t.closest("[data-addon]");
       if (ad) {
         const r = await act("p_addon_request", { student_id: ad.dataset.addon });
         if (r) {
-          FB.drawer("25 more tests a month", `<p>Thank you. We'll send you the payment link for the add-on (₹${(r.amount_paise / 100).toLocaleString("en-IN")} a month) on WhatsApp or email, usually within a few hours. It starts as soon as it's paid.</p>
-            <p><a class="btn" href="${waLink("I'd like the 25 tests a month add-on for my child")}" target="_blank" rel="noopener">${icon("wa")}Message us now</a></p>`);
+          FB.drawer("20 more tests a month", `<p>Thank you. We'll send you the payment link for the add-on (₹${(r.amount_paise / 100).toLocaleString("en-IN")} a month) on WhatsApp or email, usually within a few hours. It starts as soon as it's paid.</p>
+            <p><a class="btn" href="${waLink("I'd like the 20 tests a month add-on for my child")}" target="_blank" rel="noopener">${icon("wa")}Message us now</a></p>`);
           parentToday(view);
         }
         return;

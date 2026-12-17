@@ -152,7 +152,7 @@
         <summary><span class="roll">${esc(row.roll)}</span><span>${esc(row.name || "")} ${status(row)}</span>
           <span class="score">${row.total !== null ? `${row.total}/${row.max_total}` : ""}</span></summary>
         ${row.marks.map((m) => `<div class="q${m.flagged ? " flagged" : ""}"><b>Q${esc(m.q)}</b><span class="m">${m.awarded}/${m.max}</span>
-          <div>${m.good ? `✓ ${esc(m.good)}<br>` : ""}${m.lost ? `<span class="muted">Lost: ${esc(m.lost)}</span>` : ""}
+          <div>${m.good ? `✓ ${esc(m.good)}<br>` : ""}${m.lost ? `<span class="muted">Lost: ${esc(m.lost)}</span>` : ""}${m.steps && m.steps.length ? `<br><small class="muted">${m.steps.map((x) => `${x.awarded >= x.max ? "✓" : x.awarded > 0 ? "½" : "✗"} ${esc(x.step)} ${esc(x.awarded)}/${esc(x.max)}`).join(" · ")}</small>` : ""}
           ${m.flagged ? `<div class="muted">⚠️ ${esc(m.why || "Please check this answer")}</div>` : ""}
           ${m.flagged ? "" : `<button class="edit" data-edit>Change marks</button>`}
           <div class="fix"${m.flagged ? "" : " hidden"}><input type="number" min="0" max="${m.max}" step="0.5" value="${m.awarded}" aria-label="Marks for Q${esc(m.q)}">
@@ -307,6 +307,18 @@
     }
   });
 
+  /** One photo with the red-pen marks over it: a tick on full marks, a circle with the marks and a note where marks were lost. */
+  function redpenPage(u, i, pens) {
+    const pct = (v) => `${(v / 10).toFixed(2)}%`;
+    const mine = pens.filter((p) => p.page === i + 1).map((p) => {
+      const [t, l, b, r] = p.box;
+      if (p.ok) return `<span class="rp-tick" style="top:${pct(t)};left:min(${pct(r)},92%)">✓</span>`;
+      return `<span class="rp-ring" style="top:${pct(t)};left:${pct(l)};width:${pct(r - l)};height:${pct(b - t)}"></span>
+        <span class="rp-score" style="top:${pct(t)};left:min(${pct(r)},86%)">${esc(p.awarded)}/${esc(p.max)}</span>`;
+    }).join("");
+    return `<figure class="rp"><a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Page ${i + 1}" loading="lazy"></a>${mine}</figure>`;
+  }
+
   $("#results").addEventListener("click", async (e) => {
     const d = e.target.closest("details.copy");
     if (!d) return;
@@ -330,7 +342,7 @@
       load();
     } else if (e.target.closest("[data-pages]")) {
       const r = await act("copy_pages", { copy_id: copyId }, null);
-      d.querySelector(".pages").innerHTML = r.pages.map((u, i) => `<img src="${esc(u)}" alt="Page ${i + 1}" loading="lazy">`).join("");
+      d.querySelector(".pages").innerHTML = r.pages.map((u, i) => redpenPage(u, i, r.pens || [])).join("");
     }
   });
 

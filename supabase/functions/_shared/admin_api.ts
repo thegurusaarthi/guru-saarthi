@@ -542,7 +542,7 @@ export async function adminAction(token: string, action: string, b: Record<strin
       return { ok: true };
     }
     case "addon_give": {
-      // The parents' add-on (25 more tests a month) for 30 days, from today or from the end of the current one.
+      // The parents' add-on (20 more tests a month) for 30 days, from today or from the end of the current one.
       const rid = id(b.id, "request");
       const r = must(
         await db.from("plan_requests").select("parent_id, student_id, plan").eq("id", rid).maybeSingle(),

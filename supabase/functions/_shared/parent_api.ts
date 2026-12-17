@@ -5,6 +5,8 @@
 // never one a teacher or school made, so signing up shows no other child's marks. Joining a class happens only
 // through the class's join link, or through a link request that Flairbary approves after checking with the class.
 
+import { givePractice, type MakePractice, type PracticeBank } from "./practice_papers.ts";
+import { pensFor } from "./redpen.ts";
 import type { Accounts } from "./accounts.ts";
 import { monthStartIST, PARENT_UPLOADS, parentUploads, PLANS, TESTS_ADDON } from "./billing.ts";
 import { hashPassword } from "./passwords.ts";
@@ -107,6 +109,11 @@ export interface ParentDeps {
   ip: string;
   /** Emails (confirming the address after sign-up). */
   mail?: { send?: SendMail; siteUrl: string };
+  /** Practice papers: the shared bank, and Paper Maker to write a new one when the bank has none left. */
+  bank?: PracticeBank;
+  makePractice?: MakePractice;
+  /** A download link for a kept copy (the PDF with the red-pen marks drawn in). */
+  fileLink?: (fileId: string, name: string) => Promise<string>;
 }
 
 export const MAX_PAGES = 12;
@@ -288,7 +295,7 @@ export async function ownSide(contactId: string, d: ParentDeps) {
   };
 }
 
-/** The parent asks for the ₹49 add-on (25 more tests a month) for a child on a paid plan. */
+/** The parent asks for the ₹49 add-on (20 more tests a month) for a child on a paid plan. */
 export async function addonRequest(contactId: string, b: Record<string, unknown>, d: ParentDeps) {
   const parent = await parentOf(contactId, d);
   const kid = await checkable(parent.id, b.student_id, d);
@@ -350,18 +357,29 @@ export async function uploadNew(contactId: string, b: Record<string, unknown>, d
       { code: "tests_used" },
     );
   }
-  const q = Math.round(Number(b.question_pages));
-  const key = Math.round(Number(b.key_pages) || 0);
+  // A practice paper (or another paper of the parent's with its marking scheme): only the answer pages are needed.
+  const given = b.paper_id ? await d.repo.getPaper(String(b.paper_id)) : null;
+  if (b.paper_id && (!given || given.parent_id !== parent.id || !given.scheme?.length)) {
+    throw new AuthError(404, "No such paper.");
+  }
+  const q = given ? 0 : Math.round(Number(b.question_pages));
+  const key = given ? 0 : Math.round(Number(b.key_pages) || 0);
   const pages = Math.round(Number(b.copy_pages));
-  if (!(q >= 1 && q <= MAX_PAGES)) throw new AuthError(400, `Add 1 to ${MAX_PAGES} photos of the question paper.`);
+  if (!given && !(q >= 1 && q <= MAX_PAGES)) {
+    throw new AuthError(400, `Add 1 to ${MAX_PAGES} photos of the question paper.`);
+  }
   if (!(key >= 0 && key <= MAX_PAGES)) throw new AuthError(400, `Up to ${MAX_PAGES} photos of the answer key.`);
   if (!(pages >= 1 && pages <= MAX_COPY_PAGES)) {
     throw new AuthError(400, `Add 1 to ${MAX_COPY_PAGES} photos of your child's answers.`);
   }
-  const subject = SUBJECTS.includes(String(b.subject) as Subject) ? String(b.subject) as Subject : null;
-  const subjectName = subject ? null : str(b.subject, 40);
+  const subject = given
+    ? given.subject
+    : SUBJECTS.includes(String(b.subject) as Subject)
+    ? String(b.subject) as Subject
+    : null;
+  const subjectName = given ? given.subject_name ?? null : subject ? null : str(b.subject, 40);
   if (!subject && !subjectName) throw new AuthError(400, "Choose the subject.");
-  const paper = await d.parents.createPaper(parent.id, {
+  const paper = given ?? await d.parents.createPaper(parent.id, {
     board: k.board,
     standard: k.standard,
     subject,
@@ -370,8 +388,8 @@ export async function uploadNew(contactId: string, b: Record<string, unknown>, d
   const base = `p/${parent.id}/${paper.id}`;
   const qPaths = Array.from({ length: q }, (_, i) => `${base}/q${i + 1}.jpg`);
   const kPaths = Array.from({ length: key }, (_, i) => `${base}/k${i + 1}.jpg`);
-  const cPaths = Array.from({ length: pages }, (_, i) => `${base}/c${i + 1}.jpg`);
-  await d.repo.updatePaper(paper.id, { question_image_paths: qPaths, key_image_paths: kPaths });
+  const cPaths = Array.from({ length: pages }, (_, i) => `${base}/c${Date.now().toString(36)}-${i + 1}.jpg`);
+  if (!given) await d.repo.updatePaper(paper.id, { question_image_paths: qPaths, key_image_paths: kPaths });
   const contact = await d.repo.getContact(contactId);
   const copy = await d.repo.createCopy({
     uploaded_by: contactId,
@@ -411,9 +429,42 @@ export async function uploadReady(contactId: string, b: Record<string, unknown>,
     throw new AuthError(402, "This month's tests are used.");
   }
   await d.repo.updateCopy(copy.id, { status: "queued", quota_scope: scope, priority: "instant" });
-  await d.repo.enqueue("draft_scheme", { paper_id: paper.id });
-  await d.repo.enqueue("mark_copy", { copy_id: copy.id, instant: true }, 20);
+  if (paper.scheme?.length) {
+    // A practice paper: the marking scheme is already there.
+    await d.repo.enqueue("mark_copy", { copy_id: copy.id, instant: true });
+  } else {
+    await d.repo.enqueue("draft_scheme", { paper_id: paper.id });
+    await d.repo.enqueue("mark_copy", { copy_id: copy.id, instant: true }, 20);
+  }
   return { ok: true };
+}
+
+/** A practice paper for a child on a paid plan (checking it later counts in the month's tests). */
+export async function practicePaper(contactId: string, b: Record<string, unknown>, d: ParentDeps) {
+  const parent = await parentOf(contactId, d);
+  const kid = await checkable(parent.id, b.student_id, d);
+  const c = await testCount(parent.id, kid, d);
+  if (!c.plan) throw new AuthError(402, "Practice papers are part of the plans. Choose a plan first.");
+  if (!d.bank) throw new AuthError(503, "Practice papers aren't available right now.");
+  const own = (await d.parents.ownChildren(parent.id)).find((x) => x.id === kid.id);
+  const out = await givePractice(
+    {
+      id: kid.id,
+      board: kid.board,
+      standard: kid.standard,
+      medium: (own as { medium?: string | null } | undefined)?.medium ?? null,
+    },
+    parent.id,
+    b,
+    {
+      bank: d.bank,
+      make: d.makePractice,
+      now: d.now,
+      createPaper: (f) => d.parents.createPaper(parent.id, f),
+      updatePaper: (id, patch) => d.repo.updatePaper(id, patch as never),
+    },
+  );
+  return { ...out, tests_left: Math.max(0, c.allowed - c.used) };
 }
 
 /** One checked copy of the parent's child (their own upload, or from the child's class when the plan covers it). */
@@ -429,6 +480,13 @@ export async function copyDetail(contactId: string, b: Record<string, unknown>, 
     throw new AuthError(402, "Question-by-question marks are part of the plans.");
   }
   const byQ = new Map((paper?.scheme ?? []).map((s) => [s.q, s]));
+  // The photos with red-pen marks, while the photos are still here (a day after checking they become a PDF).
+  const pens = pensFor(copy.reading_a, copy.result);
+  const pages = pens.length && copy.page_paths.length ? await d.scans.viewUrls(copy.page_paths, 1800) : [];
+  const kept = copy as { drive_file_id?: string | null; drive_name?: string | null };
+  const download = !pages.length && kept.drive_file_id && d.fileLink
+    ? await d.fileLink(kept.drive_file_id, kept.drive_name ?? "copy.pdf")
+    : null;
   return {
     subject: copy.subject_name ?? copy.subject ?? paper?.subject_name ?? paper?.subject ?? null,
     status: copy.status,
@@ -437,6 +495,10 @@ export async function copyDetail(contactId: string, b: Record<string, unknown>, 
     created_at: copy.created_at ?? null,
     weakest_topic: copy.result?.weakest_topic ?? null,
     practice: copy.result?.practice_questions ?? [],
+    presentation_tip: copy.result?.presentation_tip ?? "",
+    pages,
+    pens: pages.length ? pens : [],
+    download,
     marks: (copy.result?.marks ?? []).filter((m) => m.counted !== false).map((m) => ({
       q: m.q,
       question: byQ.get(m.q)?.question ?? null,
@@ -445,6 +507,10 @@ export async function copyDetail(contactId: string, b: Record<string, unknown>, 
       lost: m.lost,
       good: m.good,
       unsure: m.needs_teacher,
+      steps: m.steps ?? null,
+      kind: m.kind ?? null,
+      // What a full-mark answer needed: shown for the parent's own papers (a class's key stays with the teacher).
+      needed: own && m.awarded < m.max ? (byQ.get(m.q)?.points ?? []).slice(0, 6) : [],
     })),
   };
 }

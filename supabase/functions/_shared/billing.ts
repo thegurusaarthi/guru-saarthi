@@ -175,15 +175,16 @@ export const PARENT_UPLOADS: Record<string, number> = {
   d_yearly: 10,
 };
 /**
- * Add-on for a child on a paid plan: 25 more tests a month for ₹49 a month. No commission is paid on it (each test
- * costs about ₹1.65 to read and check, so 25 tests cost about ₹41).
+ * Add-on for a child on a paid plan: 20 more tests a month for ₹49 a month (25 until 17 Dec 2026). No commission is
+ * paid on it (each test costs about ₹1.65 to read and check, plus about ₹0.15 for the step marks and red pen, so
+ * 20 tests cost about ₹36).
  */
 export const TESTS_ADDON = {
   code: "tests25",
   paise: 4900,
-  tests: 25,
+  tests: 20,
   days: 30,
-  label: "25 more tests a month",
+  label: "20 more tests a month",
 } as const;
 export const parentUploads = (plan: string | null | undefined, addonUntil?: string | null, now?: Date) =>
   plan ? (PARENT_UPLOADS[plan] ?? 0) + (addonUntil && now && new Date(addonUntil) > now ? TESTS_ADDON.tests : 0) : 0;

@@ -279,9 +279,33 @@
       <span class="score">${esc(value)}<small>${esc(small)}</small></span><span class="cap">${esc(cap)}</span></div>`;
   }
 
+  // ---------- red-pen corrections on the photos of a copy ----------
+  const KINDS = { concept: "Idea missing or wrong", steps: "Step missing", calculation: "Calculation slip", units: "Unit or notation",
+    incomplete: "Answer left short", language: "Spelling or grammar", presentation: "Diagram or presentation" };
+  /** Photos with a red tick for full marks, and a circle with the marks and what was missing elsewhere. */
+  function redpen(pages, pens) {
+    if (!pages || !pages.length) return "";
+    const pct = (v) => `${(v / 10).toFixed(2)}%`;
+    return `<div class="rp-pages">${pages.map((u, i) => {
+      const mine = (pens || []).filter((p) => p.page === i + 1);
+      return `<figure class="rp"><img src="${esc(u)}" alt="Page ${i + 1}" loading="lazy">${mine.map((p) => {
+        const [t, l, b, r] = p.box;
+        if (p.ok) return `<span class="rp-tick" style="top:${pct(t)};left:min(${pct(r)},92%)" title="Q${esc(p.q)}: full marks">✓</span>`;
+        return `<span class="rp-ring" style="top:${pct(t)};left:${pct(l)};width:${pct(r - l)};height:${pct(b - t)}"></span>
+          <span class="rp-score" style="top:${pct(t)};left:min(${pct(r)},86%)">${esc(p.awarded)}/${esc(p.max)}</span>
+          ${p.note ? `<span class="rp-note" style="top:min(${pct(b)},92%);left:${pct(Math.min(l, 600))}">${esc(p.note)}</span>` : ""}`;
+      }).join("")}<figcaption>Page ${i + 1}</figcaption></figure>`;
+    }).join("")}</div>`;
+  }
+  /** One question's marks step by step: ✓ or ✗, what the step was, and its marks. */
+  function steps(list) {
+    if (!list || !list.length) return "";
+    return `<ol class="steps-list">${list.map((s) => `<li class="${s.awarded >= s.max ? "ok" : s.awarded > 0 ? "part" : "no"}"><span>${s.awarded >= s.max ? "✓" : s.awarded > 0 ? "½" : "✗"}</span>${esc(s.step)}<b>${esc(s.awarded)}/${esc(s.max)}</b></li>`).join("")}</ol>`;
+  }
+
   // ---------- frame and routing ----------
   const FB = {
-    $, $$, esc, api, act, toast, tip, untip, tips, drawer, closeDrawer, chart, redmark, icon, col, tcol, n, tint, dt, plural, initials, greet,
+    $, $$, esc, api, act, toast, tip, untip, tips, drawer, closeDrawer, chart, redmark, icon, col, tcol, n, tint, dt, plural, initials, greet, redpen, steps, KINDS,
     SUBJECTS, subjectName, BOARDS, views: {}, me: null, role: null,
     /** Header of the current view. */
     head(title, sub = "", acts = "") {

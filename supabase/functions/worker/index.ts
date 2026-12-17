@@ -1,6 +1,7 @@
 // Job worker, called every minute by pg_cron. Claims a few jobs and runs them.
 // Each run stays well under the Edge Function wall-clock limit.
 
+import { pensFor } from "../_shared/redpen.ts";
 import { env, services } from "../_shared/env.ts";
 import { runJob } from "../_shared/jobs.ts";
 import { archiveCopies, copyFileName } from "../_shared/archive.ts";
@@ -58,6 +59,10 @@ Deno.serve(async (req) => {
       },
       drive: s.drive,
       nameOf: (id) => copyFileName(s.repo, id, (x) => subjectName("en", x as Subject)),
+      pensOf: async (id) => {
+        const c = await s.repo.getCopy(id);
+        return pensFor(c?.reading_a ?? null, c?.result ?? null);
+      },
       update: async (id, patch) => {
         const { error: e } = await s.db.from("copies").update(patch).eq("id", id);
         if (e) throw new Error(e.message);

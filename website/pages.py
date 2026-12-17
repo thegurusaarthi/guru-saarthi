@@ -303,8 +303,11 @@ FEATURES = [
          what="Free: total marks and the one topic that needs practice, on WhatsApp at 6 pm the day after the test. Plans: the full report within minutes of checking.",
          helps="You hear about a weak topic while it is still being taught, not months later in the report card."),
     dict(icon=F_REPORT, title="Full report after every test", plans=["four", "all", "year"],
-         what="Each question: marks given, where marks were lost and why, in plain words. The first full report is free for every child.",
+         what="Each question: marks given, where marks were lost and why, in plain words. Sums and long answers that lost marks show the marks step by step, and every lost mark is named by the kind of mistake: a missing unit, a skipped step, a calculation slip, an answer left short. You also get one tip on presentation. The first full report is free for every child.",
          helps="Your child stops repeating the same mistakes, because they can see exactly which step or word cost the marks."),
+    dict(icon=F_CHECK, title="Corrections on the copy", plans=["four", "all", "year"],
+         what="See the answer pages the way a good teacher hands them back: a tick on full-mark answers, and a red circle with the marks and a short note where marks were lost. The corrected copy is kept as a PDF you can download.",
+         helps="Your child sees the mistake on their own handwriting, which sticks far better than a list of marks."),
     dict(icon=F_VOICE, title="Voice note in your language", plans=["four", "all", "year"],
          what="A 1–2 minute voice note with each report, in Marathi, Hindi, English, Gujarati or Urdu, plus up to 3 study-helper voice answers a day.",
          helps="Grandparents and parents who prefer listening can follow along, and children often listen to it themselves before revising."),
@@ -324,11 +327,14 @@ FEATURES = [
          what="A private page with your child's marks over time, subject by subject, and the topics that keep coming back.",
          helps="You can see whether the extra practice is working, and talk to the teacher with facts, not feelings."),
     dict(icon=F_TARGET, title="Weak-topic tracking", plans=["four", "all", "year"],
-         what="Flairbary remembers every weak topic and tells you when it repeats across tests.",
+         what="Flairbary remembers every weak topic and tells you when it repeats across tests. Your page also adds up the marks lost to each kind of mistake over the last 30 days, with one thing to ask your child to do about the biggest one.",
          helps="Repeated weak topics are where a few focused hours make the biggest difference to the final result."),
     dict(icon=F_UPLOAD, title="Check tests yourself", plans=["four", "all", "year"],
-         what="Photograph the question paper, the answer key if you have it, and your child's answer pages on flairbary.in, and they are marked question by question within minutes. Basic: 4 tests a month. Complete and Yearly: 10. Need more? Add 25 tests a month for ₹49.",
-         helps="Works for any test, whether or not the school or tuition class uses Flairbary: tests that come home with just a total now come with a full explanation."),
+         what="Photograph the question paper, the answer key if you have it, and your child's answer pages on flairbary.in, and they are marked question by question within minutes. Basic: 4 tests a month. Complete and Yearly: 10. Need more? Add 20 tests a month for ₹49.",
+         helps="Works for any test, whether or not the school or tuition class uses Flairbary: tests that come home with just a total now come with a full explanation, including the points a full-mark answer needed."),
+    dict(icon=F_PRACTICE, title="Practice papers to print", plans=["four", "all", "year"],
+         what="A 20-mark paper in the board's pattern for the subject and chapter you choose: objective questions, short answers and a longer one. Print it, let your child write it, then photograph the answer pages and it is checked like any other test (it counts as one of your monthly tests). Up to 3 a day, and your child never gets the same paper twice.",
+         helps="Real exam practice at home whenever you want it, with the same careful checking as a class test."),
     dict(icon=F_BOX, title="Copies kept for the school year", plans=["four", "all", "year"],
          what="Optional: keep every checked copy until the end of the academic year instead of deleting photos after 30 days.",
          helps="Before final exams, your child can revise from their own mistakes of the whole year."),
@@ -409,7 +415,7 @@ def plans_data(B: dict) -> dict:
 def plan_card(key: str, ribbon: str = "", best: bool = False) -> str:
     feats = {
         "free": ["Every copy checked", "Marks and weak topic, next evening", "First full report free"],
-        "four": ["Full report within minutes", "Check 4 tests a month yourself", "Voice notes and study helper", "Practice every evening", "Live progress page"],
+        "four": ["Full report within minutes", "Corrections on the copy", "Check 4 tests a month yourself", "Voice notes and study helper", "Evening practice and practice papers"],
         "all": ["Everything in Basic", "Every subject", "Check 10 tests a month yourself"],
         "year": ["Everything in Complete", "12 months, one payment", "Biggest saving"],
     }[key]
@@ -432,8 +438,11 @@ def parents(B: dict) -> str:
         ("Revision before logged tests", "n", "y", "y", "y"),
         ("Live progress page", "n", "y", "y", "y"),
         ("Subjects", "n", "Any 4", "All", "All"),
+        ("Corrections on the copy", "n", "y", "y", "y"),
+        ("Step marks and the kind of each mistake", "n", "y", "y", "y"),
         ("Tests you check yourself", "n", "4 a month", "10 a month", "10 a month"),
-        ("25 more tests a month (add-on, ₹49 a month)", "n", "y", "y", "y"),
+        ("Practice papers to print", "n", "y", "y", "y"),
+        ("20 more tests a month (add-on, ₹49 a month)", "n", "y", "y", "y"),
         ("Copies kept for the school year", "n", "y", "y", "y"),
     ]
 
@@ -484,7 +493,7 @@ def parents(B: dict) -> str:
       <p class="lead">Create an account on the website, add your child, and photograph any test: the question paper, the answer key if you have one,
       and your child's answer pages. Flairbary reads the paper, knows an MCQ from a sum from a long answer, and marks each question the way a board
       examiner would, usually within minutes.</p>
-      <p class="lead">Basic: 4 tests a month. Complete and Yearly: 10. Need more? Add 25 tests a month for ₹49 a month. If your child's school or tuition class joins Flairbary later, you can link your
+      <p class="lead">Basic: 4 tests a month. Complete and Yearly: 10. Need more? Add 20 tests a month for ₹49 a month. If your child's school or tuition class joins Flairbary later, you can link your
       account to it; we check with the class first, and your plan carries on.</p>
       <a class="btn" href="login.html#parent">Create a parent account</a></div>
     <div class="card reveal" data-tilt="6"><h3>What you send</h3><ol style="margin:0;padding-left:20px;line-height:1.8">
@@ -630,6 +639,13 @@ def teachers(B: dict) -> str:
         <g><rect x="100" y="72" width="140" height="16" rx="8" fill="#1cc6d8"/><rect x="100" y="106" width="200" height="16" rx="8" fill="#1cc6d8"/>
         <rect x="100" y="140" width="60" height="16" rx="8" fill="#ffb21e"/><rect x="100" y="174" width="56" height="16" rx="8" fill="#de3b3b"/></g>
         <path d="M262 186 l8 8 l18 -20" fill="none" stroke="#de3b3b" stroke-width="3" stroke-linecap="round"/></svg></div></div>
+    <div class="fblock reveal"><div><h2>No time to scan? Let students send their own copies</h2>
+      <p class="lead">Turn on a test code for any paper. Share one message in the class WhatsApp group, and families send photos of the
+      answer pages with the code, from the WhatsApp number linked to your class on Flairbary. Every copy lands in your result sheet, marked like the ones you scan.</p>
+      <ul class="ticks"><li>A 6-digit code, open for 7 days, that you can close at any time</li><li>Only families of students on your roll list can send, one copy per student</li>
+      <li>Copies count in your monthly checks, like scanned ones</li></ul></div>
+      <div class="fart water" style="display:block"><div class="report-card" style="width:100%;max-width:360px"><div class="r-title">Class WhatsApp group</div>
+        <p style="margin:0">Please send photos of your answer pages for this test to Flairbary on WhatsApp. On the first page, write the caption: <b>test 496150</b>. Send the pages in order, then send: <b>done</b></p></div></div></div>
     <div class="fblock reveal"><div><h2>Teacher Pro</h2>
       <ul class="ticks"><li>Up to 1,000 copies a month for students without a plan</li><li>Your own logo on every parent's report</li>
       <li>Subject-wise result sheet with detailed analysis and what to re-teach</li><li>Private dashboard with charts and suggestions, and its link by email every Monday</li></ul></div>
@@ -820,10 +836,12 @@ def about(B: dict) -> str:
 FAQ = [
     ("Parents", [
         ("Is it really free to have my child's copies checked?", "Yes. Every copy the teacher sends is checked for every student. Without a plan you get the marks and the topic to practise on WhatsApp at 6 pm the next day, and the first full report for each child is free."),
-        ("Can I use Flairbary if my child's school or tuition class doesn't?", "Yes. Create a parent account at <a href='login.html#parent'>flairbary.in</a>, add your child and choose a plan. Then photograph any test: the question paper, the answer key if you have it, and your child's answer pages. Basic includes 4 such tests a month; Complete and Yearly include 10. For ₹49 a month you can add 25 more."),
+        ("Can I use Flairbary if my child's school or tuition class doesn't?", "Yes. Create a parent account at <a href='login.html#parent'>flairbary.in</a>, add your child and choose a plan. Then photograph any test: the question paper, the answer key if you have it, and your child's answer pages. Basic includes 4 such tests a month; Complete and Yearly include 10. For ₹49 a month you can add 20 more."),
         ("I forgot my password. What do I do?", "On the <a href='login.html#forgot'>Sign in</a> page, choose “Forgot password?” and enter your email. We send a link to choose a new password, to the email you confirmed. If you used Flairbary on WhatsApp before signing up on the website, choose “First time on the website?” instead."),
         ("My child's class joined Flairbary after I signed up. Can I link it?", "Yes. On your child's page, enter the class code from the class's Flairbary join link and your child's roll number. We check with the class before linking. Your plan carries on as it is and also covers that class's copies."),
-        ("What does a plan add?", "The full report within minutes of checking, a voice note in your language, the study helper on WhatsApp, practice every evening at 9 pm, a weekly home mini-test, revision before logged tests, a live progress page and the option to keep copies for the school year. See <a href='parents.html'>parent plans</a>."),
+        ("What does a plan add?", "The full report within minutes of checking, with corrections drawn on the copy and step marks for sums and long answers, a voice note in your language, the study helper on WhatsApp, practice every evening at 9 pm, a weekly home mini-test, revision before logged tests, a live progress page, practice papers to print and the option to keep copies for the school year. See <a href='parents.html'>parent plans</a>."),
+        ("Can Flairbary read Marathi and Hindi answers, even in poor handwriting?", "Yes. Answers in Marathi, Hindi and English are read, including untidy handwriting. Each page is read twice; where the two readings disagree or a word can't be made out, that answer goes to the teacher (or, for your own tests, is shown as unsure) instead of being guessed."),
+        ("How do practice papers work?", "On a plan, choose “Get a practice paper” on your child's page, pick the subject and, if you like, a chapter. You get a 20-mark paper in the board's pattern to print. When your child has written it, choose “Check the answers” and photograph the answer pages. Checking it counts as one of your monthly tests."),
         ("Does my child have to write the exact words of the answer key?", "No. Answers in your child's own words get full marks when the idea is right and complete. Facts such as dates, names, numbers, units and formulas must be correct, and a teacher can mark a question that needs exact wording, such as a definition. Where it is unclear whether an answer shows the idea, the teacher checks it."),
         ("What do we get on days without a test?", "On a plan: at 9 pm, one question to ask your child and 3 short practice questions from chapters already taught; send your child's answers and they are checked. Once a week, send “mini test” for a 20-minute home test built around your child's own mistakes, checked straight away. To stop the 9 pm message, send “practice off”."),
         ("Which subjects are checked?", "Std 5 to 10: English, Hindi, Marathi, Sanskrit, Science, Maths, History and Geography. Std 11 and 12: the subjects of your stream, Science (Physics, Chemistry, Biology, Maths), Commerce (Accountancy, Economics, Organisation of Commerce, Secretarial Practice, Maths) or Arts (History, Geography, Political Science, Economics, Psychology, Sociology), plus languages. Degree colleges: the subjects of your course."),
@@ -838,6 +856,7 @@ FAQ = [
         ("What if a student forgets the roll number, or pages get mixed up?", "A copy or page Flairbary cannot place for certain is not guessed. It waits on your check-and-fix page with the reason, and one tap puts it with the right student. Copies already placed go for marking straight away."),
         ("What if the handwriting is hard to read?", "Each page is read twice. Where the readings disagree, or the answer is unclear, it comes to you to confirm before any report goes out."),
         ("Can I change a mark?", "Yes: reply “fix 12 q3 2 reason”. Flairbary remembers the reason and applies it to similar answers next time."),
+        ("Can students send their own copies?", "Yes. On the paper's Results tab, turn on “Let students send their own copies” and share the message in your class group. Families send photos of the answer pages to Flairbary on WhatsApp, from the number linked to your class, with the code as the caption on the first page, then send “done”. Only students on your roll list can be sent for, one copy each; the code works for 7 days and you can close it earlier. These copies count in your monthly checks."),
         ("Do students have to match my answer key word for word?", "No. Your key shows the points each answer needs; answers in the student's own words get the marks when the idea is right. Send “exact 3” (or tick Exact on the class page) for a question that needs exact wording, such as a definition."),
         ("What do parents' evening practice questions cover?", "Only chapters your class has done: chapters in your checked papers count by themselves, and you can add others with “taught maths Fractions”. Log a test with “test maths 20 dec Fractions” and parents on a plan get a short revision plan in the 5 days before."),
         ("What is in a lesson plan?", "A plan for one period (30 to 60 minutes) for the chapter you choose, tested or not: what to revise first, with your class's score on those topics; what students should be able to show by the end; steps to teach it; a board example; the mistakes to watch for (your own students' mistakes once the chapter has been tested); questions to ask the class; an activity; groups by score with roll numbers; and homework. It is the Lesson planner add-on. Send “lesson maths Fractions” on WhatsApp, or use it on your free trial's class page."),
@@ -852,7 +871,7 @@ FAQ = [
         ("Are these official marks?", "No. Reports are practice feedback for unit tests and internal tests, not official board or university marks."),
     ]),
     ("Privacy", [
-        ("How long are photos kept?", "30 days, then deleted. Parents on a plan can choose to keep them until the end of the academic year."),
+        ("How long are photos kept?", "Photos are deleted about a day after the copy is marked; the marks and the report stay. For a child on a plan, the corrected copy is kept as a PDF for 30 days, or until the end of the academic year if you choose. See the <a href='privacy.html'>Privacy Policy</a>."),
         ("Can I delete my data?", "Yes. Send “delete” on WhatsApp, or email us. See the <a href='privacy.html'>Privacy Policy</a>."),
     ]),
 ]

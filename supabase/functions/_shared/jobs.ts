@@ -387,6 +387,8 @@ async function jobMarkCopy(
     handwritingNotes: student?.handwriting_notes ?? [],
     teacherRules: teacher?.rules ?? [],
     checkRules: paper?.check_rules ?? teacher?.check_rules ?? null,
+    // Families on a plan, parents' own tests and free trials: red-pen positions, step marks, kinds of mistakes.
+    rich: copy.priority === "instant",
     findMemory: (item) =>
       repo.findSimilarCorrections(
         { board, standard, subject, question_type: item.type, question_text: item.question ?? "" },
@@ -449,6 +451,7 @@ async function jobRemarkCopy(copyId: string, deps: JobDeps) {
     memory: [],
     teacherRules: teacher?.rules ?? [],
     checkRules: paper.check_rules ?? teacher?.check_rules ?? null,
+    rich: copy.priority === "instant",
   });
   await repo.updateCopy(copyId, {
     status: result.needs_teacher ? "needs_teacher" : "done",

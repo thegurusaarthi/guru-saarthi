@@ -9,7 +9,7 @@
 <title>Your class – Flairbary</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Mukta:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Mukta:wght@400;600;700&family=Caveat:wght@700&display=swap" rel="stylesheet">
 <style>
   :root { --sea: #08313f; --sea-2: #0d4a5c; --lagoon: #1cc6d8; --lagoon-ink: #077b90; --shallows: #c9f1f5; --foam: #f1fbfc;
     --mango: #ffb21e; --redpen: #de3b3b; --muted: #557380; --line: #d7ecef;
@@ -82,7 +82,11 @@
   .fix input[type=text] { flex: 1 1 140px; min-width: 0; }
   .edit { display: block; margin-top: 4px; border: 0; background: none; color: var(--lagoon-ink); font-weight: 700; padding: 2px 0; cursor: pointer; text-decoration: underline; }
   .pages { display: flex; gap: 8px; overflow-x: auto; padding: 8px 0; }
-  .pages img { height: 260px; border-radius: 10px; border: 1px solid var(--line); }
+  .pages img { height: 260px; border-radius: 10px; border: 1px solid var(--line); display: block; }
+  .rp { position: relative; margin: 0; flex: none; }
+  .rp-ring { position: absolute; border: 2px solid #de3b3b; border-radius: 50%; box-sizing: content-box; margin: -4px 0 0 -4px; padding: 4px; pointer-events: none; }
+  .rp-tick, .rp-score { position: absolute; font-family: "Caveat", cursive; font-weight: 700; color: #de3b3b; line-height: 1; transform: translate(4px, -3px) rotate(-6deg); text-shadow: 0 0 3px #fff; pointer-events: none; }
+  .rp-tick { font-size: 20px; } .rp-score { font-size: 17px; }
   .ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 12px; margin: 10px 0; }
   .ticks label { display: flex; gap: 8px; align-items: center; font-weight: 400; }
   .ticks input { width: 20px; height: 20px; flex: none; }

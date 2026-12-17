@@ -29,6 +29,8 @@ export interface ResultSummary {
   max_total: number;
   weakest_topic: string | null;
   lost: string[];
+  /** Marks lost, by kind of mistake (families on a plan). */
+  kinds?: { kind: string; lost: number }[];
   created_at: string;
   /** Set when the copy is kept in Google Drive (parent chose to keep copies). */
   drive_file_id?: string | null;

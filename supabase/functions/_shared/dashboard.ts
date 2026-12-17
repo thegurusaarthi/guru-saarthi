@@ -91,6 +91,40 @@ export async function institutionDashboard(institutionId: string, d: DashboardDe
   };
 }
 
+/**
+ * Marks lost to each kind of mistake in the last 30 days ("8 marks lost to missing units in 3 tests"), from the
+ * saved results: no AI. Families on a plan only (other copies don't record the kind).
+ */
+export function mistakeSummary(results: { kinds?: { kind: string; lost: number }[]; created_at: string }[], now: Date) {
+  const since = now.getTime() - 30 * 864e5;
+  const by = new Map<string, { marks: number; tests: number }>();
+  for (const r of results) {
+    if (new Date(r.created_at).getTime() < since || !r.kinds?.length) continue;
+    const inTest = new Map<string, number>();
+    for (const k of r.kinds) inTest.set(k.kind, (inTest.get(k.kind) ?? 0) + k.lost);
+    for (const [kind, lost] of inTest) {
+      const e = by.get(kind) ?? { marks: 0, tests: 0 };
+      e.marks += lost;
+      e.tests += 1;
+      by.set(kind, e);
+    }
+  }
+  return [...by.entries()].map(([kind, e]) => ({ kind, marks: Math.round(e.marks * 2) / 2, tests: e.tests }))
+    .sort((a, b) => b.marks - a.marks);
+}
+
+function mergeMistakes(a: ReturnType<typeof mistakeSummary>, b: ReturnType<typeof mistakeSummary>) {
+  const m = new Map(a.map((x) => [x.kind, { ...x }]));
+  for (const x of b) {
+    const e = m.get(x.kind);
+    if (e) {
+      e.marks += x.marks;
+      e.tests += x.tests;
+    } else m.set(x.kind, { ...x });
+  }
+  return [...m.values()].sort((p, q) => q.marks - p.marks);
+}
+
 export async function parentDashboard(parentId: string, d: DashboardDeps) {
   if (!(await d.accounts.parentHasPlan(parentId))) return { kind: "parent" as const, locked: true };
   const links = await d.repo.getParentLinks(parentId);
@@ -116,10 +150,12 @@ export async function parentDashboard(parentId: string, d: DashboardDeps) {
       })))).reverse(),
       repeated_weak_topics: [...topics.entries()].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1])
         .map(([topic, times]) => ({ topic, times })),
+      mistakes: mistakeSummary(results, d.now),
     };
     if (seen.has(childKey)) {
       // Same child through a second class: merge into one card.
       const c = children.find((x) => x.key === childKey)!;
+      c.mistakes = mergeMistakes(c.mistakes, entry.mistakes);
       c.results.push(...entry.results);
       c.results.sort((a, b) => a.date.localeCompare(b.date));
       continue;

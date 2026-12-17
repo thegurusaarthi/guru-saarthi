@@ -3,6 +3,7 @@
 // class, children or school. Opening a page never calls the AI; the lesson planner's chapter notes and a new
 // paper's marking scheme are the only AI work, exactly as on the trial class page.
 
+import type { MakePractice, PracticeBank } from "./practice_papers.ts";
 import type { Accounts } from "./accounts.ts";
 import { dayIST, divisionAllowance, monthStartIST, teacherAllowance, teacherIsPro } from "./billing.ts";
 import { institutionDashboard, parentDashboard, teacherDashboard } from "./dashboard.ts";
@@ -17,6 +18,7 @@ import {
   ownSide,
   type ParentStore,
   planRequest,
+  practicePaper,
   saveChild,
   signUpParent,
   uploadNew,
@@ -59,6 +61,9 @@ export interface AccountDeps extends TrialDeps {
   accounts: Accounts;
   parents: ParentStore;
   staff: StaffStore;
+  /** Practice papers: the shared bank and Paper Maker for new ones. */
+  bank?: PracticeBank;
+  makePractice?: MakePractice;
   /** Sends one email (Brevo); undefined while email isn't set up. */
   sendMail?: SendMail;
   /** Network address of the person (for rate limits); empty when unknown. */
@@ -92,6 +97,7 @@ const CLASS_ACTIONS = new Set([
   "remark",
   "rules",
   "rules_save",
+  "submit_code",
 ]);
 
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
@@ -171,6 +177,8 @@ export async function accountAction(action: string, b: Record<string, unknown>, 
       return await planRequest(contactId, b, pd(d));
     case "p_addon_request":
       return await addonRequest(contactId, b, pd(d));
+    case "p_practice":
+      return await practicePaper(contactId, b, pd(d));
     case "i_home":
       return await institutionHome(contactId, d);
     case "i_staff":
@@ -250,6 +258,9 @@ const pd = (d: AccountDeps) => ({
   now: d.now,
   ip: d.ip,
   mail: mail(d),
+  bank: d.bank,
+  makePractice: d.makePractice,
+  fileLink: d.fileLink,
 });
 
 const mail = (d: AccountDeps) => ({ send: d.sendMail, siteUrl: d.siteUrl });

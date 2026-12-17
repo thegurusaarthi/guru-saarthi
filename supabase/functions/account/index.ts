@@ -4,7 +4,8 @@
 import { accountAction, loginLinkFor } from "../_shared/account_api.ts";
 import { services } from "../_shared/env.ts";
 import { outlineFn } from "../_shared/lessonplan.ts";
-import { syllabusTopics } from "../_shared/papermaker.ts";
+import { answerKey, generateQuestions, syllabusTopics } from "../_shared/papermaker.ts";
+import { SupabasePracticeBank } from "../_shared/supabase_practice_papers.ts";
 import { SupabasePapers } from "../_shared/supabase_papers.ts";
 import { SupabaseUsers } from "../_shared/supabase_users.ts";
 import { SupabaseParents } from "../_shared/supabase_parents.ts";
@@ -48,6 +49,12 @@ Deno.serve(async (req) => {
       users,
       parents: new SupabaseParents(s.db),
       staff: s.staff,
+      bank: new SupabasePracticeBank(s.db),
+      // A new practice paper: questions and marking scheme written once, then shared from the bank.
+      makePractice: async (spec) => {
+        const questions = await generateQuestions(s.ai, spec, []);
+        return { questions, scheme: questions.length ? await answerKey(s.ai, spec, questions) : [] };
+      },
       sendMail: s.email,
       ip,
       now,
