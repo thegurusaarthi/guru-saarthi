@@ -1,4 +1,6 @@
-// Flairbary sign-in: sign in, new tuition teacher account, and setting a password from a one-time link (#k=...).
+// Flairbary sign-in: sign in, new parent and tuition teacher accounts, setting a password from a one-time link
+// (#k=...), forgot password (a reset link by email), first time on the website for people already on Flairbary,
+// and confirming an email address (#c=...).
 (() => {
   "use strict";
   const $ = (s, el = document) => el.querySelector(s);
@@ -20,7 +22,12 @@
       throw new Error("No internet connection. Please try again.");
     }
     const j = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(j.error || "Something went wrong. Please try again.");
+    if (!res.ok) {
+      const e = new Error(j.error || "Something went wrong. Please try again.");
+      e.code = j.code || "";
+      e.data = j;
+      throw e;
+    }
     return j;
   }
   function busy(btn, on, label) {
@@ -41,6 +48,137 @@
     const show = i.type === "password";
     i.type = show ? "text" : "password";
     b.textContent = show ? "Hide" : "Show";
+  });
+
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const WA = "919820543299";
+  const local = (p) => String(p || "").replace(/^91(?=\d{10}$)/, "");
+
+  // Panes besides the tabs: forgot password, first time on the website.
+  const PANES = ["forgot", "first"];
+  function pane(which) {
+    $("#pane-main").hidden = Boolean(which);
+    for (const p of PANES) $(`#form-${p}`).hidden = p !== which;
+    if (which === "forgot") { $("#fg-ok").hidden = true; $("#fg-err").textContent = ""; $("#fg-email").value ||= ($("#in-id").value.includes("@") ? $("#in-id").value.trim() : ""); $("#fg-email").focus(); }
+    if (which === "first") { $("#ft-err").textContent = ""; $("#ft-phone").focus(); }
+    if (!which) { tab("in"); }
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-go]");
+    if (!b) return;
+    e.preventDefault();
+    pane(b.dataset.go === "in" ? null : b.dataset.go);
+  });
+  function note(html) {
+    const n = $("#in-note");
+    n.innerHTML = html;
+    n.hidden = !html;
+  }
+
+  // Signing up with a number that's already on Flairbary: go to sign in instead.
+  function alreadyHere(x, err) {
+    if (x.code === "has_password") {
+      tab("in", false);
+      $("#in-id").value = local(x.data.phone);
+      note(`<p>${esc(x.message)} Forgot it? <button type="button" class="linkish" data-go="forgot">Reset it by email</button>.</p>`);
+      $("#in-pw").focus();
+      return true;
+    }
+    if (x.code === "first_time") {
+      $("#ft-phone").value = local(x.data.phone);
+      pane("first");
+      $("#ft-err").textContent = "";
+      firstTime(x.message);
+      return true;
+    }
+    if (x.code === "email_taken") {
+      tab("in", false);
+      note(`<p>${esc(x.message)}</p>`);
+      return true;
+    }
+    err.textContent = x.message;
+    return false;
+  }
+
+  // Forgot password.
+  $("#form-forgot").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = $("#fg-err");
+    err.textContent = "";
+    const email = $("#fg-email").value.trim();
+    if (!email.includes("@")) { err.textContent = "Enter the email of your account."; return; }
+    const btn = $("#fg-go");
+    busy(btn, true, "Sending…");
+    try {
+      const r = await call("forgot", { email });
+      const ok = $("#fg-ok");
+      ok.innerHTML = `<p>${esc(r.message)}</p>`;
+      ok.hidden = false;
+    } catch (x) { err.textContent = x.message; }
+    busy(btn, false);
+  });
+
+  // First time on the website: how to prove the number is theirs.
+  async function firstTime(intro) {
+    const err = $("#ft-err");
+    const ways = $("#ft-ways");
+    const phone = $("#ft-phone").value.trim();
+    if (phone.replace(/\D/g, "").length < 10) { err.textContent = "Enter your 10-digit mobile number."; return; }
+    const btn = $("#ft-go");
+    busy(btn, true, "Checking…");
+    try {
+      const r = await call("first_time", { phone });
+      const list = [];
+      if (r.email_hint) {
+        list.push(`<div class="way"><h3>Get a link by email</h3><p>We'll email a link to set your password to <b>${esc(r.email_hint)}</b>. It works for 24 hours.</p>
+          <button type="button" class="btn" id="ft-mail">Email me the link</button><p class="ok" id="ft-mail-ok" hidden></p></div>`);
+      }
+      if (r.whatsapp) {
+        list.push(`<div class="way"><h3>Get a link on WhatsApp</h3><p>Send <b>login</b> to Flairbary from this number. We reply with a link to set your password.</p>
+          <a class="btn${r.email_hint ? " ghost" : ""}" target="_blank" rel="noopener" href="https://wa.me/${WA}?text=login">Send “login” on WhatsApp</a></div>`);
+      }
+      if (!list.length) {
+        list.push(`<div class="way"><h3>Ask for your link</h3><p>Your school, class or Flairbary can send you a link to set your password. Ask them, or write to <a href="mailto:help@flairbary.in?subject=Flairbary%20sign-in%20link">help@flairbary.in</a>.</p></div>`);
+      }
+      ways.innerHTML = `${intro ? `<div class="notice"><p>${esc(intro)}</p></div>` : ""}<div class="ways">${list.join("")}</div>`;
+      ways.hidden = false;
+      btn.hidden = true;
+      const m = $("#ft-mail");
+      if (m) {
+        m.addEventListener("click", async () => {
+          busy(m, true, "Sending…");
+          try {
+            const s = await call("first_time_email", { phone });
+            const ok = $("#ft-mail-ok");
+            ok.textContent = `Sent to ${s.sent_to}. Open the email on this phone or computer. Check spam too.`;
+            ok.hidden = false;
+            m.hidden = true;
+          } catch (x) { err.textContent = x.message; busy(m, false); }
+        });
+      }
+    } catch (x) {
+      if (x.code === "has_password") {
+        pane(null);
+        $("#in-id").value = local(phone.replace(/\D/g, "").slice(-10));
+        note(`<p>${esc(x.message)}</p>`);
+        $("#in-pw").focus();
+      } else if (x.code === "unknown") {
+        err.innerHTML = `${esc(x.message)} <button type="button" class="linkish" data-new="1">Create an account</button>`;
+      } else err.textContent = x.message;
+    }
+    busy(btn, false);
+  }
+  $("#form-first").addEventListener("submit", (e) => {
+    e.preventDefault();
+    $("#ft-ways").hidden = true;
+    $("#ft-go").hidden = false;
+    firstTime("");
+  });
+  $("#ft-phone").addEventListener("input", () => { $("#ft-ways").hidden = true; $("#ft-go").hidden = false; });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("[data-new]")) return;
+    pane(null);
+    tab("pa");
   });
 
   // Tabs.
@@ -82,7 +220,7 @@
     const btn = $("#pa-go");
     busy(btn, true, "Creating your account…");
     try { done(await call("signup_parent", body)); }
-    catch (x) { err.textContent = x.message; busy(btn, false); }
+    catch (x) { alreadyHere(x, err); busy(btn, false); }
   });
 
   $("#form-in").addEventListener("submit", async (e) => {
@@ -111,7 +249,7 @@
     const btn = $("#up-go");
     busy(btn, true, "Creating your account…");
     try { done(await call("signup", body)); }
-    catch (x) { err.textContent = x.message; busy(btn, false); }
+    catch (x) { alreadyHere(x, err); busy(btn, false); }
   });
 
   // One-time link: #k=<token>
@@ -125,6 +263,7 @@
       $("#link-fields").hidden = false;
       const first = (r.name || "").split(" ")[0];
       $("#link-title").textContent = r.has_password ? `New password${first ? `, ${first}` : ""}` : `Welcome${first ? `, ${first}` : ""}`;
+      if (r.reset) $("#form-link [name=email]").closest("label").hidden = true;
       $("#link-lead").textContent = r.has_password
         ? "Choose a new password. You'll be signed out on your other devices."
         : `Choose a password for Flairbary. You'll sign in with ${r.phone ? `+${r.phone.slice(0, 2)} ${r.phone.slice(2)}` : "your email"}${r.phone ? " or your email" : ""}.`;
@@ -148,6 +287,23 @@
       try { done(await call("link_set", { k, password, email: $("#form-link [name=email]").value.trim() })); }
       catch (x) { err.textContent = x.message; busy(btn, false); }
     });
+  } else if (new URLSearchParams(location.hash.slice(1)).get("c")) {
+    // Confirming an email address.
+    const c = new URLSearchParams(location.hash.slice(1)).get("c");
+    history.replaceState(null, "", location.pathname);
+    $("#pane-main").hidden = true;
+    $("#pane-confirm").hidden = false;
+    call("confirm_email", { c }).then((r) => {
+      $("#cf-title").textContent = "Email confirmed";
+      $("#cf-lead").textContent = `${r.email} is confirmed. If you ever forget your password, we'll send the reset link there.`;
+      $("#cf-go").textContent = store.get() ? "Open Flairbary" : "Sign in";
+      $("#cf-go").href = store.get() ? "/app.html" : "/login.html";
+      $("#cf-go").hidden = false;
+    }).catch((x) => {
+      $("#cf-title").textContent = "This link doesn't work";
+      $("#cf-lead").textContent = `${x.message} You can send a new one from Settings after signing in.`;
+      $("#cf-go").hidden = false;
+    });
   } else {
     if (store.get() && !new URLSearchParams(location.search).has("out")) {
       // Already signed in on this device: go straight in (the app sends people back here if the session ended).
@@ -155,5 +311,7 @@
     }
     if (location.hash === "#new") tab("up", false);
     if (location.hash === "#parent") tab("pa", false);
+    if (location.hash === "#forgot") pane("forgot");
+    if (location.hash === "#first") pane("first");
   }
 })();

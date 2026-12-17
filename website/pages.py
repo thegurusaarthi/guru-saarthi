@@ -269,7 +269,7 @@ def how(B: dict) -> str:
       </ol>
       <ol class="timeline" data-panel-group="who" data-panel="school" hidden>
         <li><span class="n">1</span><h3>Talk to us</h3><p><a href="contact.html?role=school">Contact us</a> with your standards and divisions. We set up your syllabus and send your staff code.</p></li>
-        <li><span class="n">2</span><h3>Teachers join with the staff code</h3><p>Each teacher picks the class they are checking, for example “class 8A”.</p></li>
+        <li><span class="n">2</span><h3>Teachers join with the staff code</h3><p>Or the Principal adds them on the website. Each teacher chooses 2 subjects for the year and picks the class they are checking, for example “class 8A”.</p></li>
         <li><span class="n">3</span><h3>Parents join their division</h3><p>Each division has its own parent link. Every copy is checked whether or not the parent takes a plan.</p></li>
         <li><span class="n">4</span><h3>Analysis for teachers and the Principal</h3><p>Result sheets for each division and subject, a dashboard, and a weekly analysis for the Principal or Head of Department.</p></li>
       </ol>
@@ -327,7 +327,7 @@ FEATURES = [
          what="Flairbary remembers every weak topic and tells you when it repeats across tests.",
          helps="Repeated weak topics are where a few focused hours make the biggest difference to the final result."),
     dict(icon=F_UPLOAD, title="Check tests yourself", plans=["four", "all", "year"],
-         what="Photograph the question paper, the answer key if you have it, and your child's answer pages on flairbary.in, and they are marked question by question within minutes. Basic: 10 tests a month. Complete and Yearly: 25.",
+         what="Photograph the question paper, the answer key if you have it, and your child's answer pages on flairbary.in, and they are marked question by question within minutes. Basic: 4 tests a month. Complete and Yearly: 10. Need more? Add 25 tests a month for ₹49.",
          helps="Works for any test, whether or not the school or tuition class uses Flairbary: tests that come home with just a total now come with a full explanation."),
     dict(icon=F_BOX, title="Copies kept for the school year", plans=["four", "all", "year"],
          what="Optional: keep every checked copy until the end of the academic year instead of deleting photos after 30 days.",
@@ -386,20 +386,20 @@ def plans_data(B: dict) -> dict:
     return {
         "school": {
             "free": P("Free", "₹0", "Marks, next evening", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
-            "four": P("Basic", "₹169<small> / month</small>", "Any 4 subjects", "The full Flairbary experience for the 4 subjects you choose, and 10 tests a month you check yourself."),
-            "all": P("Complete", "₹219<small> / month</small>", "All 8 subjects", "Everything, for every subject, and 25 tests a month you check yourself."),
+            "four": P("Basic", "₹169<small> / month</small>", "Any 4 subjects", "The full Flairbary experience for the 4 subjects you choose, and 4 tests a month you check yourself."),
+            "all": P("Complete", "₹219<small> / month</small>", "All 8 subjects", "Everything, for every subject, and 10 tests a month you check yourself."),
             "year": P("Yearly", "₹1,699<small> / year</small>", "All subjects, 12 months", "All subjects for a full year. Saves ₹929 compared with paying monthly."),
         },
         "junior": {
             "free": P("Free", "₹0", "Marks, next evening", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
-            "four": P("Basic", "₹169<small> / month</small>", "Any 4 subjects of your stream", "The full Flairbary experience for 4 subjects of Science, Commerce or Arts, and 10 tests a month you check yourself."),
-            "all": P("Complete", "₹219<small> / month</small>", "All subjects of your stream", "Everything, for every subject of your stream, and 25 tests a month you check yourself."),
+            "four": P("Basic", "₹169<small> / month</small>", "Any 4 subjects of your stream", "The full Flairbary experience for 4 subjects of Science, Commerce or Arts, and 4 tests a month you check yourself."),
+            "all": P("Complete", "₹219<small> / month</small>", "All subjects of your stream", "Everything, for every subject of your stream, and 10 tests a month you check yourself."),
             "year": P("Yearly", "₹1,699<small> / year</small>", "All subjects, 12 months", "All subjects of your stream for a full year. Saves ₹929 compared with paying monthly."),
         },
         "degree": {
             "free": P("Free", "₹0", "Marks, next evening", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
-            "four": P("Basic", "₹349<small> / month</small>", "Any 4 course subjects", "The full Flairbary experience for the 4 course subjects you choose, and 10 tests a month you check yourself."),
-            "all": P("Complete", "₹499<small> / month</small>", "All course subjects", "Everything, for every subject of your course, and 25 tests a month you check yourself."),
+            "four": P("Basic", "₹349<small> / month</small>", "Any 4 course subjects", "The full Flairbary experience for the 4 course subjects you choose, and 4 tests a month you check yourself."),
+            "all": P("Complete", "₹499<small> / month</small>", "All course subjects", "Everything, for every subject of your course, and 10 tests a month you check yourself."),
             "year": P("Yearly", "₹2,499<small> / year</small>", "All course subjects, 12 months", "All course subjects for a full year. Saves ₹3,489 compared with paying monthly."),
         },
         "features": FEATURES,
@@ -409,8 +409,8 @@ def plans_data(B: dict) -> dict:
 def plan_card(key: str, ribbon: str = "", best: bool = False) -> str:
     feats = {
         "free": ["Every copy checked", "Marks and weak topic, next evening", "First full report free"],
-        "four": ["Full report within minutes", "Check 10 tests a month yourself", "Voice notes and study helper", "Practice every evening", "Live progress page"],
-        "all": ["Everything in Basic", "Every subject", "Check 25 tests a month yourself"],
+        "four": ["Full report within minutes", "Check 4 tests a month yourself", "Voice notes and study helper", "Practice every evening", "Live progress page"],
+        "all": ["Everything in Basic", "Every subject", "Check 10 tests a month yourself"],
         "year": ["Everything in Complete", "12 months, one payment", "Biggest saving"],
     }[key]
     rib = f'<span class="ribbon">{ribbon}</span>' if ribbon else ""
@@ -432,7 +432,8 @@ def parents(B: dict) -> str:
         ("Revision before logged tests", "n", "y", "y", "y"),
         ("Live progress page", "n", "y", "y", "y"),
         ("Subjects", "n", "Any 4", "All", "All"),
-        ("Tests you check yourself", "n", "10 a month", "25 a month", "25 a month"),
+        ("Tests you check yourself", "n", "4 a month", "10 a month", "10 a month"),
+        ("25 more tests a month (add-on, ₹49 a month)", "n", "y", "y", "y"),
         ("Copies kept for the school year", "n", "y", "y", "y"),
     ]
 
@@ -483,7 +484,7 @@ def parents(B: dict) -> str:
       <p class="lead">Create an account on the website, add your child, and photograph any test: the question paper, the answer key if you have one,
       and your child's answer pages. Flairbary reads the paper, knows an MCQ from a sum from a long answer, and marks each question the way a board
       examiner would, usually within minutes.</p>
-      <p class="lead">Basic: 10 tests a month. Complete and Yearly: 25. If your child's school or tuition class joins Flairbary later, you can link your
+      <p class="lead">Basic: 4 tests a month. Complete and Yearly: 10. Need more? Add 25 tests a month for ₹49 a month. If your child's school or tuition class joins Flairbary later, you can link your
       account to it; we check with the class first, and your plan carries on.</p>
       <a class="btn" href="login.html#parent">Create a parent account</a></div>
     <div class="card reveal" data-tilt="6"><h3>What you send</h3><ol style="margin:0;padding-left:20px;line-height:1.8">
@@ -819,7 +820,8 @@ def about(B: dict) -> str:
 FAQ = [
     ("Parents", [
         ("Is it really free to have my child's copies checked?", "Yes. Every copy the teacher sends is checked for every student. Without a plan you get the marks and the topic to practise on WhatsApp at 6 pm the next day, and the first full report for each child is free."),
-        ("Can I use Flairbary if my child's school or tuition class doesn't?", "Yes. Create a parent account at <a href='login.html#parent'>flairbary.in</a>, add your child and choose a plan. Then photograph any test: the question paper, the answer key if you have it, and your child's answer pages. Basic includes 10 such tests a month; Complete and Yearly include 25."),
+        ("Can I use Flairbary if my child's school or tuition class doesn't?", "Yes. Create a parent account at <a href='login.html#parent'>flairbary.in</a>, add your child and choose a plan. Then photograph any test: the question paper, the answer key if you have it, and your child's answer pages. Basic includes 4 such tests a month; Complete and Yearly include 10. For ₹49 a month you can add 25 more."),
+        ("I forgot my password. What do I do?", "On the <a href='login.html#forgot'>Sign in</a> page, choose “Forgot password?” and enter your email. We send a link to choose a new password, to the email you confirmed. If you used Flairbary on WhatsApp before signing up on the website, choose “First time on the website?” instead."),
         ("My child's class joined Flairbary after I signed up. Can I link it?", "Yes. On your child's page, enter the class code from the class's Flairbary join link and your child's roll number. We check with the class before linking. Your plan carries on as it is and also covers that class's copies."),
         ("What does a plan add?", "The full report within minutes of checking, a voice note in your language, the study helper on WhatsApp, practice every evening at 9 pm, a weekly home mini-test, revision before logged tests, a live progress page and the option to keep copies for the school year. See <a href='parents.html'>parent plans</a>."),
         ("Does my child have to write the exact words of the answer key?", "No. Answers in your child's own words get full marks when the idea is right and complete. Facts such as dates, names, numbers, units and formulas must be correct, and a teacher can mark a question that needs exact wording, such as a definition. Where it is unclear whether an answer shows the idea, the teacher checks it."),
@@ -839,10 +841,12 @@ FAQ = [
         ("Do students have to match my answer key word for word?", "No. Your key shows the points each answer needs; answers in the student's own words get the marks when the idea is right. Send “exact 3” (or tick Exact on the class page) for a question that needs exact wording, such as a definition."),
         ("What do parents' evening practice questions cover?", "Only chapters your class has done: chapters in your checked papers count by themselves, and you can add others with “taught maths Fractions”. Log a test with “test maths 20 dec Fractions” and parents on a plan get a short revision plan in the 5 days before."),
         ("What is in a lesson plan?", "A plan for one period (30 to 60 minutes) for the chapter you choose, tested or not: what to revise first, with your class's score on those topics; what students should be able to show by the end; steps to teach it; a board example; the mistakes to watch for (your own students' mistakes once the chapter has been tested); questions to ask the class; an activity; groups by score with roll numbers; and homework. It is the Lesson planner add-on. Send “lesson maths Fractions” on WhatsApp, or use it on your free trial's class page."),
-        ("How much do Teacher Pro, Paper Maker and the Lesson planner cost?", "<a href='contact.html?role=tuition'>Contact us</a> with your class size and we will send pricing."),
+        ("Can the teachers who work with me use Flairbary too?", "Yes. Add them under <b>Staff</b> after you sign in. Each gets their own sign-in, works on your class's roll list, and chooses 2 subjects for the year: they see and add papers only in those subjects. Staff access is charged per staff member for each year."),
+        ("How much do Teacher Pro, Paper Maker, the Lesson planner and staff access cost?", "<a href='contact.html?role=tuition'>Contact us</a> with your class size and we will send pricing."),
     ]),
     ("Schools and colleges", [
-        ("How do we start?", "<a href='contact.html?role=school'>Contact us</a> with your standards and divisions. We set up your syllabus and send a staff code; teachers join on WhatsApp."),
+        ("How do we start?", "<a href='contact.html?role=school'>Contact us</a> with your standards and divisions. We set up your syllabus and send a staff code; teachers join on WhatsApp, or the Principal adds them on the website."),
+        ("How do teachers get access?", "Each teacher has their own access, paid for each year by the school or college. Every teacher chooses 2 subjects for the year and checks papers in those subjects. If a teacher chooses the wrong subjects, they raise a ticket and we change them."),
         ("Who sees the whole-school analysis?", "Only the Principal or Head of Department registered with us."),
         ("Do teachers get lesson plans?", "Yes, for standards with the Lesson planner: any chapter, for any division and subject, built around that division's results once the chapter is tested. Teachers send “lesson maths Fractions” on WhatsApp or open the Lesson planner page."),
         ("Are these official marks?", "No. Reports are practice feedback for unit tests and internal tests, not official board or university marks."),

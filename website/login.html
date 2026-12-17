@@ -58,14 +58,16 @@
 
         <form class="form" id="form-in" role="tabpanel" aria-labelledby="tab-in" novalidate>
           <div><h2>Welcome back</h2><p class="lead">Sign in with your mobile number or email.</p></div>
+          <div class="notice" id="in-note" hidden role="status"></div>
           <label class="field">Mobile number or email<input id="in-id" name="id" autocomplete="username" required placeholder="98200 12345"></label>
           <label class="field">Password<span class="pw"><input id="in-pw" type="password" name="password" autocomplete="current-password" required><button type="button" data-show="in-pw">Show</button></span></label>
           <p class="err" id="in-err" role="alert"></p>
           <button class="btn" type="submit" id="in-go">Sign in</button>
+          <p class="auth-links"><button type="button" class="linkish" data-go="forgot">Forgot password?</button><button type="button" class="linkish" data-go="first">First time on the website?</button></p>
           <div class="help-box">
-            <h3>First time here, or forgot your password?</h3>
-            <p>Already on Flairbary through your child's class, or a school teacher or Principal? Send <b>login</b> to Flairbary on WhatsApp for a link to set your password, or ask us.</p>
-            <p><a href="mailto:help@flairbary.in?subject=Flairbary%20sign-in%20link">help@flairbary.in</a> · +91 98205 43299</p>
+            <h3>Already on Flairbary on WhatsApp, or added by your school or class?</h3>
+            <p>You already have an account. Choose <b>First time on the website?</b> to set your password once; after that, sign in here.</p>
+            <p><a href="mailto:help@flairbary.in?subject=Flairbary%20sign-in">help@flairbary.in</a> · +91 98205 43299</p>
           </div>
         </form>
 
@@ -122,8 +124,35 @@
           <label class="check"><input type="checkbox" name="agree"> <span>I agree to the <a href="/terms.html" target="_blank">Terms</a> and the <a href="/privacy.html" target="_blank">Privacy Policy</a>, and I'll only add students whose parents have agreed.</span></label>
           <p class="err" id="up-err" role="alert"></p>
           <button class="btn" type="submit" id="up-go">Create my account</button>
-          <p class="fine">School or college teacher? Your school adds you, so you don't need a new account here: send <b>login</b> to Flairbary on WhatsApp for your link.</p>
+          <p class="fine">School, college or class staff? Your school or class adds you, so you don't need a new account here: on the Sign in tab, choose <b>First time on the website?</b></p>
         </form>
+      </div>
+
+      <!-- forgot password: a reset link by email -->
+      <form class="form" id="form-forgot" hidden novalidate>
+        <div><h2>Forgot your password?</h2><p class="lead">Enter the email of your Flairbary account. We'll send a link to choose a new password. It works for 1 hour.</p></div>
+        <label class="field">Email<input id="fg-email" name="email" type="email" autocomplete="email" required></label>
+        <p class="err" id="fg-err" role="alert"></p>
+        <div class="notice" id="fg-ok" hidden role="status"></div>
+        <button class="btn" type="submit" id="fg-go">Send the link</button>
+        <p class="fine">The link goes only to an email you have confirmed. No email on your account, or not confirmed yet? Write to <a href="mailto:help@flairbary.in?subject=Flairbary%20password">help@flairbary.in</a> from it, or choose <b>First time on the website?</b> if you use Flairbary on WhatsApp.</p>
+        <p class="fine"><button type="button" class="linkish" data-go="in">Back to sign in</button></p>
+      </form>
+
+      <!-- first time on the website: prove the number by email or WhatsApp, then set a password -->
+      <form class="form" id="form-first" hidden novalidate>
+        <div><h2>First time on the website?</h2><p class="lead">If you already use Flairbary (on WhatsApp, or your school or class added you), set your password once. Enter your mobile number.</p></div>
+        <label class="field">Mobile number<input id="ft-phone" name="phone" inputmode="tel" autocomplete="tel" required placeholder="98200 12345"></label>
+        <p class="err" id="ft-err" role="alert"></p>
+        <button class="btn" type="submit" id="ft-go">Continue</button>
+        <div id="ft-ways" hidden class="form"></div>
+        <p class="fine"><button type="button" class="linkish" data-go="in">Back to sign in</button></p>
+      </form>
+
+      <!-- confirming an email address (#c=...) -->
+      <div class="form" id="pane-confirm" hidden>
+        <div><h2 id="cf-title">Confirming your email…</h2><p class="lead" id="cf-lead"><span class="spin"></span></p></div>
+        <a class="btn" href="/login.html" id="cf-go" hidden>Sign in</a>
       </div>
 
       <!-- set a password from a one-time link -->

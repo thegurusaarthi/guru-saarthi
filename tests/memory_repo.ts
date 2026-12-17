@@ -41,6 +41,14 @@ export class MemoryRepo implements Repo {
 
   async getOrCreateContact(waId: string, profileName?: string): Promise<Contact> {
     for (const c of this.contacts.values()) if (c.wa_id === waId) return structuredClone(c);
+    if (/^\d{10,15}$/.test(waId)) {
+      for (const c of this.contacts.values()) {
+        if (c.wa_id === `web:${waId}`) {
+          c.wa_id = waId;
+          return structuredClone(c);
+        }
+      }
+    }
     const c: Contact = {
       id: id("c"),
       wa_id: waId,
@@ -52,6 +60,10 @@ export class MemoryRepo implements Repo {
     };
     this.contacts.set(c.id, c);
     return structuredClone(c);
+  }
+  async findContactByWaId(waId: string) {
+    for (const c of this.contacts.values()) if (c.wa_id === waId) return structuredClone(c);
+    return null;
   }
   async getContact(cid: string) {
     const c = this.contacts.get(cid);
@@ -186,6 +198,7 @@ export class MemoryRepo implements Repo {
       free_report_used: l.free_report_used,
       child_ref: l.child_ref,
       referred_by_parent: l.referred_by_parent,
+      tests_addon_until: (l as { tests_addon_until?: string | null }).tests_addon_until ?? null,
     }));
   }
   async updateParentLink(parentId: string, studentId: string, patch: LinkPatch) {

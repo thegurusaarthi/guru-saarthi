@@ -11,6 +11,7 @@ import { type Board, BOARDS } from "./types.ts";
 import { classActionFor, type ClassCtx, ClassError, type TrialDeps } from "./trials.ts";
 import {
   addChild,
+  addonRequest,
   copyDetail,
   linkRequest,
   ownSide,
@@ -25,8 +26,14 @@ import {
   AuthError,
   changeEmail,
   changePassword,
+  confirmEmail,
+  firstTimeEmail,
+  firstTimeStart,
+  forgotPassword,
   linkInfo,
   newLoginLink,
+  sendConfirm,
+  type SendMail,
   sessionContact,
   setPasswordFromLink,
   signIn,
@@ -34,11 +41,26 @@ import {
   signUpTeacher,
   type UserStore,
 } from "./user_auth.ts";
+import {
+  addStaff,
+  chooseSubjects,
+  isStaff,
+  removeClassStaff,
+  requestAccess,
+  seatState,
+  type StaffStore,
+  staffView,
+  subjectAllowed,
+  subjectsTicket,
+} from "./staff.ts";
 
 export interface AccountDeps extends TrialDeps {
   users: UserStore;
   accounts: Accounts;
   parents: ParentStore;
+  staff: StaffStore;
+  /** Sends one email (Brevo); undefined while email isn't set up. */
+  sendMail?: SendMail;
   /** Network address of the person (for rate limits); empty when unknown. */
   ip: string;
   fileLink?: (fileId: string, name: string) => Promise<string>;
@@ -86,13 +108,22 @@ export async function accountAction(action: string, b: Record<string, unknown>, 
     case "signin":
       return await signIn(d.users, b, d.ip, d.now);
     case "signup":
-      return await signUpTeacher(d.users, d.repo, b, d.ip, d.now);
+      return await signUpTeacher(d.users, d.repo, b, d.ip, d.now, mail(d));
     case "signup_parent":
       return await signUpParent(b, pd(d));
     case "link_info":
       return await linkInfo(d.users, d.repo, String(b.k ?? ""), d.now);
     case "link_set":
       return await setPasswordFromLink(d.users, d.repo, String(b.k ?? ""), b, d.now);
+    // Already on Flairbary (WhatsApp, or added by a school or class) and on the website for the first time.
+    case "first_time":
+      return await firstTimeStart(d.users, b, d.ip, d.now, Boolean(d.sendMail));
+    case "first_time_email":
+      return await firstTimeEmail(d.users, b, d.ip, d.now, d.sendMail, d.siteUrl);
+    case "forgot":
+      return await forgotPassword(d.users, b, d.ip, d.now, d.sendMail, d.siteUrl);
+    case "confirm_email":
+      return await confirmEmail(d.users, String(b.c ?? ""), d.now);
   }
 
   const token = String(b.s ?? "");
@@ -107,7 +138,15 @@ export async function accountAction(action: string, b: Record<string, unknown>, 
     case "password_change":
       return await changePassword(d.users, contactId, b);
     case "email_change":
-      return await changeEmail(d.users, contactId, b.email);
+      return await changeEmail(d.users, contactId, b.email, { send: d.sendMail, siteUrl: d.siteUrl, now: d.now });
+    case "email_confirm_send": {
+      if (!d.sendMail) throw new AuthError(503, "Email isn't working yet. Please try again later.");
+      const sent = await sendConfirm(d.users, contactId, d.sendMail, d.siteUrl, d.now);
+      if (!sent) {
+        throw new AuthError(429, "We've sent one recently, or the email is already confirmed. Check your inbox.");
+      }
+      return { ok: true };
+    }
     case "name_change": {
       const name = str(b.name, 60);
       if (!name) throw new AuthError(400, "Enter your name.");
@@ -130,21 +169,62 @@ export async function accountAction(action: string, b: Record<string, unknown>, 
       return await linkRequest(contactId, b, pd(d));
     case "p_plan_request":
       return await planRequest(contactId, b, pd(d));
+    case "p_addon_request":
+      return await addonRequest(contactId, b, pd(d));
     case "i_home":
       return await institutionHome(contactId, d);
+    case "i_staff":
+    case "i_staff_add":
+    case "i_staff_request": {
+      const inst = await d.accounts.getInstitutionByAdmin(contactId);
+      if (!inst) throw new AuthError(403, "This part of Flairbary is for Principals and Heads of Department.");
+      const owner = { institution_id: inst.id };
+      if (action === "i_staff_add") {
+        return await addStaff({ ...staffDeps(d) }, owner, null, b);
+      }
+      if (action === "i_staff_request") return await requestAccess(d.staff, contactId, owner, b.teacher_ids, d.now);
+      return await staffView(d.staff, owner, d.now);
+    }
   }
 
   // ---------- teachers ----------
   const teacher = await d.repo.getTeacherByContact(contactId);
   if (!teacher) throw new AuthError(403, "This part of Flairbary is for teachers.");
   const ctx = await teacherCtx(teacher, contactId, d);
+  const staffSt = ctx.view.staff as ReturnType<typeof seatState> | null;
+  // Staff of a school, college or class: their own access and subjects.
+  switch (action) {
+    case "staff_subjects":
+      return await chooseSubjects(d.staff, teacher, b.subjects, d.now);
+    case "staff_ticket":
+      return await subjectsTicket(d.staff, contactId, teacher, b, d.now);
+  }
+  if (staffSt && !staffSt.active) {
+    if (action === "t_home") return { class: ctx.view, staff_gate: true };
+    throw new AuthError(402, "Your access isn't active yet. Your school or class switches it on (₹49 a year).", {
+      code: "staff_access",
+    });
+  }
   switch (action) {
     case "t_home":
       return await teacherHome(teacher, ctx, d);
     case "t_student":
       return await teacherStudent(ctx, String(b.student_id ?? ""), d);
     case "t_class_save":
+      if (teacher.class_owner_id) throw new AuthError(403, "Only the class owner can change the class details.");
       return await saveClass(teacher, b, d);
+    // A tuition class's own staff (the owner only).
+    case "t_staff":
+    case "t_staff_add":
+    case "t_staff_remove":
+    case "t_staff_request": {
+      if (isStaff(teacher)) throw new AuthError(403, "Only the class owner manages staff.");
+      const owner = { owner_teacher_id: teacher.id };
+      if (action === "t_staff_add") return await addStaff(staffDeps(d), owner, teacher, b);
+      if (action === "t_staff_remove") return await removeClassStaff(d.staff, teacher.id, b.teacher_id);
+      if (action === "t_staff_request") return await requestAccess(d.staff, contactId, owner, b.teacher_ids, d.now);
+      return await staffView(d.staff, owner, d.now);
+    }
   }
   if (CLASS_ACTIONS.has(action)) {
     const plan = ctx.view.plan as { lesson_planner: boolean };
@@ -169,6 +249,16 @@ const pd = (d: AccountDeps) => ({
   scans: d.scans,
   now: d.now,
   ip: d.ip,
+  mail: mail(d),
+});
+
+const mail = (d: AccountDeps) => ({ send: d.sendMail, siteUrl: d.siteUrl });
+const staffDeps = (d: AccountDeps) => ({
+  repo: d.repo,
+  users: d.users,
+  store: d.staff,
+  siteUrl: d.siteUrl,
+  now: d.now,
 });
 
 // ---------- who is signed in ----------
@@ -194,6 +284,8 @@ async function me(contactId: string, d: AccountDeps) {
   return {
     name: contact.name,
     email: login?.email ?? null,
+    email_confirmed: Boolean(login?.email_confirmed_at),
+    email_on: Boolean(d.sendMail),
     phone: login?.phone ?? null,
     whatsapp: !contact.wa_id.startsWith("web:"),
     roles,
@@ -207,6 +299,10 @@ async function me(contactId: string, d: AccountDeps) {
 
 async function planOf(teacher: Teacher, d: AccountDeps) {
   const now = d.now;
+  if (teacher.class_owner_id) {
+    const owner = await d.repo.getTeacher(teacher.class_owner_id);
+    if (owner) return await planOf(owner, d);
+  }
   const trial = live(teacher.trial_until, now);
   if (teacher.institution_id) {
     const inst = await d.accounts.getInstitution(teacher.institution_id);
@@ -240,8 +336,12 @@ async function planOf(teacher: Teacher, d: AccountDeps) {
 
 export async function teacherCtx(teacher: Teacher, contactId: string, d: AccountDeps): Promise<ClassCtx> {
   const contact = await d.repo.getContact(contactId);
-  let className = teacher.display_name ?? (contact?.name ? `${contact.name}'s class` : "Your class");
-  let standard = teacher.standards.length ? teacher.standards[0] : null;
+  // Staff of a tuition class work on the class owner's roll list and papers.
+  const owner = teacher.class_owner_id ? await d.repo.getTeacher(teacher.class_owner_id) : null;
+  if (teacher.class_owner_id && !owner) throw new AuthError(403, "The class you worked for is no longer on Flairbary.");
+  const base = owner ?? teacher;
+  let className = base.display_name ?? (contact?.name ? `${contact.name}'s class` : "Your class");
+  let standard = base.standards.length ? base.standards[0] : null;
   let divisionId: string | null = null;
   let institution: { id: string; name: string } | null = null;
   let divisions: { id: string; label: string }[] = [];
@@ -262,24 +362,41 @@ export async function teacherCtx(teacher: Teacher, contactId: string, d: Account
       }
     }
   }
+  // School, college and class staff: access paid per year, 2 subjects.
+  let staff = null;
+  if (isStaff(teacher)) {
+    const seat = await d.staff.seatOf(teacher.id);
+    const tickets = await d.staff.openTickets({ teacher_id: teacher.id, kind: "subjects" });
+    staff = {
+      ...seatState(seat, d.now),
+      kind: teacher.institution_id ? "institution" : "class",
+      owner_label: institution?.name ?? owner?.display_name ?? null,
+      open_ticket: tickets.length > 0,
+      subjects_per_staff: 2,
+      price_rupees: 49,
+    };
+  }
   return {
-    teacher_id: teacher.id,
+    teacher_id: base.id,
     contact_id: contactId,
     class_name: className,
-    board: teacher.boards[0] ?? null,
+    board: base.boards[0] ?? null,
     standard,
     division_id: divisionId,
+    subjects: staff ? staff.subjects : null,
     view: {
       class_name: className,
       teacher_name: contact?.name ?? null,
-      board: teacher.boards[0] ?? null,
+      board: base.boards[0] ?? null,
       standard,
-      standards: teacher.standards,
-      town: teacher.town ?? null,
+      standards: base.standards,
+      town: base.town ?? null,
       institution,
       divisions,
       division_id: divisionId,
       plan: await planOf(teacher, d),
+      staff,
+      class_owner: !isStaff(teacher),
     },
   };
 }
@@ -311,12 +428,13 @@ async function saveClass(teacher: Teacher, b: Record<string, unknown>, d: Accoun
 const CHECKING = new Set(["received", "queued", "reading", "marking", "batch_wait"]);
 
 /** Everything the teacher's home screen needs, in one call. */
-async function teacherHome(teacher: Teacher, ctx: ClassCtx, d: AccountDeps) {
-  const [dash, students, papers] = await Promise.all([
-    teacherDashboard(teacher.id, { repo: d.repo, accounts: d.accounts, now: d.now, fileLink: d.fileLink }),
+async function teacherHome(_teacher: Teacher, ctx: ClassCtx, d: AccountDeps) {
+  const [dash, students, allPapers] = await Promise.all([
+    teacherDashboard(ctx.teacher_id, { repo: d.repo, accounts: d.accounts, now: d.now, fileLink: d.fileLink }),
     d.trials.students(ctx.teacher_id, ctx.division_id),
     d.trials.papers(ctx.teacher_id, 20),
   ]);
+  const papers = allPapers.filter((p) => subjectAllowed(ctx.subjects, p.subject, p.subject_name ?? null));
   const who = new Map(students.map((s) => [s.id, s]));
   const since = d.now.getTime() - 120 * 864e5;
   const recent = papers.filter((p) => new Date(p.created_at).getTime() >= since);
@@ -432,7 +550,8 @@ async function teacherStudent(ctx: ClassCtx, studentId: string, d: AccountDeps) 
   const students = await d.trials.students(ctx.teacher_id, ctx.division_id);
   const s = students.find((x) => x.id === studentId);
   if (!s) throw new AuthError(404, "No such student in your class.");
-  const papers = await d.trials.papers(ctx.teacher_id, 30);
+  const papers = (await d.trials.papers(ctx.teacher_id, 30))
+    .filter((p) => subjectAllowed(ctx.subjects, p.subject, p.subject_name ?? null));
   const results = [];
   const topics = new Map<string, number>();
   for (const p of papers) {

@@ -220,3 +220,33 @@ reading's photos from its cache. `ai_usage.cached_tokens` shows how many input t
   `user_sessions`, `login_links`, `auth_events` (migration 20261217000001). Cloudflare passes `/api/account` through.
 - Known gap: a teacher who signs up on the website gets a website-only record (`web:<number>`). When WhatsApp goes live
   and the same person messages the bot, the two records are not joined yet.
+
+### First password, forgotten passwords and confirmed emails (17 Dec 2026)
+
+- Signing up with a number that is already on Flairbary (WhatsApp, or added by a school or class) goes to **Sign in →
+  First time on the website?**. The person proves the number is theirs with a link sent to the email we already have, or
+  by sending `login` to Flairbary on WhatsApp (our reply is a free-form reply to their message, not a paid template).
+- **Forgot password?** sends a reset link (1 hour, once) **only to a confirmed email**. New accounts get a confirmation
+  email at sign-up; Settings shows "Send the link again". Changing the email needs confirming again.
+- A website-only account (`web:<number>`) that later writes on WhatsApp from the same number becomes the same contact
+  (`repo.getOrCreateContact`).
+- **Needs email to be set up:** create a free Brevo account, verify `help@flairbary.in` as a sender (Brevo shows the DNS
+  records for flairbary.in; add them in Cloudflare DNS), then add the GitHub secret `BREVO_API_KEY` and run "Deploy to
+  Supabase". Until then, "Forgot password?" says recovery by email isn't switched on yet, and nothing breaks.
+
+### Staff access (₹49 a year each, 2 subjects)
+
+- Schools and colleges: staff join with the staff code on WhatsApp, or the Principal adds them under **Staff** on the
+  website. Tuition classes: the owner adds staff under **Staff**; staff work on the class's roll list and papers.
+- The school or class ticks staff and presses **Ask to activate**; the admin page shows it under "Staff access and
+  tickets". After payment, **Paid: activate for a year**. Access runs a year from today, or from the end of the current
+  year when renewing.
+- Each staff member chooses 2 subjects for the paid year (website, or `subjects 1 3` on WhatsApp) and sees and adds
+  papers only in those. Changes come in as tickets; **Change them** on the admin page.
+- Staff who were in schools before 17 Dec keep access until 31 Jan 2027 (migration `20261217000003`).
+
+### Parents: tests they check themselves
+
+Basic 4 a month, Complete and Yearly 10, for each child on a plan (WhatsApp photos of school tests count too). The ₹49
+add-on gives 25 more a month for 30 days: parents ask on the website, the admin page shows it under "Asking for a plan",
+and **Paid: give 30 days** switches it on.

@@ -46,6 +46,7 @@ Deno.serve(async (req) => {
           apiBase: `${env("SUPABASE_URL")}/functions/v1`,
           scans: s.scans,
           practice: s.practice,
+          staff: s.staff,
           fileLink: s.fileLink,
           keptCopies: async (studentId, limit) => {
             const { data } = await s.db.from("copies").select("drive_file_id, drive_name, created_at")

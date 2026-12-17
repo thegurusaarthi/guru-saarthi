@@ -1,6 +1,8 @@
 // WhatsApp conversation engine: sign-up for teachers and parents, copy intake, corrections.
 // Pure logic over the Repo and MediaStore interfaces; returns the messages to send.
 
+import { chooseSubjects, seatState, type StaffStore } from "./staff.ts";
+import { AuthError } from "./user_auth.ts";
 import { defaultMarkBy } from "./questions.ts";
 import { type Accounts, type Division, hashToken, newToken } from "./accounts.ts";
 import { SCAN_LINK_DAYS, type ScanStore } from "./scan_api.ts";
@@ -9,8 +11,10 @@ import {
   dayIST,
   divisionAllowance,
   monthStartIST,
+  parentUploads,
   teacherAllowance,
   teacherIsPro,
+  TESTS_ADDON,
 } from "./billing.ts";
 import {
   countdownDate,
@@ -58,6 +62,8 @@ export interface EngineDeps {
   fileLink?: (fileId: string, name: string) => Promise<string>;
   /** Value between tests: taught topics, tests, the 9 pm practice and mini-tests. */
   practice?: PracticeStore;
+  /** Staff access for schools, colleges and tuition classes (₹49 a year, 2 subjects). */
+  staff?: StaffStore;
   /** Copies kept in Drive for a student (newest first). */
   keptCopies?: (
     studentId: string,
@@ -478,6 +484,42 @@ async function teacherFlow(
     await repo.updateContact(contact.id, { state: "t_name" });
     return [text(to, t(lang, "ask_teacher_name"))];
   }
+  // Tuition class staff work on the website, on the class's own roll list and papers.
+  if (teacher.class_owner_id) return [text(to, t(lang, "staff_use_website"))];
+  // School and college staff: access is paid per year (₹49), and each chooses 2 subjects.
+  if (teacher.institution_id && deps.staff) {
+    const st = seatState(await deps.staff.seatOf(teacher.id), now());
+    if (!st.active && lower !== "help") {
+      const inst = await deps.accounts.getInstitution(teacher.institution_id);
+      return [
+        text(to, t(lang, st.paid_until ? "staff_access_ended" : "staff_access_off", { school: inst?.name ?? "" })),
+      ];
+    }
+    const pick = lower.match(/^(?:my\s+)?subjects?\s+(.+)$/);
+    if (pick) {
+      try {
+        const r = await chooseSubjects(
+          deps.staff,
+          teacher,
+          pick[1].split(/[\s,]+(?:and\s+)?/).map((x) => (/^[1-8]$/.test(x) ? SUBJECTS[Number(x) - 1] : x)),
+          now(),
+        );
+        return [
+          text(to, t(lang, "staff_subjects_saved", { list: r.subjects.join(", "), until: r.locked_until ?? "" })),
+        ];
+      } catch (e) {
+        if (e instanceof AuthError) {
+          return [
+            text(to, e.status === 409 ? t(lang, "staff_subjects_locked", { list: st.subjects.join(", ") }) : e.message),
+          ];
+        }
+        throw e;
+      }
+    }
+    if (!st.subjects.length && (msg.type === "image" || msg.type === "document")) {
+      return [text(to, t(lang, "staff_choose_subjects", { list: subjectListText(lang) }))];
+    }
+  }
   const open = sd.open as { type: "paper" | "key" | "copy"; id: string; roll?: string; pages: number } | undefined;
 
   if (msg.type === "image" || msg.type === "document") {
@@ -773,7 +815,19 @@ async function staffJoin(contact: Contact, staffCode: string, deps: EngineDeps):
   else await repo.updateTeacher(teacher.id, { institution_id: inst.id, current_division_id: null });
   await repo.updateContact(contact.id, { role: "teacher", state: "t_ready", state_data: {} });
   const divisions = await accounts.listDivisions(inst.id);
-  return [text(contact.wa_id, t(lang, "staff_joined", { school: inst.name, list: divisionList(divisions) }))];
+  const out = [text(contact.wa_id, t(lang, "staff_joined", { school: inst.name, list: divisionList(divisions) }))];
+  if (deps.staff) {
+    await deps.staff.saveSeat(teacher.id, { institution_id: inst.id }, {});
+    const st = seatState(await deps.staff.seatOf(teacher.id), (deps.now ?? (() => new Date()))());
+    out.push(text(
+      contact.wa_id,
+      t(lang, st.active ? "staff_choose_subjects" : "staff_access_off", {
+        school: inst.name,
+        list: subjectListText(lang),
+      }),
+    ));
+  }
+  return out;
 }
 
 // ---------- parent ----------
@@ -1079,6 +1133,21 @@ async function parentFlow(
     }
     if (subject || courseSubject) {
       if (subject && !link.subjects.includes(subject)) return [subjectsPrompt(to, lang, "school", [])];
+      // A test the parent sends counts in the child's tests for the month (Basic 4, Complete 10, add-on +25).
+      const plan = deps.practice ? await deps.practice.planOf(parent.id, link.student.id) : null;
+      const scope = `parent:${parent.id}:${link.student.id}`;
+      if (plan) {
+        const nowD = (deps.now ?? (() => new Date()))();
+        const allowed = parentUploads(plan, link.tests_addon_until, nowD);
+        if ((await accounts.countQuotaCopies(scope, monthStartIST(nowD))) >= allowed) {
+          return [
+            text(
+              to,
+              t(lang, "tests_used_up", { n: allowed, rupees: TESTS_ADDON.paise / 100, more: TESTS_ADDON.tests }),
+            ),
+          ];
+        }
+      }
       const copy = await repo.createCopy({
         uploaded_by: contact.id,
         source: "parent",
@@ -1087,6 +1156,7 @@ async function parentFlow(
         subject_name: courseSubject,
         page_paths: [path],
       });
+      if (plan) await repo.updateCopy(copy.id, { quota_scope: scope });
       await repo.updateContact(contact.id, { state_data: { open: { id: copy.id, pages: 1 } } });
       return [text(to, t(lang, "copy_started", { roll: link.student.roll_no, n: 1 }))];
     }

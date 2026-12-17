@@ -32,10 +32,24 @@ export class SupabaseRepo implements Repo {
   async getOrCreateContact(waId: string, profileName?: string): Promise<Contact> {
     const found = must(await this.db.from("contacts").select("*").eq("wa_id", waId).maybeSingle());
     if (found) return found as Contact;
+    if (/^\d{10,15}$/.test(waId)) {
+      // Signed up on the website with this number, now writing on WhatsApp: the same person.
+      const web = await this.findContactByWaId(`web:${waId}`);
+      if (web) {
+        const moved = must(
+          await this.db.from("contacts").update({ wa_id: waId, updated_at: new Date().toISOString() }).eq("id", web.id)
+            .eq("wa_id", `web:${waId}`).select("*"),
+        ) as Contact[];
+        if (moved[0]) return moved[0];
+      }
+    }
     return must(
       await this.db.from("contacts").upsert({ wa_id: waId, name: profileName ?? null }, { onConflict: "wa_id" })
         .select("*").single(),
     ) as Contact;
+  }
+  async findContactByWaId(waId: string) {
+    return must(await this.db.from("contacts").select("*").eq("wa_id", waId).maybeSingle()) as Contact | null;
   }
   async getContact(id: string) {
     return must(await this.db.from("contacts").select("*").eq("id", id).maybeSingle()) as Contact | null;
@@ -110,7 +124,7 @@ export class SupabaseRepo implements Repo {
     const rows = must(
       await this.db.from("parent_students")
         .select(
-          "subjects, learning_opt_out, course_subjects, keep_year, free_report_used, child_ref, referred_by_parent, joined_at, students!parent_students_student_id_fkey(*)",
+          "subjects, learning_opt_out, course_subjects, keep_year, free_report_used, child_ref, referred_by_parent, joined_at, tests_addon_until, students!parent_students_student_id_fkey(*)",
         )
         .eq("parent_id", parentId).order("joined_at", { ascending: true }),
     ) as unknown as (Omit<ParentLink, "student"> & { students: Student })[];

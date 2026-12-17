@@ -2,6 +2,7 @@
 // An admin creates the trial (teacher, class, roll list); the teacher gets a private link to class.html, where they
 // add the question paper, approve the marking scheme, scan the class with Flairbary Scan, and see marks.
 
+import { subjectAllowed } from "./staff.ts";
 import { hashToken, newToken } from "./accounts.ts";
 import { AdminError } from "./admin_auth.ts";
 import type { Copy, Paper, Repo } from "./repo.ts";
@@ -199,9 +200,13 @@ export async function createTrial(b: Record<string, unknown>, adminId: string, d
   const roster = parseRollList(String(b.roll_list ?? ""));
   const endsAt = new Date(now.getTime() + days * 864e5).toISOString();
 
-  // Web-only contact: "web:" ids are never messaged on WhatsApp.
+  // The teacher's WhatsApp record when they already write to Flairbary; otherwise a website-only one ("web:" ids are
+  // never messaged on WhatsApp until that number writes in).
+  const onWhatsApp = phone ? await repo.findContactByWaId(phone) : null;
   const waId = phone ? `web:${phone}` : `web:${newToken().slice(0, 16)}`;
-  const contact = await repo.getOrCreateContact(waId, teacherName);
+  const contact = onWhatsApp && onWhatsApp.role !== "parent"
+    ? onWhatsApp
+    : await repo.getOrCreateContact(waId, teacherName);
   await repo.updateContact(contact.id, { name: teacherName, role: "teacher", state: "t_ready", state_data: {} });
   let teacher = await repo.getTeacherByContact(contact.id);
   const fields = {
@@ -298,6 +303,8 @@ export interface ClassCtx {
   board: Board | null;
   standard: number | null;
   division_id: string | null;
+  /** School, college or class staff: the subjects they may work on (2 a paid year). Null: no limit. */
+  subjects?: string[] | null;
   /** Shown to the page as `class` (and `trial`, for class.html). */
   view: Record<string, unknown>;
 }
@@ -369,6 +376,7 @@ async function ownPaper(t: ClassCtx, id: unknown, d: TrialDeps): Promise<Paper> 
   if (!ROW_ID.test(s)) throw new ClassError(400, "bad paper");
   const p = await d.repo.getPaper(s);
   if (!p || p.teacher_id !== t.teacher_id) throw new ClassError(404, "No such paper.");
+  if (!subjectAllowed(t.subjects, p.subject, p.subject_name ?? null)) throw new ClassError(404, "No such paper.");
   return p;
 }
 
@@ -408,11 +416,12 @@ export async function classActionFor(
 
   switch (action) {
     case "info": {
-      const [students, papers, sessions] = await Promise.all([
+      const [students, allPapers, sessions] = await Promise.all([
         trials.students(t.teacher_id, t.division_id),
         trials.papers(t.teacher_id, 20),
         trials.sessions(t.teacher_id, 20),
       ]);
+      const papers = allPapers.filter((p) => subjectAllowed(t.subjects, p.subject, p.subject_name ?? null));
       const views = await Promise.all(papers.map(async (p) => paperView(p, await trials.copies(p.id))));
       return {
         trial: t.view,
@@ -454,6 +463,14 @@ export async function classActionFor(
         throw new ClassError(400, `Add 1 to ${MAX_PAPER_PAGES} pages of the question paper.`);
       }
       const subject = SUBJECTS.includes(String(b.subject) as Subject) ? String(b.subject) as Subject : null;
+      if (t.subjects) {
+        // Staff add papers only in the subjects they chose for this paid year.
+        if (!t.subjects.length) throw new ClassError(400, "Choose your 2 subjects first (Settings).");
+        if (!subject && !str(b.subject, 40)) throw new ClassError(400, "Choose the subject of the paper.");
+        if (!subjectAllowed(t.subjects, subject, subject ? null : str(b.subject, 40))) {
+          throw new ClassError(403, `You can add papers in your subjects only: ${t.subjects.join(", ")}.`);
+        }
+      }
       const paper = await repo.createPaper(t.teacher_id, {
         board: t.board,
         standard: t.standard,

@@ -1,12 +1,24 @@
 // In-memory UserStore for tests and the local stand-in server.
 
-import type { UserLogin, UserStore } from "../supabase/functions/_shared/user_auth.ts";
+import type { LinkPurpose, UserLogin, UserStore } from "../supabase/functions/_shared/user_auth.ts";
 import type { MemoryRepo } from "./memory_repo.ts";
 
 export class MemoryUsers implements UserStore {
   logins = new Map<string, UserLogin>();
   sessions = new Map<string, { contact_id: string; expires_at: string }>();
-  links = new Map<string, { contact_id: string; expires_at: string; used_at: string | null; by: string }>();
+  links = new Map<
+    string,
+    {
+      contact_id: string;
+      expires_at: string;
+      used_at: string | null;
+      by: string;
+      purpose: LinkPurpose;
+      email: string | null;
+    }
+  >();
+  /** Emails on WhatsApp records (contacts.email). */
+  contactEmails = new Map<string, string>();
   events: { kind: string; key: string; at: string }[] = [];
   constructor(private repo: MemoryRepo, private now: () => Date = () => new Date()) {}
   async loginByEmail(email: string) {
@@ -24,6 +36,7 @@ export class MemoryUsers implements UserStore {
       failed_count: 0,
       locked_until: null,
       last_login_at: old?.last_login_at ?? null,
+      email_confirmed_at: old?.email_confirmed_at ?? null,
       ...l,
     });
   }
@@ -43,8 +56,15 @@ export class MemoryUsers implements UserStore {
   async dropSessionsOf(contactId: string) {
     for (const [k, s] of this.sessions) if (s.contact_id === contactId) this.sessions.delete(k);
   }
-  async saveLink(h: string, contact_id: string, expires_at: string, by: string) {
-    this.links.set(h, { contact_id, expires_at, used_at: null, by });
+  async saveLink(
+    h: string,
+    contact_id: string,
+    expires_at: string,
+    by: string,
+    purpose: LinkPurpose = "password",
+    email: string | null = null,
+  ) {
+    this.links.set(h, { contact_id, expires_at, used_at: null, by, purpose, email });
   }
   async findLink(h: string) {
     return this.links.get(h) ?? null;
@@ -60,7 +80,8 @@ export class MemoryUsers implements UserStore {
     this.events.push({ kind, key, at: this.now().toISOString() });
   }
   async contactByWaIds(ids: string[]) {
-    const c = [...this.repo.contacts.values()].find((x) => ids.includes(x.wa_id));
-    return c ? { id: c.id } : null;
+    const all = [...this.repo.contacts.values()].filter((x) => ids.includes(x.wa_id));
+    const c = all.find((x) => !x.wa_id.startsWith("web:")) ?? all[0];
+    return c ? { id: c.id, wa_id: c.wa_id, email: this.contactEmails.get(c.id) ?? null } : null;
   }
 }

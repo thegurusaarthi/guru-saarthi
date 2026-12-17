@@ -1,5 +1,6 @@
 // Website accounts: sign-up for tuition teachers, sign-in, one-time password links, and the signed-in API.
 
+import { MemoryStaff } from "./memory_staff.ts";
 import { deepStrictEqual as assertEquals, ok as assert, rejects } from "node:assert";
 import { accountAction, type AccountDeps } from "../supabase/functions/_shared/account_api.ts";
 import { classAction, createTrial } from "../supabase/functions/_shared/trials.ts";
@@ -37,6 +38,7 @@ function setup(now = NOW) {
     users,
     parents: new MemoryParents(repo, () => clock.now),
     practice,
+    staff: new MemoryStaff(repo),
     ip,
     now: clock.now,
     siteUrl: "https://flairbary.in",

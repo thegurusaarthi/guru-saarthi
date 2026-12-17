@@ -63,6 +63,9 @@
     FB.me.teacher = { ...FB.me.teacher, ...h.class };
     FB.refreshNav();
     const c = h.class;
+    // School, college or class staff: access first, then their 2 subjects.
+    if (h.staff_gate) return staffGate(view, c);
+    if (c.staff && c.staff.active && !c.staff.subjects.length) return chooseSubjectsView(view, c);
     const first = (c.teacher_name || FB.me.name || "").split(" ")[0];
     FB.head(`${FB.greet()}${first ? `, ${first}` : ""}`, [c.class_name, stdLabel(c), FB.BOARDS[c.board]].filter(Boolean).map(esc).join(" · "), scanBtn());
 
@@ -852,12 +855,146 @@
         <p class="muted" style="margin:14px 0 0;font-size:14.5px">For prices and commission for your class, <a href="${waLink("Teacher plans and commission")}" target="_blank" rel="noopener">message us on WhatsApp</a> or write to <a href="mailto:help@flairbary.in">help@flairbary.in</a>.</p></section>`;
   }
 
+  // ---------- Staff: access (₹49 a year) and 2 subjects ----------
+  const SUBJ_OPTS = () => Object.entries(FB.SUBJECTS);
+  const subjLabel = (x) => FB.SUBJECTS[x] || x;
+
+  function staffGate(view, c) {
+    const st = c.staff;
+    const who = st.owner_label || (st.kind === "institution" ? "your school" : "your class");
+    FB.head(`Welcome${FB.me.name ? `, ${esc(FB.me.name.split(" ")[0])}` : ""}`, esc(who));
+    view.innerHTML = `<section class="sheet gate"><div class="gate-ic">${icon("lock")}</div>
+      <h2>${st.paid_until ? "Your access has ended" : "Your access isn't active yet"}</h2>
+      <p class="lead">${esc(who)} gives each staff member access to Flairbary for <b>₹${st.price_rupees} a year</b>. ${st.paid_until ? `Yours ended on ${esc(dt(st.paid_until, { day: "numeric", month: "short", year: "numeric" }))}.` : ""}</p>
+      ${st.requested ? `<div class="notice"><p>${esc(who)} has asked for your access. It starts as soon as it's paid; you don't need to do anything.</p></div>`
+        : `<p>Please ask ${st.kind === "institution" ? "the office or your Principal" : "the class owner"} to switch it on. Once it's on, you choose the ${st.subjects_per_staff} subjects you'll check this year.</p>`}
+      <p class="muted" style="font-size:14px">Questions? <a href="mailto:help@flairbary.in">help@flairbary.in</a></p></section>`;
+  }
+
+  function subjectChecks(chosen, locked, name) {
+    return `<div class="subj-pick">${SUBJ_OPTS().map(([k, v]) => `<label><input type="checkbox" name="${name}" value="${k}"${chosen.includes(k) ? " checked" : ""}${locked.includes(k) ? " disabled" : ""}><span>${v}</span></label>`).join("")}</div>
+      <label class="field">Another subject <small>degree courses: type the subject name</small><input data-other="${name}" maxlength="40"></label>`;
+  }
+  const readSubjects = (root, name) => {
+    const list = $$(`input[name=${name}]:checked`, root).map((x) => x.value);
+    const other = $(`[data-other=${name}]`, root).value.trim();
+    return other ? [...list, other] : list;
+  };
+
+  function chooseSubjectsView(view, c) {
+    const st = c.staff;
+    FB.head("Choose your subjects", esc(st.owner_label || c.class_name));
+    view.innerHTML = `<section class="sheet gate"><h2>Which ${st.subjects_per_staff} subjects will you check this year?</h2>
+      <p class="lead">You'll see and add papers only in these subjects. They stay the same until your access is renewed${st.paid_until ? ` (${esc(dt(st.paid_until, { day: "numeric", month: "short", year: "numeric" }))})` : ""}. Choose carefully: to change them later you'll need to raise a ticket.</p>
+      ${subjectChecks(st.subjects, [], "ss")}
+      <p class="err" id="ss-err" role="alert"></p>
+      <p><button class="btn" id="ss-go">Save my subjects</button></p></section>`;
+    view.addEventListener("change", (e) => {
+      if (e.target.name !== "ss") return;
+      if ($$("input[name=ss]:checked", view).length > st.subjects_per_staff) { e.target.checked = false; toast(`Choose up to ${st.subjects_per_staff} subjects.`, true); }
+    });
+    $("#ss-go").addEventListener("click", async () => {
+      const subjects = readSubjects(view, "ss");
+      if (!subjects.length) { $("#ss-err").textContent = "Choose your subjects."; return; }
+      if (subjects.length > st.subjects_per_staff) { $("#ss-err").textContent = `Choose up to ${st.subjects_per_staff} subjects.`; return; }
+      if (!confirm(`Save ${subjects.map(subjLabel).join(" and ")} as your subjects for this year?`)) return;
+      if (await act("staff_subjects", { subjects }, "Subjects saved")) { FB.me = await api("me"); T.home = null; T.info = null; today(view); }
+    });
+  }
+
+  function staffSettingsHtml(st) {
+    if (!st) return "";
+    return `<section class="sheet"><header><h2>Your subjects</h2><span class="side-note">${st.active ? `access until ${esc(dt(st.paid_until, { day: "numeric", month: "short", year: "numeric" }))}` : "access not active"}</span></header>
+      ${st.subjects.length ? `<p class="chips">${st.subjects.map((x) => `<span class="chip">${esc(subjLabel(x))}</span>`).join("")}</p>` : `<p class="muted">Not chosen yet.</p>`}
+      ${st.active && st.can_choose && st.subjects.length < st.subjects_per_staff ? `<p><a class="btn ghost" href="#/today">Choose ${st.subjects.length ? "your second subject" : "your subjects"}</a></p>` : ""}
+      ${st.open_ticket ? `<div class="notice"><p>Your ticket to change subjects is open. We'll sort it out soon.</p></div>`
+        : st.active && st.subjects.length ? `<p class="muted">Chose the wrong subjects? <button class="linkish" id="st-ticket">Raise a ticket</button> and we'll change them.</p>` : ""}</section>`;
+  }
+
+  function ticketDrawer(st) {
+    const d = FB.drawer("Change my subjects", `<p class="muted">Your subjects now: <b>${esc(st.subjects.map(subjLabel).join(", "))}</b>. Choose the ${st.subjects_per_staff} you need; we'll check and change them.</p>
+      ${subjectChecks([], [], "tk")}
+      <label class="field">Anything we should know <small>optional</small><textarea id="tk-note" rows="3" maxlength="500"></textarea></label>
+      <p><button class="btn" id="tk-go">Send the ticket</button></p>`);
+    $("#tk-go", d).addEventListener("click", async () => {
+      const subjects = readSubjects(d, "tk");
+      if (!subjects.length || subjects.length > st.subjects_per_staff) return toast(`Choose ${st.subjects_per_staff} subjects.`, true);
+      if (await act("staff_ticket", { subjects, note: $("#tk-note", d).value }, "Ticket sent")) { FB.closeDrawer(); FB.me = await api("me"); settings($("#view")); }
+    });
+  }
+
+  /** Staff of a tuition class (prefix "t") or of a school or college (prefix "i"). */
+  FB.staffPage = async (view, prefix) => {
+    const r = await api(`${prefix}_staff`);
+    const school = prefix === "i";
+    FB.head("Staff", school ? "Give your teachers their own sign-in" : "Teachers who help with your class");
+    const chip = (x) => x.active ? `<span class="chip ok">Active until ${esc(dt(x.paid_until, { day: "numeric", month: "short", year: "numeric" }))}</span>`
+      : x.requested ? `<span class="chip mango">Asked · waiting for payment</span>` : `<span class="chip">Not active</span>`;
+    view.innerHTML = `<div class="settings"><section class="sheet"><header><h2>How staff access works</h2></header>
+        <ul class="plainlist"><li><b>₹${r.price_rupees} a year</b> for each staff member, paid by ${school ? "the school" : "you"}.</li>
+        <li>Each one chooses <b>${r.subjects_per_staff} subjects</b> for the year and works only on those papers${school ? "" : ", on your class's roll list"}.</li>
+        <li>Wrong subjects are changed through a ticket to Flairbary.</li></ul></section>
+      <section class="sheet"><header><h2>Add a staff member</h2></header><div class="form">
+        <div class="row2"><label class="field">Name<input id="sf-name" maxlength="60" autocomplete="off"></label>
+        <label class="field">Mobile number<input id="sf-phone" inputmode="tel" placeholder="98200 12345"></label></div>
+        <div><button class="btn" id="sf-add">${icon("plus")}Add</button></div></div></section>
+      <section class="sheet"><header><h2>Your staff</h2><span class="side-note">${r.staff.length ? plural(r.staff.length, "person", "people") : ""}</span></header>
+        ${r.staff.length ? `<div class="table-wrap" style="border:0"><table class="data"><thead><tr><th></th><th>Name</th><th>Mobile</th><th>Access</th><th>Subjects</th>${school ? "" : "<th></th>"}</tr></thead><tbody>
+          ${r.staff.map((x) => `<tr><td><input type="checkbox" class="sf-pick" value="${x.teacher_id}" aria-label="Choose ${esc(x.name || "")}"${x.requested ? " disabled" : ""}></td>
+            <td><b>${esc(x.name || "–")}</b></td><td>${x.phone ? `+${esc(x.phone.slice(0, 2))} ${esc(x.phone.slice(2))}` : "–"}</td><td>${chip(x)}</td>
+            <td>${x.subjects.length ? esc(x.subjects.map(subjLabel).join(", ")) : '<span class="faint">not chosen</span>'}</td>
+            ${school ? "" : `<td class="r"><button class="btn ghost small" data-rm="${x.teacher_id}">Remove</button></td>`}</tr>`).join("")}</tbody></table></div>
+          <div class="addon" style="margin-top:14px"><span>Tick the staff to switch on or renew for a year: <b id="sf-sum">₹0</b>.${r.open_requests ? ` You have ${plural(r.open_requests, "request")} waiting for payment.` : ""}</span>
+            <button class="btn small" id="sf-req" disabled>Ask to activate</button></div>`
+        : `<p class="muted">No staff yet. Add a teacher above: they get a link to set their password.</p>`}</section></div>`;
+    const sum = () => {
+      const n = $$(".sf-pick:checked", view).length;
+      $("#sf-sum").textContent = `₹${(n * r.price_rupees).toLocaleString("en-IN")}${n ? ` for ${plural(n, "person", "people")}` : ""}`;
+      $("#sf-req").disabled = !n;
+    };
+    if ($("#sf-sum")) view.addEventListener("change", (e) => { if (e.target.classList.contains("sf-pick")) sum(); });
+    $("#sf-add").addEventListener("click", async () => {
+      const out = await act(`${prefix}_staff_add`, { name: $("#sf-name").value, phone: $("#sf-phone").value });
+      if (!out) return;
+      const name = $("#sf-name").value.trim();
+      const phone = $("#sf-phone").value.replace(/\D/g, "").slice(-10);
+      const msg = `Hello ${name.split(" ")[0]}, I've added you to Flairbary. Set your password here (the link works for 7 days): ${out.link}`;
+      FB.drawer("Staff member added", out.link
+        ? `<p>Send ${esc(name)} this link to set a password. It works for 7 days, once. Their access starts when it's paid for (₹${r.price_rupees} a year).</p>
+          <div class="linkbox"><input readonly value="${esc(out.link)}" id="sf-link"><button class="btn ghost small" id="sf-copy">Copy</button></div>
+          <p><a class="btn" target="_blank" rel="noopener" href="https://wa.me/91${esc(phone)}?text=${encodeURIComponent(msg)}">${icon("wa")}Send on WhatsApp</a></p>`
+        : `<p>${esc(name)} already has a Flairbary password and can sign in now. Their access starts when it's paid for.</p>`);
+      const cp = $("#sf-copy");
+      if (cp) cp.addEventListener("click", () => { navigator.clipboard.writeText(out.link).then(() => toast("Link copied"), () => $("#sf-link").select()); });
+      FB.staffPage(view, prefix);
+    });
+    const req = $("#sf-req");
+    if (req) {
+      req.addEventListener("click", async () => {
+        const ids = $$(".sf-pick:checked", view).map((x) => x.value);
+        const out = await act(`${prefix}_staff_request`, { teacher_ids: ids });
+        if (out) {
+          FB.drawer("Asked to activate", `<p>Thank you. We'll send the payment link for <b>₹${out.rupees.toLocaleString("en-IN")}</b> (${plural(out.count, "staff member")}, one year) on WhatsApp or email. Access starts as soon as it's paid.</p>`);
+          FB.staffPage(view, prefix);
+        }
+      });
+    }
+    view.onclick = async (e) => {
+      const rm = e.target.closest("[data-rm]");
+      if (rm && confirm("Remove this staff member? They lose access straight away. Anything they checked stays with your class.")) {
+        if (await act("t_staff_remove", { teacher_id: rm.dataset.rm }, "Removed")) FB.staffPage(view, prefix);
+      }
+    };
+  };
+
   // ---------- Settings ----------
   async function settings(view) {
     const t = FB.me.teacher;
     FB.head("Settings", "");
     const stds = new Set(t.standards || []);
-    const classForm = t.institution
+    const classForm = t.staff && t.staff.kind === "class"
+      ? `<section class="sheet"><header><h2>Your class</h2></header><p class="muted">You work with <b>${esc(t.class_name)}</b>. The class owner manages the class details.</p></section>`
+      : t.institution
       ? `<section class="sheet"><header><h2>Your division</h2><span class="side-note">${esc(t.institution.name)}</span></header>
           ${t.divisions.length ? `<div class="form"><label class="field">Division you're checking now<select id="cs-div">${t.divisions.map((d) => `<option value="${d.id}"${d.id === t.division_id ? " selected" : ""}>${esc(d.label)}</option>`).join("")}</select></label>
           <div><button class="btn" id="cs-save">Save</button></div></div>` : `<p class="muted">Your school hasn't added divisions yet.</p>`}</section>`
@@ -868,10 +1005,12 @@
           <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600;font-size:14.5px;margin-bottom:6px">Standards you teach</legend><div class="stds">
             ${[5, 6, 7, 8, 9, 10, 11, 12].map((n) => `<label><input type="checkbox" value="${n}"${stds.has(n) ? " checked" : ""}><span>${n}</span></label>`).join("")}</div></fieldset>
           <div><button class="btn" id="cs-save">Save</button></div></div></section>`;
-    view.innerHTML = `<div class="settings">${classForm}
+    view.innerHTML = `<div class="settings">${classForm}${staffSettingsHtml(t.staff)}
       <section class="sheet"><header><h2>Rules for checking</h2></header><p class="muted">How your copies are checked: spelling, units, method marks, MCQs, choice questions, half marks and more. Choose the rules you follow, or add your own.</p>
         <p><button class="btn ghost" id="cs-rules">See or change my rules</button></p></section><div id="acct"></div></div>`;
     $("#cs-rules").addEventListener("click", () => rulesDrawer(null));
+    const tk = $("#st-ticket");
+    if (tk) tk.addEventListener("click", () => ticketDrawer(t.staff));
     ($("#cs-save") || { addEventListener() {} }).addEventListener("click", async () => {
       const body = t.institution ? { division_id: $("#cs-div").value } : {
         class_name: $("#cs-name").value, board: $("#cs-board").value, town: $("#cs-town").value,
@@ -886,14 +1025,20 @@
     short: "Teacher",
     ident: (me) => { const t = me.teacher; return `<b>${esc(t.class_name)}</b><span>${esc([stdLabel(t), FB.BOARDS[t.board]].filter(Boolean).join(" · "))}</span><span class="chip">${esc(t.plan.kind === "trial" ? "Free trial" : t.plan.kind === "institution" ? "School plan" : t.plan.name)}</span>`; },
     mobileTitle: (me) => `<b>${esc(me.teacher.class_name)}</b><span>${esc(stdLabel(me.teacher))}</span>`,
-    nav: [
-      { id: "today", label: "Today", icon: "today" },
-      { id: "papers", label: "Papers and results", icon: "papers" },
-      { id: "students", label: "Students", icon: "students" },
-      { id: "planner", label: "Planner", icon: "planner" },
-      { id: "plan", label: "Your plan", icon: "plan" },
-      { id: "settings", label: "Settings", icon: "settings" },
-    ],
+    // Class owners (tuition) also manage their staff.
+    get nav() {
+      const t = FB.me && FB.me.teacher;
+      const owner = t && t.class_owner && !t.institution;
+      return [
+        { id: "today", label: "Today", icon: "today" },
+        { id: "papers", label: "Papers and results", icon: "papers" },
+        { id: "students", label: "Students", icon: "students" },
+        { id: "planner", label: "Planner", icon: "planner" },
+        ...(owner ? [{ id: "staff", label: "Staff", icon: "staff" }] : []),
+        { id: "plan", label: "Your plan", icon: "plan" },
+        { id: "settings", label: "Settings", icon: "settings" },
+      ];
+    },
     tabs: [
       { id: "today", label: "Today", icon: "today" },
       { id: "papers", label: "Papers", icon: "papers" },
@@ -909,6 +1054,7 @@
       planner,
       plan: planView,
       settings,
+      staff: (view) => FB.staffPage(view, "t"),
       scan: async (view) => { await today(view); history.replaceState(null, "", "#/today"); openScanner(null); },
     },
   };

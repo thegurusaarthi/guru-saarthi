@@ -111,6 +111,19 @@ const en: Dict = {
     "✅ Your child's copies will be kept until {date}, the end of the school year, and then deleted. Type *storage* again to go back to 30 days.",
   storage_off: "✅ Copies will be deleted 30 days after upload. Type *storage* to keep them for the school year.",
   need_plan: "This is part of the paid plans. Type *plans* to see them.",
+  staff_use_website:
+    "You work with your tuition class on flairbary.in: sign in there to scan copies, add papers and see results.",
+  staff_access_off:
+    "Your Flairbary access at {school} isn't active yet. Each staff member's access is ₹49 a year, paid by the school: please ask the office to switch it on.",
+  staff_access_ended: "Your Flairbary access at {school} has ended. Please ask the office to renew it (₹49 a year).",
+  staff_choose_subjects:
+    "Choose the 2 subjects you will check this year. Reply *subjects* with their numbers, for example *subjects 1 3*:\n{list}\nChoose carefully: to change them later you'd have to raise a ticket.",
+  staff_subjects_saved:
+    "Your subjects for this year: {list}. To change them, raise a ticket on flairbary.in (Settings).",
+  staff_subjects_locked:
+    "Your subjects for this year are {list} and can't be changed here. Raise a ticket on flairbary.in (Settings) and we'll fix it.",
+  tests_used_up:
+    "This month's {n} tests are used. For ₹{rupees} a month you can check {more} more: ask for it on flairbary.in (Sign in → Check a test). The count starts again on the 1st.",
   assistant_limit: "You have reached today's limit for questions. Please ask again tomorrow 🙂",
   assistant_voice_limit: "(Today's 3 voice notes are used, so here is the answer in writing.)",
   free_report_note:
@@ -256,6 +269,17 @@ const mr: Dict = {
     "✅ आपल्या मुलाच्या उत्तरपत्रिका शैक्षणिक वर्षाच्या शेवटपर्यंत ({date}) ठेवल्या जातील, नंतर हटवल्या जातील. 30 दिवसांवर परत जाण्यासाठी पुन्हा *storage* लिहा.",
   storage_off: "✅ उत्तरपत्रिका अपलोडनंतर 30 दिवसांनी हटवल्या जातील. वर्षभर ठेवण्यासाठी *storage* लिहा.",
   need_plan: "हे पेड प्लॅनमध्ये आहे. पाहण्यासाठी *plans* लिहा.",
+  staff_use_website:
+    "तुम्ही तुमच्या ट्युशन क्लाससोबत flairbary.in वर काम करता: प्रती स्कॅन करणे, पेपर जोडणे आणि निकाल पाहण्यासाठी तिथे साइन इन करा.",
+  staff_access_off:
+    "{school} मधील तुमचा Flairbary प्रवेश अजून सुरू झालेला नाही. प्रत्येक कर्मचाऱ्याचा प्रवेश वर्षाला ₹49, शाळा भरते: कृपया कार्यालयाला सुरू करायला सांगा.",
+  staff_access_ended: "{school} मधील तुमचा Flairbary प्रवेश संपला आहे. कृपया कार्यालयाला नूतनीकरण करायला सांगा (वर्षाला ₹49).",
+  staff_choose_subjects:
+    "या वर्षी तपासणार असलेले 2 विषय निवडा. *subjects* आणि क्रमांक लिहा, उदा. *subjects 1 3*:\n{list}\nकाळजीपूर्वक निवडा: नंतर बदलण्यासाठी तिकीट द्यावे लागेल.",
+  staff_subjects_saved: "या वर्षीचे तुमचे विषय: {list}. बदलण्यासाठी flairbary.in वर (Settings) तिकीट द्या.",
+  staff_subjects_locked: "या वर्षीचे तुमचे विषय {list} आहेत आणि इथे बदलता येत नाहीत. flairbary.in वर (Settings) तिकीट द्या.",
+  tests_used_up:
+    "या महिन्याच्या {n} चाचण्या झाल्या. महिना ₹{rupees} मध्ये आणखी {more} चाचण्या तपासता येतात: flairbary.in वर मागा (Sign in → Check a test). १ तारखेपासून मोजणी पुन्हा सुरू होते.",
   assistant_limit: "आजची प्रश्नांची मर्यादा संपली. कृपया उद्या पुन्हा विचारा 🙂",
   assistant_voice_limit: "(आजच्या 3 व्हॉइस नोट्स वापरल्या आहेत, म्हणून उत्तर लिखित स्वरूपात.)",
   free_report_note:
@@ -395,6 +419,17 @@ const hi: Dict = {
     "✅ आपके बच्चे की कॉपियाँ शैक्षणिक वर्ष के अंत ({date}) तक रखी जाएँगी, फिर हटा दी जाएँगी। 30 दिन पर वापस जाने के लिए फिर से *storage* लिखें।",
   storage_off: "✅ कॉपियाँ अपलोड के 30 दिन बाद हटा दी जाएँगी। साल भर रखने के लिए *storage* लिखें।",
   need_plan: "यह पेड प्लान में है। देखने के लिए *plans* लिखें।",
+  staff_use_website:
+    "आप अपनी ट्यूशन क्लास के साथ flairbary.in पर काम करते हैं: कॉपियाँ स्कैन करने, पेपर जोड़ने और नतीजे देखने के लिए वहाँ साइन इन करें।",
+  staff_access_off:
+    "{school} में आपका Flairbary एक्सेस अभी चालू नहीं है। हर स्टाफ़ का एक्सेस साल का ₹49 है, स्कूल भरता है: कृपया ऑफ़िस से चालू करवाएँ।",
+  staff_access_ended: "{school} में आपका Flairbary एक्सेस ख़त्म हो गया है। कृपया ऑफ़िस से रिन्यू करवाएँ (साल का ₹49)।",
+  staff_choose_subjects:
+    "इस साल जाँचने वाले 2 विषय चुनें। *subjects* और नंबर लिखें, जैसे *subjects 1 3*:\n{list}\nध्यान से चुनें: बाद में बदलने के लिए टिकट देना होगा।",
+  staff_subjects_saved: "इस साल आपके विषय: {list}। बदलने के लिए flairbary.in पर (Settings) टिकट दें।",
+  staff_subjects_locked: "इस साल आपके विषय {list} हैं और यहाँ नहीं बदले जा सकते। flairbary.in पर (Settings) टिकट दें।",
+  tests_used_up:
+    "इस महीने के {n} टेस्ट हो गए। महीने के ₹{rupees} में {more} और टेस्ट जाँचे जा सकते हैं: flairbary.in पर माँगें (Sign in → Check a test)। 1 तारीख से गिनती फिर शुरू होती है।",
   assistant_limit: "आज के सवालों की सीमा पूरी हो गई। कृपया कल फिर पूछें 🙂",
   assistant_voice_limit: "(आज के 3 वॉइस नोट पूरे हो गए, इसलिए जवाब लिखकर।)",
   free_report_note: "🎁 यह पहली पूरी रिपोर्ट मुफ़्त है। हर टेस्ट के बाद पूरी रिपोर्ट, वॉइस नोट और स्टडी हेल्पर के लिए *plans* लिखें।",

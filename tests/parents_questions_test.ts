@@ -1,5 +1,6 @@
 // Question kinds and marking conventions, rules for checking, and parents who sign up and check tests themselves.
 
+import { MemoryStaff } from "./memory_staff.ts";
 import { deepStrictEqual as assertEquals, ok as assert, rejects } from "node:assert";
 import { accountAction, type AccountDeps } from "../supabase/functions/_shared/account_api.ts";
 import { cleanScheme, finaliseMarks, markCopy } from "../supabase/functions/_shared/marking.ts";
@@ -163,6 +164,7 @@ function setup() {
     users,
     parents,
     practice,
+    staff: new MemoryStaff(repo),
     ip,
     now: NOW,
     siteUrl: "https://flairbary.in",
@@ -231,11 +233,11 @@ Deno.test("parents sign up with their child's school and classes, and check test
   await call("p_plan_request", { student_id: kid.id, plan: "s_four" });
   assertEquals(parents.planRequests.length, 1);
 
-  // Basic: 10 tests a month.
+  // Basic: 4 tests a month.
   const parentId = [...repo.parents.values()][0].id;
   parents.plans.set(`${parentId}:${kid.id}`, "s_four");
   home = await call("p_home") as typeof home;
-  assertEquals(home.own_children[0].uploads_allowed, 10);
+  assertEquals(home.own_children[0].uploads_allowed, 4);
   const up = await call("p_upload_new", {
     student_id: kid.id,
     subject: "maths",
@@ -250,8 +252,8 @@ Deno.test("parents sign up with their child's school and classes, and check test
   assertEquals(repo.jobs.slice(-2).map((j) => j.kind), ["draft_scheme", "mark_copy"]);
   assertEquals(await accounts.countQuotaCopies(`parent:${parentId}:${kid.id}`, "2026-12-01"), 1);
 
-  // The tenth test is the last one this month.
-  for (let i = 0; i < 9; i++) {
+  // The fourth test is the last one this month.
+  for (let i = 0; i < 3; i++) {
     const u = await call("p_upload_new", {
       student_id: kid.id,
       subject: "science",
@@ -262,13 +264,29 @@ Deno.test("parents sign up with their child's school and classes, and check test
     };
     await call("p_upload_ready", { copy_id: u.copy_id });
   }
-  await assertRejects(
-    () => call("p_upload_new", { student_id: kid.id, subject: "maths", question_pages: 1, copy_pages: 1 }),
-    AuthError,
-  );
-  // Complete gives 25.
-  parents.plans.set(`${parentId}:${kid.id}`, "s_all");
+  const used = await call("p_upload_new", { student_id: kid.id, subject: "maths", question_pages: 1, copy_pages: 1 })
+    .catch((e) => e as AuthError);
+  assertEquals((used as AuthError).extra?.code, "tests_used");
+
+  // The ₹49 add-on: asked for on the website, given by us; 25 more tests this month.
+  await call("p_addon_request", { student_id: kid.id });
+  await assertRejects(() => call("p_addon_request", { student_id: kid.id }), AuthError); // already asked
+  assertEquals(parents.planRequests.at(-1)!.plan, "tests25");
+  home = await call("p_home") as typeof home;
+  assertEquals((home.own_children[0] as unknown as { addon_requested: boolean }).addon_requested, true);
+  const link = repo.links.find((l) => l.student_id === kid.id)! as { tests_addon_until?: string };
+  link.tests_addon_until = new Date(NOW.getTime() + 30 * 864e5).toISOString();
+  home = await call("p_home") as typeof home;
+  assertEquals(home.own_children[0].uploads_allowed, 29);
   await call("p_upload_new", { student_id: kid.id, subject: "maths", question_pages: 1, copy_pages: 1 });
+
+  // Complete gives 10 (and the add-on 25 more).
+  parents.plans.set(`${parentId}:${kid.id}`, "s_all");
+  home = await call("p_home") as typeof home;
+  assertEquals(home.own_children[0].uploads_allowed, 35);
+  delete link.tests_addon_until;
+  home = await call("p_home") as typeof home;
+  assertEquals(home.own_children[0].uploads_allowed, 10);
 
   // Their marks, question by question.
   await repo.updateCopy(up.copy_id, {

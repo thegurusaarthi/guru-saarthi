@@ -167,14 +167,31 @@ export function addonCharge(
 
 /** Tests a parent can check each month by uploading the question paper, the answer key and the child's answers. */
 export const PARENT_UPLOADS: Record<string, number> = {
-  s_four: 10,
-  d_four: 10,
-  s_all: 25,
-  d_all: 25,
-  s_yearly: 25,
-  d_yearly: 25,
+  s_four: 4,
+  d_four: 4,
+  s_all: 10,
+  d_all: 10,
+  s_yearly: 10,
+  d_yearly: 10,
 };
-export const parentUploads = (plan: string | null | undefined) => (plan ? PARENT_UPLOADS[plan] ?? 0 : 0);
+/**
+ * Add-on for a child on a paid plan: 25 more tests a month for ₹49 a month. No commission is paid on it (each test
+ * costs about ₹1.65 to read and check, so 25 tests cost about ₹41).
+ */
+export const TESTS_ADDON = {
+  code: "tests25",
+  paise: 4900,
+  tests: 25,
+  days: 30,
+  label: "25 more tests a month",
+} as const;
+export const parentUploads = (plan: string | null | undefined, addonUntil?: string | null, now?: Date) =>
+  plan ? (PARENT_UPLOADS[plan] ?? 0) + (addonUntil && now && new Date(addonUntil) > now ? TESTS_ADDON.tests : 0) : 0;
+
+// ---------- staff access for schools, colleges and tuition classes ----------
+
+/** ₹49 a year for each staff member; each chooses 2 subjects for the paid year. */
+export const STAFF_SEAT = { paise: 4900, months: 12, subjects: 2 } as const;
 
 // ---------- copy limits ----------
 

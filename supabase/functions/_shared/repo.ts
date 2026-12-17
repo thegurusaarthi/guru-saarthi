@@ -80,6 +80,7 @@ export interface ParentLink {
   free_report_used?: boolean;
   child_ref?: string | null; // first student record of the same child
   referred_by_parent?: string | null;
+  tests_addon_until?: string | null; // 25 more tests a month (₹49 add-on) until
 }
 
 export interface LinkFields {
@@ -112,7 +113,13 @@ export interface ParentOfStudent {
 
 export interface Repo {
   // contacts
+  /**
+   * The person with this WhatsApp id, created if new. A real number that first signed up on the website
+   * ("web:<number>") takes over that record, so the website and WhatsApp are one account.
+   */
   getOrCreateContact(waId: string, profileName?: string): Promise<Contact>;
+  /** The person with exactly this id ("919820012345" or "web:919820012345"), without creating one. */
+  findContactByWaId(waId: string): Promise<Contact | null>;
   getContact(id: string): Promise<Contact | null>;
   updateContact(id: string, patch: Partial<Contact>): Promise<void>;
 

@@ -1,6 +1,7 @@
 // Background jobs run by the worker function. Each job is small enough to finish well inside
 // the Edge Function time limit; long work is split across jobs.
 
+import { seatState, type StaffStore, subjectAllowed } from "./staff.ts";
 import type { Accounts } from "./accounts.ts";
 import { type AIProvider, type AIRequest, type ImagePart, RecordingAI } from "./ai.ts";
 import type { BatchClient } from "./batch.ts";
@@ -74,6 +75,8 @@ export interface SubscriptionRow {
 
 export interface JobDeps {
   repo: Repo;
+  /** Staff access for schools and colleges (₹49 a year, 2 subjects). */
+  staff?: StaffStore;
   accounts: Accounts;
   media: MediaStore;
   ai: AIProvider;
@@ -241,12 +244,27 @@ async function jobDraftScheme(paperId: string, deps: JobDeps) {
     title: drafted.title || null,
     board: drafted.board,
     standard: drafted.standard,
-    subject: drafted.subject,
+    // A subject chosen when the paper was added (website) stays; otherwise the one read from the paper.
+    subject: paper.subject ?? (paper.subject_name ? null : drafted.subject),
   });
   if (!paper.teacher_id) return; // a parent's own paper: no teacher to ask for approval
   const teacher = await repo.getTeacher(paper.teacher_id);
   if (!teacher) return;
   const { wa } = await waOf(repo, teacher.contact_id);
+  if (teacher.institution_id && deps.staff) {
+    const st = seatState(await deps.staff.seatOf(teacher.id), new Date());
+    const subject = paper.subject ?? drafted.subject;
+    if (!subjectAllowed(st.subjects, subject, paper.subject_name ?? null)) {
+      await sender.send({
+        kind: "text",
+        to: wa,
+        body:
+          `This paper looks like ${subject}, which isn't one of your subjects this year (${st.subjects.join(", ")}). ` +
+          "Its copies won't be checked. If your subjects are wrong, raise a ticket on flairbary.in (Settings).",
+      });
+      return;
+    }
+  }
   const total = drafted.items.reduce((s, i) => s + i.max, 0);
   const lines = drafted.items.slice(0, 25).map((i) =>
     `${i.q} (${i.max}) ${i.type}${i.exact ? ", exact wording" : ""}: ${i.points.join("; ").slice(0, 90)}`
@@ -317,6 +335,14 @@ async function jobMarkCopy(
     if (waits >= MAX_SCHEME_WAITS) throw new Error("marking scheme not ready");
     await repo.enqueue("mark_copy", { copy_id: copyId, waits: waits + 1 }, 30);
     return;
+  }
+  // School and college staff: access paid for this year, and the paper in one of their 2 subjects.
+  if (paper && teacher?.institution_id && deps.staff) {
+    const st = seatState(await deps.staff.seatOf(teacher.id), new Date());
+    if (!st.active || !subjectAllowed(st.subjects, paper.subject, paper.subject_name ?? null)) {
+      await repo.updateCopy(copyId, { status: "not_allowed" });
+      return;
+    }
   }
   if (!scheme) {
     // Parent upload of a school test: question and answers are usually on the same sheets.

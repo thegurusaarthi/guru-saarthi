@@ -47,6 +47,8 @@ Deno.serve(async (req) => {
       accounts: s.accounts,
       users,
       parents: new SupabaseParents(s.db),
+      staff: s.staff,
+      sendMail: s.email,
       ip,
       now,
       siteUrl: s.siteUrl,
@@ -65,7 +67,7 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify(out), { headers: h });
   } catch (e) {
     if (e instanceof AuthError) {
-      return new Response(JSON.stringify({ error: e.message }), { status: e.status, headers: h });
+      return new Response(JSON.stringify({ error: e.message, ...(e.extra ?? {}) }), { status: e.status, headers: h });
     }
     console.error("account", e);
     return new Response('{"error":"Something went wrong. Please try again."}', { status: 500, headers: h });

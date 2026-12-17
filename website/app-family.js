@@ -15,6 +15,7 @@
       <section class="sheet"><header><h2>Signing in</h2></header>
         <p class="muted">${me.phone ? `Mobile number <b>+${esc(me.phone.slice(0, 2))} ${esc(me.phone.slice(2))}</b>. ` : ""}You can also sign in with your email.</p>
         <div class="form"><label class="field">Email<input id="ac-email" type="email" value="${esc(me.email || "")}" autocomplete="email"></label>
+        <div id="ac-confirm"></div>
         <div><button class="btn ghost" id="ac-email-go">Save email</button></div></div></section>
       <section class="sheet"><header><h2>Change your password</h2></header><div class="form">
         <label class="field">Current password<input id="ac-old" type="password" autocomplete="current-password"></label>
@@ -22,13 +23,33 @@
         <div><button class="btn ghost" id="ac-pw-go">Change password</button></div></div></section>
       <section class="sheet"><header><h2>Devices</h2></header><p class="muted">Signed in on a phone or computer you no longer use? Sign out everywhere, then sign in again here.</p>
         <p style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ghost" id="ac-out">${icon("out")}Sign out</button><button class="btn danger" id="ac-all">Sign out everywhere</button></p></section>`;
+    // Password recovery goes only to a confirmed email.
+    const confirmBox = () => {
+      const box = $("#ac-confirm");
+      if (!FB.me.email) {
+        box.innerHTML = `<p class="notice"><span>Add your email: if you forget your password, the reset link goes there.</span></p>`;
+      } else if (FB.me.email_confirmed) {
+        box.innerHTML = `<p class="muted" style="margin:0">${icon("check")} Confirmed. If you forget your password, we send the reset link here.</p>`;
+      } else {
+        box.innerHTML = `<div class="notice"><p>Please confirm this email: open the link we sent to it. Until then, a forgotten password can't be reset by email.</p>
+          ${FB.me.email_on === false ? "" : `<button class="btn ghost" id="ac-resend">Send the link again</button>`}</div>`;
+        const b = $("#ac-resend");
+        if (b) b.addEventListener("click", async () => { if (await act("email_confirm_send", {}, "Sent. Check your inbox and spam folder.")) b.disabled = true; });
+      }
+    };
+    confirmBox();
     $("#ac-name-go").addEventListener("click", async () => {
       const r = await act("name_change", { name: $("#ac-name").value }, "Name saved");
       if (r) { FB.me.name = r.name; FB.refreshNav(); }
     });
     $("#ac-email-go").addEventListener("click", async () => {
       const r = await act("email_change", { email: $("#ac-email").value.trim() }, "Email saved");
-      if (r) FB.me.email = r.email;
+      if (r) {
+        FB.me.email = r.email;
+        FB.me.email_confirmed = Boolean(r.confirmed);
+        if (r.confirm_sent) toast("We've sent a link to confirm it.");
+        confirmBox();
+      }
     });
     $("#ac-pw-go").addEventListener("click", async () => {
       if ($("#ac-new").value.length < 8) return toast("Use at least 8 characters for the new password.", true);
@@ -42,8 +63,11 @@
   // ---------- parents ----------
   let P = null;
   let childIdx = 0;
-  const PRICES = { school: [["s_four", "Basic", "₹169 a month", "Any 4 subjects · 10 tests a month you check yourself"], ["s_all", "Complete", "₹219 a month", "All subjects · 25 tests a month you check yourself"], ["s_yearly", "Yearly", "₹1,699 a year", "Everything in Complete, 12 months"]],
-    degree: [["d_four", "Basic", "₹349 a month", "Any 4 course subjects · 10 tests a month"], ["d_all", "Complete", "₹499 a month", "All course subjects · 25 tests a month"], ["d_yearly", "Yearly", "₹2,499 a year", "Everything in Complete, 12 months"]] };
+  const PRICES = { school: [["s_four", "Basic", "₹169 a month", "Any 4 subjects · 4 tests a month you check yourself"], ["s_all", "Complete", "₹219 a month", "All subjects · 10 tests a month you check yourself"], ["s_yearly", "Yearly", "₹1,699 a year", "Everything in Complete, 12 months"]],
+    degree: [["d_four", "Basic", "₹349 a month", "Any 4 course subjects · 4 tests a month"], ["d_all", "Complete", "₹499 a month", "All course subjects · 10 tests a month"], ["d_yearly", "Yearly", "₹2,499 a year", "Everything in Complete, 12 months"]] };
+  // Tests checked by the parent: plan + the ₹49 add-on (25 more a month), for own children and class-linked ones.
+  const checksOf = (k) => k.own || (k.dash && (P.class_checks || []).find((c) => c.id === k.dash.id)
+    ? { ...(P.class_checks || []).find((c) => c.id === k.dash.id), display_name: k.name } : null);
   const classOf = (k) => (k.standard ? `Std ${k.standard}` : k.standard_label || "");
   const statusWord = (st) => ({ uploading: "Uploading", queued: "Checking", received: "Checking", reading: "Checking", marking: "Checking", batch_wait: "Checking", needs_teacher: "Marked", done: "Marked", photo_rejected: "Photo unclear", cancelled: "Cancelled" })[st] || st;
 
@@ -63,21 +87,23 @@
     }
     childIdx = Math.min(childIdx, kids.length - 1);
     const k = kids[childIdx];
+    const chk = checksOf(k);
     FB.head(`${FB.greet()}${first ? `, ${first}` : ""}`, `${esc(k.name)}${k.cls ? ` · ${esc(k.cls)}` : ""}`,
-      k.own && k.own.uploads_allowed ? `<button class="btn scan" data-check="${k.own.id}">${icon("camera")}Check a test</button>` : "");
+      chk && chk.uploads_allowed ? `<button class="btn scan" data-check="${chk.id}">${icon("camera")}Check a test</button>` : "");
     const marked = k.dash ? k.dash.results.filter((r) => r.max) : [];
     const last = marked[marked.length - 1];
     const tabs = `<div class="kids" role="group" aria-label="Your children">${kids.map((c, i) => `<button data-kid="${i}" aria-pressed="${i === childIdx}">${esc(c.name)}</button>`).join("")}
       <button data-kid-add>${icon("plus", ' style="width:15px;height:15px;vertical-align:-2px"')} Add a child</button></div>`;
     let html = tabs;
-    if (k.own) {
-      const o = k.own;
+    if (chk) {
+      const o = chk;
       if (o.plan) {
         const pct = o.uploads_allowed ? Math.round((o.uploads_used / o.uploads_allowed) * 100) : 0;
         html += `<section class="sheet checkbox"><div class="ck"><div><h2 style="font-size:22px">Check a test yourself</h2>
             <p class="muted" style="margin:4px 0 0">Photograph the question paper, the answer key if you have it, and ${esc(o.display_name)}'s answer pages. Marks come back in a few minutes.</p></div>
             <div class="ckq"><b class="num">${o.uploads_used}</b><span> of ${o.uploads_allowed} this month</span><div class="meter${pct >= 100 ? " full" : pct >= 80 ? " warn" : ""}"><i style="width:${Math.min(100, pct)}%"></i></div></div>
             <button class="btn scan" data-check="${o.id}"${o.uploads_used >= o.uploads_allowed ? " disabled" : ""}>${icon("camera")}Check a test</button></div>
+          ${addonHtml(o)}
           ${o.uploads.length ? `<div class="people" style="margin-top:12px">${o.uploads.slice(0, 8).map((u) => `<button data-copy="${u.copy_id}"><span class="roll" style="font-size:12px">${esc(dt(u.created_at, { day: "numeric", month: "short" }))}</span>
             <span><b>${esc(subjectName(u.subject))}</b><br><small class="muted">${esc(statusWord(u.status))}</small></span>
             ${u.total != null && u.max_total ? `<b class="num" style="color:${tcol(Math.round((u.total / u.max_total) * 100))}">${u.total}/${u.max_total}</b>` : `<span class="spin"></span>`}</button>`).join("")}</div>` : ""}</section>`;
@@ -95,14 +121,28 @@
           <td class="r"><b style="color:${tcol(r.pct)}">${r.total}/${r.max}</b></td><td>${r.weakest_topic ? esc(r.weakest_topic) : '<span class="faint">–</span>'}</td>
           <td>${r.download ? `<a href="${esc(r.download)}">Download copy</a>` : ""}</td></tr>`).join("")}</tbody></table></div></section>`;
     } else if (!k.own && P.locked) html += lockedHtml(null);
-    else if (k.own && k.own.plan && !k.own.uploads.length) html += `<section class="sheet empty" style="margin-top:18px"><h3>No tests checked yet</h3><p>Press <b>Check a test</b> after ${esc(k.name)}'s next test, or when the school returns a corrected paper.</p></section>`;
+    else if (chk && chk.plan && !chk.uploads.length) html += `<section class="sheet empty" style="margin-top:18px"><h3>No tests checked yet</h3><p>Press <b>Check a test</b> after ${esc(k.name)}'s next test, or when the school returns a corrected paper.</p></section>`;
     if (k.own) html += ownCards(k.own);
     if (P.referral_code && !P.locked) html += `<section class="sheet" style="margin-top:18px"><header><h2>Invite other parents</h2></header><p class="muted">When 10 parents you invite start a plan, you get ₹300 off your next payment. Your code: <b>${esc(P.referral_code)}</b></p></section>`;
     view.innerHTML = html;
     if (marked.length > 1) chart.line($("#pk-line"), marked.map((r) => ({ label: dt(r.date), y: r.pct, tip: `<b>${r.pct}%</b> ${esc(subjectName(r.subject))}<br><span>${esc(dt(r.date))} · ${r.total}/${r.max}</span>` })));
     const hb = $("#acts [data-check]");
-    if (hb) hb.onclick = () => checkDrawer(k.own, view);
+    if (hb) hb.onclick = () => checkDrawer(chk, view);
     bind(view, kids);
+  }
+
+  /** The ₹49 add-on: 25 more tests a month, for a child on a paid plan. */
+  function addonHtml(o) {
+    const a = P.addon || { rupees: 49, tests: 25 };
+    if (o.addon) {
+      return `<p class="addon on">${icon("check")}<span><b>+${a.tests} tests a month</b> add-on until ${esc(dt(o.addon_until, { day: "numeric", month: "long" }))}</span></p>`;
+    }
+    if (o.addon_requested) {
+      return `<p class="addon">${icon("clock")}<span>You've asked for ${a.tests} more tests a month (₹${a.rupees}). We'll send the payment link on WhatsApp or email; it starts once paid.</span></p>`;
+    }
+    const out = o.uploads_used >= o.uploads_allowed;
+    return `<div class="addon${out ? " warn" : ""}"><span>${out ? `This month's ${o.uploads_allowed} tests are used.` : "Need more tests?"} Add <b>${a.tests} more tests a month</b> for <b>₹${a.rupees} a month</b>.</span>
+      <button class="btn ${out ? "" : "ghost "}small" data-addon="${o.id}">Add ${a.tests} tests</button></div>`;
   }
 
   function subjectsHtml(marked) {
@@ -269,7 +309,20 @@
         return;
       }
       const ck = t.closest("[data-check]");
-      if (ck) return checkDrawer((P.own_children || []).find((x) => x.id === ck.dataset.check), view);
+      if (ck) {
+        const kid = kids.find((x) => (checksOf(x) || {}).id === ck.dataset.check);
+        return checkDrawer(kid ? checksOf(kid) : null, view);
+      }
+      const ad = t.closest("[data-addon]");
+      if (ad) {
+        const r = await act("p_addon_request", { student_id: ad.dataset.addon });
+        if (r) {
+          FB.drawer("25 more tests a month", `<p>Thank you. We'll send you the payment link for the add-on (₹${(r.amount_paise / 100).toLocaleString("en-IN")} a month) on WhatsApp or email, usually within a few hours. It starts as soon as it's paid.</p>
+            <p><a class="btn" href="${waLink("I'd like the 25 tests a month add-on for my child")}" target="_blank" rel="noopener">${icon("wa")}Message us now</a></p>`);
+          parentToday(view);
+        }
+        return;
+      }
       const cp = t.closest("[data-copy]");
       if (cp && cp.dataset.copy) return copyDrawer(cp.dataset.copy);
       const pl = t.closest("[data-plan]");
@@ -289,7 +342,7 @@
       }
     };
     // Tests being checked: refresh every 20 seconds until they're marked.
-    const own = P.own_children || [];
+    const own = [...(P.own_children || []), ...(P.class_checks || [])];
     clearInterval(bind.t);
     if (own.some((o) => o.uploads.some((u) => !["done", "needs_teacher", "photo_rejected", "cancelled"].includes(u.status)))) {
       bind.t = setInterval(() => { if (!document.hidden && !document.querySelector(".drawer") && location.hash.startsWith("#/today")) parentToday(view); }, 20000);
@@ -349,8 +402,8 @@
     short: "School",
     ident: (me) => `<b>${esc(me.institution.name)}</b><span>${esc(me.name || "")}</span><span class="chip">${me.institution.kind === "degree" ? "College" : "School"}</span>`,
     mobileTitle: (me) => `<b>${esc(me.institution.name)}</b><span>${me.institution.kind === "degree" ? "College" : "School"}</span>`,
-    nav: [{ id: "today", label: "School overview", icon: "school" }, { id: "divisions", label: "Divisions", icon: "divisions" }, { id: "settings", label: "Settings", icon: "settings" }],
-    tabs: [{ id: "today", label: "Overview", icon: "school" }, { id: "divisions", label: "Divisions", icon: "divisions" }, { id: "settings", label: "Settings", icon: "settings" }],
-    routes: { today: schoolToday, divisions: schoolDivisions, settings: simpleSettings },
+    nav: [{ id: "today", label: "School overview", icon: "school" }, { id: "divisions", label: "Divisions", icon: "divisions" }, { id: "staff", label: "Staff", icon: "staff" }, { id: "settings", label: "Settings", icon: "settings" }],
+    tabs: [{ id: "today", label: "Overview", icon: "school" }, { id: "divisions", label: "Divisions", icon: "divisions" }, { id: "staff", label: "Staff", icon: "staff" }, { id: "settings", label: "Settings", icon: "settings" }],
+    routes: { today: schoolToday, divisions: schoolDivisions, staff: (view) => FB.staffPage(view, "i"), settings: simpleSettings },
   };
 })();

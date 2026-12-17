@@ -59,6 +59,7 @@ export interface Teacher {
   logo_path?: string | null;
   display_name?: string | null; // tuition class name shown on reports
   check_rules?: { on: string[]; custom: string[] } | null; // rules for checking (questions.ts); null = defaults
+  class_owner_id?: string | null; // staff of a tuition class: the class they work for
 }
 
 export interface Student {

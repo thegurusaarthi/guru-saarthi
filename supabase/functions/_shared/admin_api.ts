@@ -16,7 +16,9 @@ import {
   sessionAdmin,
   setAdminDisabled,
 } from "./admin_auth.ts";
-import { PLANS } from "./billing.ts";
+import { PLANS, TESTS_ADDON } from "./billing.ts";
+import { activateSeats, cleanSubjects, seatState } from "./staff.ts";
+import { SupabaseStaff } from "./supabase_staff.ts";
 import { authUrl, type DriveSettings } from "./drive.ts";
 import { createTrial, endTrial, extendTrial, listTrials, type TrialDeps, trialLink } from "./trials.ts";
 import { SupabaseUsers } from "./supabase_users.ts";
@@ -58,6 +60,18 @@ export interface AdminDeps {
   supabaseUrl: string;
   bootstrap?: { email?: string; password?: string };
   now: Date;
+}
+
+/** Adds each staff member's seat (access until, subjects) to a list of teacher rows. */
+async function withSeats<T extends { id: string }>(db: SupabaseClient, rows: T[], now: Date) {
+  if (!rows.length) return rows;
+  const seats = must(await db.from("staff_seats").select("*").in("teacher_id", rows.map((r) => r.id))) as {
+    teacher_id: string;
+  }[];
+  return rows.map((r) => ({
+    ...r,
+    seat: seatState((seats.find((x) => x.teacher_id === r.id) ?? null) as never, now),
+  }));
 }
 
 async function log(db: SupabaseClient, adminId: string, action: string, target: string, details: unknown) {
@@ -342,7 +356,7 @@ export async function adminAction(token: string, action: string, b: Record<strin
         admin: must(admin as never),
         standards: must(standards),
         divisions: must(divisions),
-        staff: must(staff),
+        staff: await withSeats(db, must(staff) as { id: string }[], now),
       };
     }
     case "add_institution": {
@@ -525,6 +539,155 @@ export async function adminAction(token: string, action: string, b: Record<strin
     case "plan_request_done": {
       const rid = id(b.id, "request");
       must(await db.from("plan_requests").update({ handled_at: now.toISOString() }).eq("id", rid));
+      return { ok: true };
+    }
+    case "addon_give": {
+      // The parents' add-on (25 more tests a month) for 30 days, from today or from the end of the current one.
+      const rid = id(b.id, "request");
+      const r = must(
+        await db.from("plan_requests").select("parent_id, student_id, plan").eq("id", rid).maybeSingle(),
+      ) as
+        | { parent_id: string; student_id: string; plan: string }
+        | null;
+      if (!r || r.plan !== TESTS_ADDON.code) throw new AdminError(404, "not an add-on request");
+      const link = must(
+        await db.from("parent_students").select("tests_addon_until").eq("parent_id", r.parent_id).eq(
+          "student_id",
+          r.student_id,
+        ).maybeSingle(),
+      ) as { tests_addon_until: string | null } | null;
+      if (!link) throw new AdminError(404, "the child is no longer linked");
+      const from = link.tests_addon_until && new Date(link.tests_addon_until) > now
+        ? new Date(link.tests_addon_until)
+        : now;
+      const until = new Date(from.getTime() + TESTS_ADDON.days * 864e5).toISOString();
+      must(
+        await db.from("parent_students").update({ tests_addon_until: until }).eq("parent_id", r.parent_id).eq(
+          "student_id",
+          r.student_id,
+        ),
+      );
+      must(await db.from("plan_requests").update({ handled_at: now.toISOString() }).eq("id", rid));
+      await log(db, me.id, "addon_give", `student:${r.student_id}`, { until });
+      return { until };
+    }
+    // ---------- staff access (₹49 a year each, 2 subjects) and tickets ----------
+    case "staff_overview": {
+      const tickets = must(
+        await db.from("support_tickets").select("*").eq("status", "open").order("created_at", { ascending: true }),
+      ) as {
+        id: string;
+        contact_id: string;
+        kind: string;
+        teacher_id: string | null;
+        institution_id: string | null;
+        details: Record<string, unknown>;
+        created_at: string;
+      }[];
+      const contactIds = [...new Set(tickets.map((t) => t.contact_id))];
+      const teacherIds = [...new Set(tickets.map((t) => t.teacher_id).filter(Boolean))] as string[];
+      const instIds = [...new Set(tickets.map((t) => t.institution_id).filter(Boolean))] as string[];
+      const [contacts, teachers, insts] = await Promise.all([
+        contactIds.length
+          ? db.from("contacts").select("id, name, wa_id").in("id", contactIds)
+          : Promise.resolve({ data: [], error: null }),
+        teacherIds.length
+          ? db.from("teachers").select("id, display_name, class_owner_id, institution_id, contacts(name)").in(
+            "id",
+            teacherIds,
+          )
+          : Promise.resolve({ data: [], error: null }),
+        instIds.length
+          ? db.from("institutions").select("id, name").in("id", instIds)
+          : Promise.resolve({ data: [], error: null }),
+      ]);
+      const cs = must(contacts as never) as { id: string; name: string | null; wa_id: string }[];
+      const ts = must(teachers as never) as {
+        id: string;
+        display_name: string | null;
+        class_owner_id: string | null;
+        institution_id: string | null;
+        contacts: { name: string | null } | null;
+      }[];
+      const is = must(insts as never) as { id: string; name: string }[];
+      return {
+        price_rupees: 49,
+        tickets: tickets.map((t) => {
+          const c = cs.find((x) => x.id === t.contact_id);
+          const tc = ts.find((x) => x.id === t.teacher_id);
+          return {
+            ...t,
+            from_name: c?.name ?? null,
+            from_wa: c?.wa_id ?? null,
+            teacher_name: tc?.contacts?.name ?? null,
+            // staff_access from a tuition class: teacher_id is the class owner
+            owner: t.institution_id
+              ? {
+                kind: "institution",
+                id: t.institution_id,
+                name: is.find((x) => x.id === t.institution_id)?.name ?? null,
+              }
+              : t.kind === "staff_access"
+              ? { kind: "class", id: t.teacher_id, name: tc?.display_name ?? tc?.contacts?.name ?? null }
+              : tc?.class_owner_id
+              ? { kind: "class", id: tc.class_owner_id, name: null }
+              : null,
+          };
+        }),
+      };
+    }
+    case "staff_activate": {
+      // After payment: access for a year (from today, or from the end of the paid year if it's still running).
+      const owner = b.institution_id
+        ? { institution_id: id(b.institution_id, "institution") }
+        : { owner_teacher_id: id(b.owner_teacher_id, "class") };
+      const ids = (Array.isArray(b.teacher_ids) ? b.teacher_ids : []).map(String);
+      if (!ids.length) throw new AdminError(400, "choose staff");
+      const months = Math.min(24, Math.max(1, Math.round(Number(b.months) || 12)));
+      const out = await activateSeats(new SupabaseStaff(db), owner, ids, now, months);
+      if (b.ticket_id) {
+        must(
+          await db.from("support_tickets").update({ status: "done", resolved_at: now.toISOString() }).eq(
+            "id",
+            id(b.ticket_id, "ticket"),
+          ),
+        );
+      }
+      await log(db, me.id, "staff_activate", JSON.stringify(owner), { out, months });
+      return { activated: out };
+    }
+    case "staff_subjects_set": {
+      // Fixing a staff member's subjects (a ticket): they stay chosen for the paid year.
+      const tid = id(b.teacher_id, "teacher");
+      const store = new SupabaseStaff(db);
+      const seat = await store.seatOf(tid);
+      if (!seat) throw new AdminError(404, "no seat");
+      const subjects = cleanSubjects(b.subjects);
+      if (subjects.length > 2) throw new AdminError(400, "2 subjects at most");
+      const owner = seat.institution_id
+        ? { institution_id: seat.institution_id }
+        : { owner_teacher_id: seat.owner_teacher_id! };
+      await store.saveSeat(tid, owner, { subjects, subjects_locked_until: seat.paid_until });
+      if (b.ticket_id) {
+        must(
+          await db.from("support_tickets").update({ status: "done", resolved_at: now.toISOString() }).eq(
+            "id",
+            id(b.ticket_id, "ticket"),
+          ),
+        );
+      }
+      await log(db, me.id, "staff_subjects_set", `teacher:${tid}`, { subjects });
+      return { subjects };
+    }
+    case "ticket_close": {
+      const status = b.status === "declined" ? "declined" : "done";
+      must(
+        await db.from("support_tickets").update({
+          status,
+          admin_note: text(b.note, 300),
+          resolved_at: now.toISOString(),
+        }).eq("id", id(b.id, "ticket")),
+      );
       return { ok: true };
     }
     case "login_link": {

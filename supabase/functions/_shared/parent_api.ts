@@ -6,12 +6,21 @@
 // through the class's join link, or through a link request that Flairbary approves after checking with the class.
 
 import type { Accounts } from "./accounts.ts";
-import { monthStartIST, PARENT_UPLOADS, parentUploads, PLANS } from "./billing.ts";
+import { monthStartIST, PARENT_UPLOADS, parentUploads, PLANS, TESTS_ADDON } from "./billing.ts";
 import { hashPassword } from "./passwords.ts";
 import type { Repo } from "./repo.ts";
 import type { ScanStore } from "./scan_api.ts";
 import { type Board, BOARDS, type Subject, SUBJECTS } from "./types.ts";
-import { AuthError, cleanEmail, cleanUserPhone, userPasswordProblem, type UserStore } from "./user_auth.ts";
+import {
+  alreadyOnFlairbary,
+  AuthError,
+  cleanEmail,
+  cleanUserPhone,
+  sendConfirm,
+  type SendMail,
+  userPasswordProblem,
+  type UserStore,
+} from "./user_auth.ts";
 import { hashToken, newToken } from "./accounts.ts";
 
 export interface ChildDetails {
@@ -84,6 +93,8 @@ export interface ParentStore {
   addLinkRequest(r: Omit<LinkRequest, "id" | "status" | "note" | "created_at">): Promise<{ id: string }>;
   linkRequests(parentId: string): Promise<LinkRequest[]>;
   addPlanRequest(parentId: string, studentId: string, plan: string): Promise<void>;
+  /** Open (not yet handled) plan and add-on requests of the parent. */
+  openPlanRequests(parentId: string): Promise<{ student_id: string; plan: string }[]>;
 }
 
 export interface ParentDeps {
@@ -94,6 +105,8 @@ export interface ParentDeps {
   scans: ScanStore;
   now: Date;
   ip: string;
+  /** Emails (confirming the address after sign-up). */
+  mail?: { send?: SendMail; siteUrl: string };
 }
 
 export const MAX_PAGES = 12;
@@ -162,14 +175,11 @@ export async function signUpParent(b: Record<string, unknown>, d: ParentDeps) {
   if (ip && (await users.countEvents("signup", await hashToken(`signup:${ip}`), since)) >= 5) {
     throw new AuthError(429, "Too many new accounts from this network. Please try again in an hour.");
   }
+  // Already on Flairbary (for example through WhatsApp): sign in instead, setting a first password if needed.
+  const exists = await alreadyOnFlairbary(users, phone);
+  if (exists) throw exists;
   if (await users.loginByEmail(email)) {
-    throw new AuthError(409, "This email already has a Flairbary account. Sign in instead.");
-  }
-  if ((await users.loginByPhone(phone)) || (await users.contactByWaIds([phone, `web:${phone}`]))) {
-    throw new AuthError(
-      409,
-      "This mobile number is already on Flairbary. Send “login” to Flairbary on WhatsApp, or ask us for a sign-in link (help@flairbary.in).",
-    );
+    throw new AuthError(409, "This email already has a Flairbary account. Sign in instead.", { code: "email_taken" });
   }
   if (ip) await users.addEvent("signup", await hashToken(`signup:${ip}`));
 
@@ -185,6 +195,7 @@ export async function signUpParent(b: Record<string, unknown>, d: ParentDeps) {
   });
   await users.saveLogin({ contact_id: contact.id, email, phone, password_hash: await hashPassword(password) });
   await users.updateLogin(contact.id, { last_login_at: now.toISOString() });
+  if (d.mail) await sendConfirm(users, contact.id, d.mail.send, d.mail.siteUrl, now).catch(() => false);
   const token = newToken();
   const expires_at = new Date(now.getTime() + 30 * 864e5).toISOString();
   await users.saveSession(await hashToken(token), contact.id, expires_at);
@@ -204,27 +215,96 @@ async function ownChild(parentId: string, studentId: unknown, d: ParentDeps) {
   return k;
 }
 
-/** Everything the parent's own side needs: their children, plans, uploads this month, and link requests. */
+/** A child whose tests the parent can check: their own record, or a class's record of their child. */
+async function checkable(parentId: string, studentId: unknown, d: ParentDeps) {
+  const sid = String(studentId ?? "");
+  const [own, links] = await Promise.all([d.parents.ownChildren(parentId), d.repo.getParentLinks(parentId)]);
+  const link = links.find((l) => l.student.id === sid);
+  const mine = own.find((x) => x.id === sid);
+  if (!mine && !link) throw new AuthError(404, "Choose your child.");
+  const st = link?.student;
+  return {
+    id: sid,
+    display_name: mine?.display_name ?? st?.display_name ?? null,
+    board: mine?.board ?? st?.board ?? null,
+    standard: mine?.standard ?? st?.standard ?? null,
+    track: mine?.track ?? st?.track ?? "school",
+    addon_until: link?.tests_addon_until ?? null,
+  };
+}
+
+/** Tests this month for one child: allowed (plan + add-on), used, and the add-on. */
+async function testCount(parentId: string, kid: { id: string; addon_until: string | null }, d: ParentDeps) {
+  const plan = await d.parents.planOf(parentId, kid.id);
+  const allowed = parentUploads(plan, kid.addon_until, d.now);
+  const used = await d.accounts.countQuotaCopies(`parent:${parentId}:${kid.id}`, monthStartIST(d.now));
+  const addon = Boolean(kid.addon_until && new Date(kid.addon_until) > d.now);
+  return { plan, allowed, used, addon, addon_until: addon ? kid.addon_until : null };
+}
+
+/**
+ * Everything the parent's own side needs: their children, plans, tests this month, link requests, and the class
+ * records of their children that a plan covers (tests can be checked for those too).
+ */
 export async function ownSide(contactId: string, d: ParentDeps) {
   const parent = await parentOf(contactId, d);
-  const kids = await d.parents.ownChildren(parent.id);
-  const since = monthStartIST(d.now);
+  const [kids, links, open] = await Promise.all([
+    d.parents.ownChildren(parent.id),
+    d.repo.getParentLinks(parent.id),
+    d.parents.openPlanRequests(parent.id),
+  ]);
   const uploads = await d.parents.uploads(parent.id, new Date(d.now.getTime() - 60 * 864e5).toISOString());
   const requests = await d.parents.linkRequests(parent.id);
-  const children = await Promise.all(kids.map(async (k) => {
-    const plan = await d.parents.planOf(parent.id, k.id);
-    const used = await d.accounts.countQuotaCopies(`parent:${parent.id}:${k.id}`, since);
+  const addonOf = (id: string) => links.find((l) => l.student.id === id)?.tests_addon_until ?? null;
+  const side = async (id: string) => {
+    const c = await testCount(parent.id, { id, addon_until: addonOf(id) }, d);
     return {
-      ...k,
-      plan,
-      plan_label: plan && plan in PLANS ? PLANS[plan as keyof typeof PLANS].label : null,
-      uploads_allowed: parentUploads(plan),
-      uploads_used: used,
-      uploads: uploads.filter((u) => u.student_id === k.id),
-      link_requests: requests.filter((r) => r.own_student_id === k.id),
+      plan: c.plan,
+      plan_label: c.plan && c.plan in PLANS ? PLANS[c.plan as keyof typeof PLANS].label : null,
+      uploads_allowed: c.allowed,
+      uploads_used: c.used,
+      addon: c.addon,
+      addon_until: c.addon_until,
+      addon_requested: open.some((r) => r.student_id === id && r.plan === TESTS_ADDON.code),
+      plan_requested: open.find((r) => r.student_id === id && r.plan !== TESTS_ADDON.code)?.plan ?? null,
+      uploads: uploads.filter((u) => u.student_id === id),
     };
-  }));
-  return { own_children: children, limits: PARENT_UPLOADS };
+  };
+  const children = await Promise.all(kids.map(async (k) => ({
+    ...k,
+    ...(await side(k.id)),
+    link_requests: requests.filter((r) => r.own_student_id === k.id),
+  })));
+  const ownIds = new Set(kids.map((k) => k.id));
+  const classKids = links.filter((l) => !ownIds.has(l.student.id) && !(l.child_ref && ownIds.has(l.child_ref)));
+  const classChecks =
+    (await Promise.all(classKids.map(async (l) => ({ id: l.student.id, ...(await side(l.student.id)) }))))
+      .filter((c) => c.plan);
+  return {
+    own_children: children,
+    class_checks: classChecks,
+    limits: PARENT_UPLOADS,
+    addon: { rupees: TESTS_ADDON.paise / 100, tests: TESTS_ADDON.tests },
+  };
+}
+
+/** The parent asks for the ₹49 add-on (25 more tests a month) for a child on a paid plan. */
+export async function addonRequest(contactId: string, b: Record<string, unknown>, d: ParentDeps) {
+  const parent = await parentOf(contactId, d);
+  const kid = await checkable(parent.id, b.student_id, d);
+  const c = await testCount(parent.id, kid, d);
+  if (!c.plan) {
+    throw new AuthError(402, "The add-on is for children on a paid plan. Choose a plan first.");
+  }
+  if (c.addon && new Date(c.addon_until!).getTime() - d.now.getTime() > 7 * 864e5) {
+    throw new AuthError(409, "The add-on is already on for this child.");
+  }
+  const open = await d.parents.openPlanRequests(parent.id);
+  if (open.some((r) => r.student_id === kid.id && r.plan === TESTS_ADDON.code)) {
+    throw new AuthError(409, "You've already asked for the add-on. We'll send the payment link soon.");
+  }
+  await d.parents.addPlanRequest(parent.id, kid.id, TESTS_ADDON.code);
+  return { ok: true, label: TESTS_ADDON.label, amount_paise: TESTS_ADDON.paise };
 }
 
 export async function addChild(contactId: string, b: Record<string, unknown>, d: ParentDeps) {
@@ -256,19 +336,18 @@ export async function saveChild(contactId: string, b: Record<string, unknown>, d
 /** Starts a test the parent checks themselves: returns upload links for the paper, the key and the child's pages. */
 export async function uploadNew(contactId: string, b: Record<string, unknown>, d: ParentDeps) {
   const parent = await parentOf(contactId, d);
-  const k = await ownChild(parent.id, b.student_id, d);
-  const plan = await d.parents.planOf(parent.id, k.id);
-  const allowed = parentUploads(plan);
+  const k = await checkable(parent.id, b.student_id, d);
+  const { allowed, used, addon } = await testCount(parent.id, k, d);
   if (!allowed) {
     throw new AuthError(402, "Checking tests yourself is part of the plans. Choose a plan for your child first.");
   }
-  const used = await d.accounts.countQuotaCopies(`parent:${parent.id}:${k.id}`, monthStartIST(d.now));
   if (used >= allowed) {
     throw new AuthError(
       402,
       `This month's ${allowed} tests are used. ${
-        allowed < 25 ? "Complete gives 25 a month; " : ""
+        addon ? "" : `Add ${TESTS_ADDON.tests} more for ₹${TESTS_ADDON.paise / 100} a month, or wait: `
       }the count starts again on the 1st.`,
+      { code: "tests_used" },
     );
   }
   const q = Math.round(Number(b.question_pages));
@@ -325,8 +404,9 @@ export async function uploadReady(contactId: string, b: Record<string, unknown>,
   }
   if (copy.status !== "uploading") return { ok: true };
   const scope = `parent:${parent.id}:${copy.student_id}`;
-  const plan = await d.parents.planOf(parent.id, copy.student_id ?? "");
-  if ((await d.accounts.countQuotaCopies(scope, monthStartIST(d.now))) >= parentUploads(plan)) {
+  const kid = await checkable(parent.id, copy.student_id, d);
+  const { allowed, used } = await testCount(parent.id, kid, d);
+  if (used >= allowed) {
     await d.repo.updateCopy(copy.id, { status: "cancelled" });
     throw new AuthError(402, "This month's tests are used.");
   }

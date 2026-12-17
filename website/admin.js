@@ -296,10 +296,16 @@
         <label>Standard<input name="standard_label" placeholder="8"></label>
         <label>Division<input name="name" placeholder="A"></label>
         <button class="btn" data-save>Add</button></div></div>
-      <div class="card"><h2>Staff on WhatsApp</h2>${
+      <div class="card"><h2>Staff</h2><p class="muted">₹49 a year each; each chooses 2 subjects. Tick and activate after payment.</p>${
       r.staff.length
-        ? r.staff.map((s) => `<button class="btn alt" data-open-person="${s.contact_id}">${esc(s.contacts?.name || "")} +${esc(s.contacts?.wa_id || "")}</button>`).join(" ")
-        : `<p class="muted">No teachers have joined with the staff code yet.</p>`
+        ? `<table><tr><th></th><th>Name</th><th>Access</th><th>Subjects</th><th></th></tr>${r.staff.map((s) => `<tr>
+            <td><input type="checkbox" class="seat-pick" value="${s.id}"></td>
+            <td>${esc(s.contacts?.name || "")} <small class="muted">+${esc(String(s.contacts?.wa_id || "").replace(/^web:/, ""))}</small></td>
+            <td>${s.seat && s.seat.active ? `<span class="tag">until ${esc(day(s.seat.paid_until))}</span>` : s.seat && s.seat.requested ? `<span class="tag off">asked, unpaid</span>` : `<span class="tag off">not active</span>`}</td>
+            <td>${esc(((s.seat && s.seat.subjects) || []).join(", ") || "–")}</td>
+            <td><div class="row"><button class="btn alt" data-open-person="${s.contact_id}">Open</button><button class="btn alt" data-seat-subjects="${s.id}" data-now="${esc(((s.seat && s.seat.subjects) || []).join(", "))}">Subjects</button></div></td></tr>`).join("")}</table>
+          <div class="row" style="margin-top:10px"><button class="btn go" data-seat-activate="${id}">Paid: activate ticked for a year</button></div>`
+        : `<p class="muted">No staff yet (they join with the staff code, or the Principal adds them on the website).</p>`
     }</div>`;
     const d = $("#detail");
     d.innerHTML = h;
@@ -310,6 +316,24 @@
   // ---------- saving ----------
   const reload = () => ($("#detail").dataset.kind === "inst" ? institution($("#detail").dataset.inst) : person($("#detail").dataset.contact));
   $("#detail").addEventListener("click", async (e) => {
+    const sa = e.target.closest("[data-seat-activate]");
+    if (sa) {
+      const ids = [...document.querySelectorAll(".seat-pick:checked")].map((x) => x.value);
+      if (!ids.length) return toast("Tick the staff first.", true);
+      if (!confirm(`Paid ₹${ids.length * 49}? Activate ${ids.length} staff for a year?`)) return;
+      await act("staff_activate", { institution_id: sa.dataset.seatActivate, teacher_ids: ids }, "Activated");
+      reload();
+      staffBox();
+      return;
+    }
+    const ss = e.target.closest("[data-seat-subjects]");
+    if (ss) {
+      const v = prompt("Subjects (2 at most, comma separated, e.g. maths, science):", ss.dataset.now || "");
+      if (v == null) return;
+      await act("staff_subjects_set", { teacher_id: ss.dataset.seatSubjects, subjects: v }, "Subjects saved");
+      reload();
+      return;
+    }
     const cp = e.target.closest("[data-copy]");
     if (cp) {
       await navigator.clipboard.writeText(cp.dataset.copy).then(() => toast("Link copied"), () => toast("Select the link and copy it", true));
@@ -488,7 +512,7 @@
   });
 
   // ---------- parents who signed up on the website ----------
-  const PLAN_NAMES = { s_four: "Basic", s_all: "Complete", s_yearly: "Yearly", d_four: "Degree Basic", d_all: "Degree Complete", d_yearly: "Degree Yearly" };
+  const PLAN_NAMES = { s_four: "Basic", s_all: "Complete", s_yearly: "Yearly", d_four: "Degree Basic", d_all: "Degree Complete", d_yearly: "Degree Yearly", tests25: "Add-on: 25 more tests a month (₹49/month)" };
   const cls = (st) => (st ? (st.standard ? `Std ${st.standard}` : st.standard_label || "") : "");
   const who = (p) => { const c = p && p.contacts; return c ? `${esc(c.name || "")} <small class="muted">+${esc(String(c.wa_id || "").replace(/^web:/, ""))}</small>` : ""; };
   async function parentsBox() {
@@ -518,7 +542,9 @@
       <h3 style="margin-top:18px">Asking for a plan (${openPlans.length})</h3>
       ${openPlans.length ? `<table><tr><th>Parent</th><th>Child</th><th>Plan</th><th>Asked</th><th></th></tr>${openPlans.map((x) => `<tr>
         <td>${who(x.parents)}</td><td>${esc((x.students && x.students.display_name) || "")} <small class="muted">${esc(cls(x.students))}</small></td><td>${esc(PLAN_NAMES[x.plan] || x.plan)}</td><td>${esc(day(x.created_at))}</td>
-        <td><div class="row"><button class="btn alt" data-open-person="${x.parents && x.parents.contact_id}">Open (give the plan there)</button>
+        <td><div class="row">${x.plan === "tests25"
+          ? `<button class="btn go" data-addon-give="${x.id}">Paid: give 30 days</button>`
+          : `<button class="btn alt" data-open-person="${x.parents && x.parents.contact_id}">Open (give the plan there)</button>`}
           ${x.parents && x.parents.contacts ? `<a class="btn alt" target="_blank" rel="noopener" href="https://wa.me/${esc(String(x.parents.contacts.wa_id).replace(/^web:/, ""))}?text=${encodeURIComponent(`Hello from Flairbary! Here is the payment link for the ${PLAN_NAMES[x.plan] || ""} plan: `)}">WhatsApp</a>` : ""}
           <button class="btn alt" data-plan-done="${x.id}">Done</button></div></td></tr>`).join("")}</table>` : `<p class="muted">None waiting.</p>`}
       <h3 style="margin-top:18px">Schools and classes parents named (${lead.length})</h3>
@@ -531,6 +557,14 @@
     const no = e.target.closest("[data-link-no]");
     const pd = e.target.closest("[data-plan-done]");
     const op = e.target.closest("[data-open-person]");
+    const ag = e.target.closest("[data-addon-give]");
+    if (ag) {
+      if (!confirm("Has the parent paid ₹49 for the add-on? This gives the child 25 more tests a month for 30 days.")) return;
+      const r = await act("addon_give", { id: ag.dataset.addonGive }, "Add-on given");
+      if (r) toast(`Add-on until ${day(r.until)}`);
+      parentsBox();
+      return;
+    }
     if (ok) {
       const roll = ($(`[data-roll="${ok.dataset.linkOk}"]`) || {}).value;
       if (!confirm("Approve? Have you checked with the class that this child is in it with this roll number?")) return;
@@ -549,13 +583,59 @@
     }
   });
 
+  // ---------- staff access requests and tickets ----------
+  async function staffBox() {
+    const r = await call("staff_overview");
+    const box = $("#staffBox");
+    const acc = r.tickets.filter((t) => t.kind === "staff_access");
+    const sub = r.tickets.filter((t) => t.kind === "subjects");
+    const wa = (t, text) => t.from_wa ? `<a class="btn alt" target="_blank" rel="noopener" href="https://wa.me/${esc(String(t.from_wa).replace(/^web:/, ""))}?text=${encodeURIComponent(text)}">WhatsApp</a>` : "";
+    box.innerHTML = `<h3>Asking to activate staff (${acc.length})</h3>
+      ${acc.length ? `<table><tr><th>From</th><th>Staff</th><th>Amount</th><th>Asked</th><th></th></tr>${acc.map((t) => `<tr>
+        <td><b>${esc((t.owner && t.owner.name) || "")}</b><br><small class="muted">${esc(t.from_name || "")}</small></td>
+        <td>${esc((t.details.names || []).join(", "))}${t.details.renew ? ` <small class="muted">(${t.details.renew} renewing)</small>` : ""}</td>
+        <td><b>₹${esc(t.details.rupees)}</b></td><td>${esc(day(t.created_at))}</td>
+        <td><div class="row"><button class="btn go" data-acc-ok="${t.id}">Paid: activate for a year</button>${wa(t, `Hello from Flairbary! Here is the payment link for staff access (₹${t.details.rupees}): `)}
+          <button class="btn alt" data-tk-close="${t.id}">Close</button></div></td></tr>`).join("")}</table>` : `<p class="muted">None waiting.</p>`}
+      <h3 style="margin-top:18px">Tickets: change subjects (${sub.length})</h3>
+      ${sub.length ? `<table><tr><th>Staff</th><th>Now</th><th>Wants</th><th>Note</th><th></th></tr>${sub.map((t) => `<tr>
+        <td><b>${esc(t.teacher_name || t.from_name || "")}</b><br><small class="muted">${esc((t.owner && t.owner.name) || "")}</small></td>
+        <td>${esc((t.details.from || []).join(", "))}</td><td><b>${esc((t.details.to || []).join(", "))}</b></td><td>${esc(t.details.note || "")}</td>
+        <td><div class="row"><button class="btn go" data-sub-ok="${t.id}">Change them</button><button class="btn warn" data-tk-no="${t.id}">Decline</button>${wa(t, "Hello from Flairbary about your subjects: ")}</div></td></tr>`).join("")}</table>` : `<p class="muted">None open.</p>`}`;
+    box.onclick = async (e) => {
+      const find = (el, key) => r.tickets.find((t) => t.id === el.dataset[key]);
+      const ok = e.target.closest("[data-acc-ok]");
+      if (ok) {
+        const t = find(ok, "accOk");
+        if (!confirm(`Has ₹${t.details.rupees} been paid? Activate ${t.details.count} staff for a year?`)) return;
+        const body = t.owner && t.owner.kind === "institution" ? { institution_id: t.owner.id } : { owner_teacher_id: t.owner && t.owner.id };
+        await act("staff_activate", { ...body, teacher_ids: t.details.teacher_ids, ticket_id: t.id }, "Activated");
+        return staffBox();
+      }
+      const so = e.target.closest("[data-sub-ok]");
+      if (so) {
+        const t = find(so, "subOk");
+        if (!confirm(`Change ${t.teacher_name || "their"} subjects to ${(t.details.to || []).join(", ")}?`)) return;
+        await act("staff_subjects_set", { teacher_id: t.teacher_id, subjects: t.details.to, ticket_id: t.id }, "Subjects changed");
+        return staffBox();
+      }
+      const no = e.target.closest("[data-tk-no], [data-tk-close]");
+      if (no) {
+        const note = prompt("Note for our records (optional):") ?? null;
+        if (note === null) return;
+        await act("ticket_close", { id: no.dataset.tkNo || no.dataset.tkClose, status: no.dataset.tkNo ? "declined" : "done", note }, "Closed");
+        return staffBox();
+      }
+    };
+  }
+
   async function open() {
     $("#login").hidden = true;
     $("#app").hidden = false;
     $("#out").hidden = false;
     try {
       await overview();
-      await Promise.all([trials(), admins(), parentsBox()]);
+      await Promise.all([trials(), admins(), parentsBox(), staffBox()]);
     } catch (e) {
       if (e.message !== "signed out") toast(e.message, true);
     }

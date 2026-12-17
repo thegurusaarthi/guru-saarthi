@@ -128,4 +128,9 @@ export class SupabaseParents implements ParentStore {
   async addPlanRequest(parentId: string, studentId: string, plan: string) {
     must(await this.db.from("plan_requests").insert({ parent_id: parentId, student_id: studentId, plan }));
   }
+  async openPlanRequests(parentId: string) {
+    return must(
+      await this.db.from("plan_requests").select("student_id, plan").eq("parent_id", parentId).is("handled_at", null),
+    ) as { student_id: string; plan: string }[];
+  }
 }

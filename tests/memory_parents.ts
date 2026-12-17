@@ -15,7 +15,7 @@ export class MemoryParents implements ParentStore {
   plans = new Map<string, string>(); // `${parentId}:${studentId}` -> plan code
   coveredBy = new Map<string, string>(); // `${parentId}:${studentId}` -> own student id
   requests: LinkRequest[] = [];
-  planRequests: { parent_id: string; student_id: string; plan: string }[] = [];
+  planRequests: { parent_id: string; student_id: string; plan: string; handled?: boolean }[] = [];
   classes = new Map<string, { kind: "teacher" | "division"; id: string; label: string }>();
   constructor(private repo: MemoryRepo, private now: () => Date = () => new Date()) {}
   async createChild(
@@ -95,5 +95,9 @@ export class MemoryParents implements ParentStore {
   }
   async addPlanRequest(parent_id: string, student_id: string, plan: string) {
     this.planRequests.push({ parent_id, student_id, plan });
+  }
+  async openPlanRequests(parentId: string) {
+    return this.planRequests.filter((r) => r.parent_id === parentId && !r.handled)
+      .map(({ student_id, plan }) => ({ student_id, plan }));
   }
 }
