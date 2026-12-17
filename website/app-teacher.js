@@ -10,7 +10,8 @@
   const school = () => plan().kind === "institution";
   const WA = "919820543299";
   const waLink = (text) => `https://wa.me/${WA}?text=${encodeURIComponent(text)}`;
-  const stdLabel = (t) => (t.standard ? `Std ${t.standard}` : (t.standards || []).length ? `Std ${t.standards.join(", ")}` : "");
+  // A tuition teacher with several standards sees them all; a school division shows its own.
+  const stdLabel = (t) => (!t.division_id && (t.standards || []).length > 1 ? `Std ${t.standards.join(", ")}` : t.standard ? `Std ${t.standard}` : (t.standards || []).length ? `Std ${t.standards.join(", ")}` : "");
 
   function stopPoll() { if (T.poll) { clearInterval(T.poll); T.poll = null; } }
   window.addEventListener("hashchange", stopPoll);
@@ -119,7 +120,7 @@
          ${h.needs_help.length > 6 ? `<p style="margin:10px 0 0"><a href="#/students">See all ${h.needs_help.length}</a></p>` : ""}`
       : `<p class="muted">${h.students.length ? "Nobody is below 35% on their last test." : "Students appear here after their copies are marked."}</p>`;
     const tests = h.tests.length
-      ? `<div class="people">${h.tests.map((x) => `<a href="#/planner"><span class="roll" style="font-size:12px;line-height:1.1;text-align:center">${esc(dt(x.test_on, { day: "numeric" }))}<br>${esc(dt(x.test_on, { month: "short" }))}</span><span><b>${esc(subjectName(x.subject_key))}</b><br><small class="muted">${esc((x.chapters || []).join(", ") || "Chapters not added")}</small></span><span class="faint">${esc(dt(x.test_on, { weekday: "short" }))}</span></a>`).join("")}</div>`
+      ? `<div class="people">${h.tests.map((x) => `<a href="#/planner"><span class="roll" style="font-size:12px;line-height:1.1;text-align:center">${esc(dt(x.test_on, { day: "numeric" }))}<br>${esc(dt(x.test_on, { month: "short" }))}</span><span><b>${esc(subjectName(x.subject_key))}</b>${x.standard ? ` <small class="muted">· Std ${esc(x.standard)}</small>` : ""}<br><small class="muted">${esc((x.chapters || []).join(", ") || "Chapters not added")}</small></span><span class="faint">${esc(dt(x.test_on, { weekday: "short" }))}</span></a>`).join("")}</div>`
       : `<p class="muted">No test logged. Logging the next test lets Flairbary send parents the right practice questions before it.</p><a class="btn ghost small" href="#/planner">Log a test</a>`;
 
     view.innerHTML = `${track}${pulse}${ledger}
@@ -702,15 +703,28 @@
   }
 
   // ---------- Planner ----------
+  // Lesson plans, chapters taught and tests coming up, for one standard at a time (a tuition teacher with several
+  // standards chooses which). Each section loads on its own, so a slow chapter list never blocks the rest.
   async function planner(view, params) {
     const pick = params[0] ? decodeURIComponent(params[0]) : "";
     FB.head("Planner", "Lesson plans, chapters taught and tests coming up");
+    const me = FB.me.teacher || {};
+    const stds = !me.division_id && (me.standards || []).length > 1 ? me.standards : [];
+    let std = Number(sessionStorage.getItem("fb_plan_std")) || me.standard || stds[0] || null;
+    if (stds.length && !stds.includes(std)) std = stds[0];
     const canPlan = plan().lesson_planner;
-    view.innerHTML = `<section class="sheet"><header><h2>Lesson plan</h2><span class="side-note">${canPlan ? "for the chapter you'll teach next, tested or not" : ""}</span></header>
-        ${canPlan ? `<div class="form-row"><label class="field">Subject<select id="lp-subject"></select></label><label class="field">Chapter<select id="lp-chapter"><option>Loading…</option></select></label>
+    const withStd = (body = {}) => (std ? { ...body, standard: std } : body);
+    // The teacher may leave the page (or switch standard) while chapters are still loading.
+    let page = null;
+    const gone = () => !page || !page.isConnected;
+    const failed = (msg, retry) => `<div class="notice"><p>${esc(msg)} <button class="btn ghost small" data-retry="${retry}">Try again</button></p></div>`;
+
+    view.innerHTML = `<div class="planner-page">${stds.length ? `<div class="seg" role="group" aria-label="Standard" id="pl-std" style="margin:0 0 16px">${stds.map((x) => `<button data-std="${x}" aria-selected="${x === std}">Std ${x}</button>`).join("")}</div>` : ""}
+      <section class="sheet"><header><h2>Lesson plan${std ? ` · Std ${std}` : ""}</h2><span class="side-note">${canPlan ? "for the chapter you'll teach next, tested or not" : ""}</span></header>
+        ${canPlan ? `<div class="form-row"><label class="field">Subject<select id="lp-subject"><option>Loading…</option></select></label><label class="field">Chapter<select id="lp-chapter"><option value="">Loading chapters…</option></select></label>
           <label class="field">Period<select id="lp-min"><option value="30">30 min</option><option value="35">35 min</option><option value="40" selected>40 min</option><option value="45">45 min</option><option value="60">60 min</option></select></label>
           <button class="btn" id="lp-go">${icon("planner")}Make the plan</button></div>
-          <label class="field" id="lp-other-w" hidden style="margin-top:12px;max-width:420px">Chapter name<input id="lp-other" maxlength="80"></label>
+          <label class="field" id="lp-other-w" hidden style="margin-top:12px;max-width:420px">Chapter name<input id="lp-other" maxlength="80" placeholder="Type the chapter"></label>
           <div id="lp-out" style="margin-top:18px"></div>`
         : `<div class="locked"><div><span class="chip mango">${icon("lock", ' style="width:14px;height:14px"')} Add-on</span><h3 style="margin:10px 0 6px">A plan for every period, built from your class's own copies</h3>
             <p class="muted">Choose the chapter you'll teach next. Once it has been tested, the plan starts from the mistakes your own students made: who needs support, which questions to ask, what to put on the board.</p>
@@ -719,106 +733,193 @@
       </section>
       <div class="grid g-2e" style="margin-top:18px">
         <section class="sheet"><header><h2>Chapters taught</h2><span class="side-note">parents' practice follows these</span></header>
-          <label class="field" style="max-width:260px">Subject<select id="tt-subject"></select></label>
-          <div class="ticks" id="tt-list" style="margin-top:12px"></div>
+          <label class="field" style="max-width:260px">Subject<select id="tt-subject"><option>Loading…</option></select></label>
+          <div class="ticks" id="tt-list" style="margin-top:12px"><p class="muted"><span class="spin"></span>Loading chapters…</p></div>
           <div style="display:flex;gap:8px;margin-top:12px"><input id="tt-new" placeholder="Another chapter" maxlength="60" aria-label="Another chapter"><button class="btn ghost" id="tt-add">Add</button></div></section>
         <section class="sheet"><header><h2>Tests coming up</h2><span class="side-note">parents get a countdown</span></header>
-          <div class="form"><div class="row2"><label class="field">Subject<select id="tx-subject"></select></label><label class="field">Date<input type="date" id="tx-date"></label></div>
-            <label class="field">Chapters <small>separate with commas</small><input id="tx-ch" placeholder="Ratio, Percentages"></label><div><button class="btn ghost" id="tx-add">Add the test</button></div></div>
-          <div id="tx-list" style="margin-top:14px"></div></section></div>`;
+          <div class="form"><div class="row2"><label class="field">Subject<select id="tx-subject"><option>Loading…</option></select></label><label class="field">Date<input type="date" id="tx-date"></label></div>
+            <label class="field">Chapters <small>separate with commas</small><input id="tx-ch" list="tx-ch-list" placeholder="e.g. Ratio, Percentages"></label><datalist id="tx-ch-list"></datalist>
+            <div><button class="btn ghost" id="tx-add">Add the test</button></div></div>
+          <div id="tx-list" style="margin-top:14px"></div></section></div></div>`;
 
-    // Chapters taught and tests.
-    let taught = await api("taught");
-    const sOpts = taught.subjects.map((k) => `<option value="${k}">${esc(subjectName(k))}</option>`).join("");
-    $("#tt-subject").innerHTML = sOpts;
-    $("#tx-subject").innerHTML = sOpts;
-    $("#tx-date").min = new Date().toISOString().slice(0, 10);
-    const syl = {};
+    page = view.firstElementChild;
+    if (stds.length) {
+      $("#pl-std", view).addEventListener("click", (e) => {
+        const b = e.target.closest("[data-std]");
+        if (!b || Number(b.dataset.std) === std) return;
+        sessionStorage.setItem("fb_plan_std", b.dataset.std);
+        planner(view, []);
+      });
+    }
+
+    // One chapter list per subject, shared by every section (the first look-up of a subject can take a few seconds).
+    const chCache = {};
+    const chaptersOf = (subject) => {
+      if (!chCache[subject]) {
+        chCache[subject] = (canPlan ? api("lesson_chapters", withStd({ subject })) : api("syllabus", withStd({ subject })).then((r) => ({ chapters: r.topics || [], tested: [] })))
+          .catch(() => ({ chapters: [], tested: [], failed: true }));
+      }
+      return chCache[subject];
+    };
+    const fill = (sel, subjects, value) => {
+      sel.innerHTML = subjects.map((x) => `<option value="${esc(x.key)}">${esc(subjectName(x.key))}${x.copies ? ` (${x.copies} checked)` : ""}</option>`).join("");
+      if (value && subjects.some((x) => x.key === value)) sel.value = value;
+    };
+
+    // ----- chapters taught and tests -----
+    let taught = null;
     const ticks = async () => {
       const subject = $("#tt-subject").value;
-      if (!(subject in syl)) { syl[subject] = []; try { syl[subject] = (await api("syllabus", { subject })).topics || []; } catch { /* free text only */ } }
+      $("#tt-list").innerHTML = `<p class="muted"><span class="spin"></span>Loading chapters…</p>`;
+      const { chapters } = await chaptersOf(subject);
+      if (gone() || $("#tt-subject").value !== subject) return;
       const done = taught.taught.filter((x) => x.subject_key === subject);
-      const all = [...syl[subject]];
+      const all = [...chapters];
       for (const x of done) if (!all.some((a) => a.toLowerCase() === x.topic.toLowerCase())) all.push(x.topic);
       $("#tt-list").innerHTML = all.length ? all.map((t) => `<label><input type="checkbox" data-topic="${esc(t)}"${done.some((x) => x.topic.toLowerCase() === t.toLowerCase()) ? " checked" : ""}>${esc(t)}</label>`).join("") : `<p class="muted">No chapters yet. Add the ones your class has done.</p>`;
     };
+    const suggest = async () => {
+      const subject = $("#tx-subject").value;
+      const { chapters } = await chaptersOf(subject);
+      if (!gone() && $("#tx-subject").value === subject) $("#tx-ch-list").innerHTML = chapters.map((c) => `<option value="${esc(c)}">`).join("");
+    };
     const tests = () => {
       $("#tx-list").innerHTML = taught.tests.length ? `<div class="people">${taught.tests.map((x) => `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line-2)">
-          <span><b>${esc(subjectName(x.subject_key))}</b> · ${esc(dt(x.test_on, { weekday: "short", day: "numeric", month: "short" }))}<br><small class="muted">${esc(x.chapters.join(", "))}</small></span>
+          <span><b>${esc(subjectName(x.subject_key))}</b> · ${esc(dt(x.test_on, { weekday: "short", day: "numeric", month: "short" }))}<br><small class="muted">${esc((x.chapters || []).join(", ") || "Chapters not added")}</small></span>
           <button class="btn danger small" data-test="${x.id}">Remove</button></div>`).join("")}</div>` : `<p class="muted">No test logged.</p>`;
     };
+    const loadTaught = async () => {
+      try {
+        taught = await api("taught", withStd());
+      } catch (err) {
+        if (err.message === "signin" || gone()) return;
+        $("#tt-list").innerHTML = failed("Couldn't load the chapters taught.", "taught");
+        $("#tx-list").innerHTML = "";
+        return;
+      }
+      if (gone()) return;
+      const subs = taught.subjects.map((k) => ({ key: k }));
+      fill($("#tt-subject"), subs, $("#tt-subject").value);
+      fill($("#tx-subject"), subs, $("#tx-subject").value);
+      tests();
+      await Promise.all([ticks(), suggest()]);
+    };
+    $("#tx-date").min = new Date().toISOString().slice(0, 10);
     $("#tt-subject").addEventListener("change", ticks);
+    $("#tx-subject").addEventListener("change", suggest);
     $("#tt-list").addEventListener("change", async (e) => {
       const b = e.target.closest("[data-topic]");
       if (!b) return;
-      if (!(await act("taught_set", { subject: $("#tt-subject").value, topic: b.dataset.topic, taught: b.checked }, b.checked ? "Marked as taught" : "Removed"))) b.checked = !b.checked;
-      taught = await api("taught");
+      if (!(await act("taught_set", withStd({ subject: $("#tt-subject").value, topic: b.dataset.topic, taught: b.checked }), b.checked ? "Marked as taught" : "Removed"))) { b.checked = !b.checked; return; }
+      taught = await api("taught", withStd());
     });
-    $("#tt-add").addEventListener("click", async () => {
+    const addTaught = async () => {
       const topic = $("#tt-new").value.trim();
       if (!topic) return toast("Type the chapter name.", true);
-      if (await act("taught_set", { subject: $("#tt-subject").value, topic, taught: true }, "Marked as taught")) { $("#tt-new").value = ""; taught = await api("taught"); ticks(); }
-    });
-    $("#tx-add").addEventListener("click", async () => {
+      if (await act("taught_set", withStd({ subject: $("#tt-subject").value, topic, taught: true }), "Marked as taught")) { $("#tt-new").value = ""; taught = await api("taught", withStd()); ticks(); }
+    };
+    $("#tt-add").addEventListener("click", addTaught);
+    $("#tt-new").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addTaught(); } });
+    $("#tx-add").addEventListener("click", async (e) => {
       if (!$("#tx-date").value) return toast("Choose the test date.", true);
-      if (await act("test_add", { subject: $("#tx-subject").value, date: $("#tx-date").value, chapters: $("#tx-ch").value }, "Test added")) { $("#tx-ch").value = ""; taught = await api("taught"); tests(); ticks(); }
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      if (await act("test_add", withStd({ subject: $("#tx-subject").value, date: $("#tx-date").value, chapters: $("#tx-ch").value }), "Test added")) {
+        $("#tx-ch").value = "";
+        $("#tx-date").value = "";
+        taught = await api("taught", withStd());
+        T.home = null;
+        tests();
+        if ($("#tt-subject").value === $("#tx-subject").value) ticks();
+      }
+      btn.disabled = false;
     });
     $("#tx-list").addEventListener("click", async (e) => {
       const b = e.target.closest("[data-test]");
-      if (b && (await act("test_remove", { id: b.dataset.test }, "Test removed"))) { taught = await api("taught"); tests(); }
+      if (b && (await act("test_remove", withStd({ id: b.dataset.test }), "Test removed"))) { taught = await api("taught", withStd()); T.home = null; tests(); }
     });
-    tests();
-    ticks();
+    page.addEventListener("click", (e) => {
+      const r = e.target.closest("[data-retry]");
+      if (r && r.dataset.retry === "taught") loadTaught();
+      if (r && r.dataset.retry === "lesson") loadLesson();
+    });
 
-    if (!canPlan) return;
-    const ls = await api("lesson_subjects");
-    $("#lp-subject").innerHTML = ls.subjects.map((x) => `<option value="${esc(x.key)}">${esc(subjectName(x.key))}${x.copies ? ` (${x.copies} checked)` : ""}</option>`).join("");
-    const best = (ls.subjects.find((x) => x.copies) || ls.subjects[0] || {}).key;
-    if (best) $("#lp-subject").value = best;
-    const chCache = {};
+    // ----- lesson plan -----
+    let picked = false;
     const chapters = async () => {
       const subject = $("#lp-subject").value;
       const sel = $("#lp-chapter");
-      if (!chCache[subject]) { sel.innerHTML = `<option>Loading chapters…</option>`; try { chCache[subject] = await api("lesson_chapters", { subject }); } catch { chCache[subject] = { chapters: [], tested: [] }; } }
-      const { chapters: all, tested } = chCache[subject];
+      sel.disabled = true;
+      sel.innerHTML = `<option value="">Loading chapters…</option>`;
+      const { chapters: all, tested, failed: bad } = await chaptersOf(subject);
+      if (gone() || $("#lp-subject").value !== subject) return;
+      sel.disabled = false;
       const fresh = all.filter((c) => !tested.some((x) => x.topic.toLowerCase() === c.toLowerCase()));
       sel.innerHTML = `<option value="">Choose the chapter</option>${tested.length ? `<optgroup label="Tested in this class">${tested.map((x) => `<option value="${esc(x.topic)}">${esc(x.topic)} (class scored ${x.score_pct}%)</option>`).join("")}</optgroup>` : ""}
         ${fresh.length ? `<optgroup label="Syllabus">${fresh.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}</optgroup>` : ""}
-        <option value="__other">Another chapter (type it)</option><option value="__weak">Topics the class found hardest</option>`;
-      if (pick) {
+        <option value="__other">${all.length || tested.length ? "Another chapter (type it)" : bad ? "Type the chapter (the list didn't load)" : "Type the chapter"}</option>${tested.length ? `<option value="__weak">Topics the class found hardest</option>` : ""}`;
+      $("#lp-other-w").hidden = true;
+      if (pick && !picked) {
+        picked = true;
         const hit = [...sel.options].find((o) => o.value.toLowerCase() === pick.toLowerCase());
-        if (hit) sel.value = hit.value; else { sel.value = "__other"; $("#lp-other-w").hidden = false; $("#lp-other").value = pick; }
+        if (hit) sel.value = hit.value;
+        else { sel.value = "__other"; $("#lp-other-w").hidden = false; $("#lp-other").value = pick; }
+      } else if (!all.length && !tested.length) {
+        sel.value = "__other";
+        $("#lp-other-w").hidden = false;
       }
     };
-    $("#lp-subject").addEventListener("change", chapters);
-    $("#lp-chapter").addEventListener("change", (e) => { $("#lp-other-w").hidden = e.target.value !== "__other"; });
-    await chapters();
-    $("#lp-go").addEventListener("click", async (e) => {
-      const v = $("#lp-chapter").value;
-      const chapter = v === "__other" ? $("#lp-other").value.trim() : v === "__weak" ? "" : v;
-      if (!chapter && v !== "__weak") return toast("Choose the chapter you'll teach, or type it.", true);
-      const b = e.currentTarget;
-      b.disabled = true;
-      b.innerHTML = `<span class="spin" style="border-color:rgba(255,255,255,.4);border-top-color:#fff"></span>Making the plan…`;
+    const loadLesson = async () => {
+      if (!canPlan) return;
+      let ls;
       try {
-        const lp = await api("lesson_plan", { subject: $("#lp-subject").value, chapter, minutes: Number($("#lp-min").value) });
-        const sheet = window.FlairbaryLesson.render(lp);
-        const out = $("#lp-out");
-        out.replaceChildren(sheet);
-        if (!lp.empty_reason) {
-          const pr = document.createElement("button");
-          pr.className = "btn ghost";
-          pr.innerHTML = `${icon("print")}Print or save as PDF`;
-          pr.addEventListener("click", () => window.FlairbaryLesson.print(sheet));
-          out.append(pr);
-        }
-        sheet.scrollIntoView({ behavior: "smooth", block: "start" });
+        ls = await api("lesson_subjects", withStd());
       } catch (err) {
-        if (err.message !== "signin") toast(err.message, true);
+        if (err.message !== "signin" && !gone()) $("#lp-out").innerHTML = failed("Couldn't load your subjects.", "lesson");
+        return;
       }
-      b.disabled = false;
-      b.innerHTML = `${icon("planner")}Make the plan`;
-    });
+      if (gone()) return;
+      const best = (ls.subjects.find((x) => x.copies) || ls.subjects[0] || {}).key;
+      fill($("#lp-subject"), ls.subjects, best);
+      await chapters();
+    };
+    if (canPlan) {
+      $("#lp-subject").addEventListener("change", () => { $("#lp-out").innerHTML = ""; chapters(); });
+      $("#lp-chapter").addEventListener("change", (e) => {
+        $("#lp-other-w").hidden = e.target.value !== "__other";
+        if (e.target.value === "__other") $("#lp-other").focus();
+      });
+      $("#lp-go").addEventListener("click", async (e) => {
+        const v = $("#lp-chapter").value;
+        const chapter = v === "__other" ? $("#lp-other").value.trim() : v === "__weak" ? "" : v;
+        if (!chapter && v !== "__weak") return toast("Choose the chapter you'll teach, or type it.", true);
+        const b = e.currentTarget;
+        b.disabled = true;
+        b.innerHTML = `<span class="spin" style="border-color:rgba(255,255,255,.4);border-top-color:#fff"></span>Making the plan…`;
+        try {
+          const lp = await api("lesson_plan", withStd({ subject: $("#lp-subject").value, chapter, minutes: Number($("#lp-min").value) }));
+          const sheet = window.FlairbaryLesson.render(lp);
+          const out = $("#lp-out");
+          out.replaceChildren(sheet);
+          if (!lp.empty_reason) {
+            const pr = document.createElement("button");
+            pr.className = "btn ghost";
+            pr.style.marginTop = "12px";
+            pr.innerHTML = `${icon("print")}Print or save as PDF`;
+            pr.addEventListener("click", () => window.FlairbaryLesson.print(sheet));
+            out.append(pr);
+          }
+          sheet.scrollIntoView({ behavior: "smooth", block: "start" });
+        } catch (err) {
+          if (err.message !== "signin") toast(err.message, true);
+        }
+        b.disabled = false;
+        b.innerHTML = `${icon("planner")}Make the plan`;
+      });
+    }
+
+    // Both halves load side by side; the lesson plan's subject decides which chapter list is fetched first.
+    await Promise.all([loadLesson(), loadTaught()]);
   }
 
   // ---------- Plan ----------

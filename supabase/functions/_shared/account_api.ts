@@ -520,12 +520,16 @@ async function teacherHome(_teacher: Teacher, ctx: ClassCtx, d: AccountDeps) {
     questions: e.questions.size,
   })).sort((a, b) => b.marks_lost - a.marks_lost).slice(0, 8);
 
+  // A tuition teacher with several standards sees every standard's tests on Today, each marked with its standard.
+  const many = !ctx.division_id ? ((ctx.view.standards as number[] | undefined) ?? []) : [];
+  const stds: (number | null)[] = many.length > 1 ? many : [ctx.standard];
   const tests = d.practice
-    ? await d.practice.listTests(
-      { teacher_id: ctx.teacher_id, standard: ctx.standard ? String(ctx.standard) : null },
-      dayIST(d.now),
-    )
-      .catch(() => [])
+    ? (await Promise.all(stds.map(async (n) =>
+      (await d.practice!.listTests(
+        { teacher_id: ctx.teacher_id, standard: n ? String(n) : null },
+        dayIST(d.now),
+      ).catch(() => [])).map((x) => ({ ...x, standard: many.length > 1 ? n : null }))
+    ))).flat().sort((a, b) => a.test_on.localeCompare(b.test_on))
     : [];
 
   // Student rows with their ids, for opening a student.

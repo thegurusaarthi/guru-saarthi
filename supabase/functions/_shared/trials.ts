@@ -598,13 +598,39 @@ export async function classAction(
   return await classActionFor(trialCtx(t, d.now), action, b, d);
 }
 
+/** Planner actions work on one standard: a tuition teacher who teaches several chooses which. */
+const PLANNER_ACTIONS = new Set([
+  "taught",
+  "syllabus",
+  "taught_set",
+  "test_add",
+  "test_remove",
+  "lesson_subjects",
+  "lesson_chapters",
+  "lesson_plan",
+]);
+
+/** The class context for the standard the page asked for, if it is one the teacher teaches. */
+function forStandard(t: ClassCtx, b: Record<string, unknown>): ClassCtx {
+  const want = Number(b.standard);
+  const list = (t.view.standards as number[] | undefined) ?? [];
+  if (!Number.isInteger(want) || want === t.standard || !list.includes(want) || t.division_id) return t;
+  return { ...t, standard: want };
+}
+
+/** The subjects a teacher may plan for: all 8, or a staff member's own. */
+function plannerSubjects(t: ClassCtx): Subject[] {
+  return SUBJECTS.filter((k) => subjectAllowed(t.subjects, k, null));
+}
+
 export async function classActionFor(
-  t: ClassCtx,
+  t0: ClassCtx,
   action: string,
   b: Record<string, unknown>,
   d: TrialDeps,
 ): Promise<unknown> {
   const { repo, trials, scans } = d;
+  const t = PLANNER_ACTIONS.has(action) ? forStandard(t0, b) : t0;
 
   switch (action) {
     case "info": {
@@ -886,7 +912,7 @@ export async function classActionFor(
         d.practice.listTaught(scope),
         d.practice.listTests(scope, dayIST(d.now)),
       ]);
-      return { taught, tests, subjects: SUBJECTS, standard: t.standard, board: t.board };
+      return { taught, tests, subjects: plannerSubjects(t), standard: t.standard, board: t.board };
     }
     case "syllabus": {
       const subject = String(b.subject ?? "");
@@ -929,7 +955,7 @@ export async function classActionFor(
       const since = new Date(d.now.getTime() - LESSON_LOOKBACK_DAYS * 864e5).toISOString();
       const counts = new Map((await d.practice.classSubjects(lessonRef(t), since)).map((r) => [r.subject, r.copies]));
       return {
-        subjects: SUBJECTS.map((k) => ({ key: k, label: subjectLabelEn(k), copies: counts.get(k) ?? 0 })),
+        subjects: plannerSubjects(t).map((k) => ({ key: k, label: subjectLabelEn(k), copies: counts.get(k) ?? 0 })),
       };
     }
     case "lesson_chapters": {
@@ -944,7 +970,7 @@ export async function classActionFor(
     case "lesson_plan": {
       if (!d.practice) throw new ClassError(400, "not available");
       const subject = str(b.subject, 80);
-      if (!subject || !SUBJECTS.includes(subject as Subject)) throw new ClassError(400, "Choose a subject.");
+      if (!subject || !plannerSubjects(t).includes(subject as Subject)) throw new ClassError(400, "Choose a subject.");
       const label = subjectLabelEn(subject as Subject);
       const named = t.standard && new RegExp(`\\b(std|class|standard)\\.?\\s*${t.standard}\\b`, "i").test(t.class_name);
       const cls = t.standard && !named ? `${t.class_name} · Std ${t.standard}` : t.class_name;
