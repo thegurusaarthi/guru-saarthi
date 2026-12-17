@@ -44,7 +44,7 @@ export const PLANS: Record<PlanCode, Plan> = {
   },
   s_yearly: {
     code: "s_yearly",
-    amount_paise: 169900,
+    amount_paise: 179900,
     months: 12,
     track: "school",
     subjects: "all",
@@ -68,7 +68,7 @@ export const PLANS: Record<PlanCode, Plan> = {
   },
   d_yearly: {
     code: "d_yearly",
-    amount_paise: 249900,
+    amount_paise: 259900,
     months: 12,
     track: "degree",
     subjects: "all",
@@ -139,10 +139,10 @@ export type ParentPlanCode = Exclude<PlanCode, "teacher_pro" | TeacherAddon>;
 export const ADDON_PAISE: Record<ParentPlanCode, number> = {
   s_four: 8500,
   s_all: 10900,
-  s_yearly: 84900,
+  s_yearly: 89900,
   d_four: 17500,
   d_all: 24900,
-  d_yearly: 124900,
+  d_yearly: 129900,
 };
 
 /** First add-on payment, pro-rated to the days left on the main plan (whole rupees, at least ₹1). */

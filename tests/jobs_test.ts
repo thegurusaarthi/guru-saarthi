@@ -286,7 +286,7 @@ Deno.test("plans and payment: menu, link, payment confirmed, 25% tuition commiss
   const menu = w.sent.at(-1)!;
   assertEquals(menu.kind, "buttons");
   assert(menu.kind === "buttons" && menu.buttons.map((b) => b.id).join() === "plan:s_four,plan:s_yearly");
-  assert(menu.body.includes("₹169") && menu.body.includes("₹1,699"));
+  assert(menu.body.includes("₹169") && menu.body.includes("₹1,799"));
   await runJob("send_plans", { contact_id: w.pc.id, parent_id: w.parent.id, plan: "s_four" }, w.deps);
   assert(w.sent.at(-1)!.body.includes("https://pay/sub1?amt=16900"));
   await runJob("payment_paid", { subscription_id: "sub1" }, w.deps);

@@ -15,10 +15,10 @@
   const PLANS = [
     ["s_four", "Std 5–12 · Basic, any 4 subjects (₹169/month)"],
     ["s_all", "Std 5–12 · Complete, all subjects (₹219/month)"],
-    ["s_yearly", "Std 5–12 · Yearly (₹1,699)"],
+    ["s_yearly", "Std 5–12 · Yearly (₹1,799)"],
     ["d_four", "Degree · Basic, any 4 subjects (₹349/month)"],
     ["d_all", "Degree · Complete, all subjects (₹499/month)"],
-    ["d_yearly", "Degree · Yearly (₹2,499)"],
+    ["d_yearly", "Degree · Yearly (₹2,599)"],
   ];
   const LANGS = [["en", "English"], ["mr", "मराठी"], ["hi", "हिंदी"], ["gu", "ગુજરાતી"], ["ur", "اردو"]];
 

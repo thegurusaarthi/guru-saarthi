@@ -226,7 +226,7 @@ REFUND = f"""
 
 <h2>7-day full refund</h2>
 <p>If you are not happy, ask for a refund within 7 days of your first payment for any plan: parent and student plans (₹169, ₹219,
-₹349 or ₹499 monthly, ₹1,699 or ₹2,499 yearly, and second-class plans), and teacher, school and college plans (Teacher Pro, Paper
+₹349 or ₹499 monthly, ₹1,799 or ₹2,599 yearly, and second-class plans), and teacher, school and college plans (Teacher Pro, Paper
 Maker and onboarding fees, at the price quoted on your invoice or payment link). We will refund the full amount, no questions asked.</p>
 <p>Referral credit is not refundable or exchangeable for cash. If a payment made partly with credit is refunded, the credit is returned
 to your Flairbary account with its original expiry date.</p>

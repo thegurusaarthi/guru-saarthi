@@ -394,19 +394,19 @@ def plans_data(B: dict) -> dict:
             "free": P("Free", "₹0", "Marks, next evening", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
             "four": P("Basic", "₹169<small> / month</small>", "Any 4 subjects", "The full Flairbary experience for the 4 subjects you choose, and 4 tests a month you check yourself."),
             "all": P("Complete", "₹219<small> / month</small>", "All 8 subjects", "Everything, for every subject, and 10 tests a month you check yourself."),
-            "year": P("Yearly", "₹1,699<small> / year</small>", "All subjects, 12 months", "All subjects for a full year. Saves ₹929 compared with paying monthly."),
+            "year": P("Yearly", "₹1,799<small> / year</small>", "All subjects, 12 months", "All subjects for a full year. Saves ₹829 compared with paying monthly."),
         },
         "junior": {
             "free": P("Free", "₹0", "Marks, next evening", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
             "four": P("Basic", "₹169<small> / month</small>", "Any 4 subjects of your stream", "The full Flairbary experience for 4 subjects of Science, Commerce or Arts, and 4 tests a month you check yourself."),
             "all": P("Complete", "₹219<small> / month</small>", "All subjects of your stream", "Everything, for every subject of your stream, and 10 tests a month you check yourself."),
-            "year": P("Yearly", "₹1,699<small> / year</small>", "All subjects, 12 months", "All subjects of your stream for a full year. Saves ₹929 compared with paying monthly."),
+            "year": P("Yearly", "₹1,799<small> / year</small>", "All subjects, 12 months", "All subjects of your stream for a full year. Saves ₹829 compared with paying monthly."),
         },
         "degree": {
             "free": P("Free", "₹0", "Marks, next evening", "Every copy checked. Marks and the weak topic at 6 pm the next day.", free_cta),
             "four": P("Basic", "₹349<small> / month</small>", "Any 4 course subjects", "The full Flairbary experience for the 4 course subjects you choose, and 4 tests a month you check yourself."),
             "all": P("Complete", "₹499<small> / month</small>", "All course subjects", "Everything, for every subject of your course, and 10 tests a month you check yourself."),
-            "year": P("Yearly", "₹2,499<small> / year</small>", "All course subjects, 12 months", "All course subjects for a full year. Saves ₹3,489 compared with paying monthly."),
+            "year": P("Yearly", "₹2,599<small> / year</small>", "All course subjects, 12 months", "All course subjects for a full year. Saves ₹3,389 compared with paying monthly."),
         },
         "features": FEATURES,
     }

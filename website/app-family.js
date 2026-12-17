@@ -63,8 +63,8 @@
   // ---------- parents ----------
   let P = null;
   let childIdx = 0;
-  const PRICES = { school: [["s_four", "Basic", "₹169 a month", "Any 4 subjects · 4 tests a month you check yourself"], ["s_all", "Complete", "₹219 a month", "All subjects · 10 tests a month you check yourself"], ["s_yearly", "Yearly", "₹1,699 a year", "Everything in Complete, 12 months"]],
-    degree: [["d_four", "Basic", "₹349 a month", "Any 4 course subjects · 4 tests a month"], ["d_all", "Complete", "₹499 a month", "All course subjects · 10 tests a month"], ["d_yearly", "Yearly", "₹2,499 a year", "Everything in Complete, 12 months"]] };
+  const PRICES = { school: [["s_four", "Basic", "₹169 a month", "Any 4 subjects · 4 tests a month you check yourself"], ["s_all", "Complete", "₹219 a month", "All subjects · 10 tests a month you check yourself"], ["s_yearly", "Yearly", "₹1,799 a year", "Everything in Complete, 12 months"]],
+    degree: [["d_four", "Basic", "₹349 a month", "Any 4 course subjects · 4 tests a month"], ["d_all", "Complete", "₹499 a month", "All course subjects · 10 tests a month"], ["d_yearly", "Yearly", "₹2,599 a year", "Everything in Complete, 12 months"]] };
   // Tests checked by the parent: plan + the ₹49 add-on (20 more a month), for own children and class-linked ones.
   const checksOf = (k) => k.own || (k.dash && (P.class_checks || []).find((c) => c.id === k.dash.id)
     ? { ...(P.class_checks || []).find((c) => c.id === k.dash.id), display_name: k.name } : null);

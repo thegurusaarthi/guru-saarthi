@@ -17,10 +17,10 @@ Deno.test("plan prices match the website", () => {
   assertEquals(rs, {
     s_four: 169,
     s_all: 219,
-    s_yearly: 1699,
+    s_yearly: 1799,
     d_four: 349,
     d_all: 499,
-    d_yearly: 2499,
+    d_yearly: 2599,
     teacher_pro: 499,
     paper_maker: 99,
     lesson_planner: 99,
