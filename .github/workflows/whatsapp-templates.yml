@@ -1,0 +1,79 @@
+name: WhatsApp templates
+# Submits the 9 pm practice template (nightly_practice: Utility, English, Marathi, Hindi) to Meta for approval, or
+# shows the status of the ones already submitted. Run by hand: Actions → WhatsApp templates → Run workflow.
+# Uses the WHATSAPP_TOKEN secret and the WhatsApp Business Account ID (variable WHATSAPP_WABA_ID).
+# When all three are APPROVED: add the variable WA_TEMPLATE_NIGHTLY = nightly_practice and run "Deploy to Supabase".
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "submit (send the three languages to Meta) or status (show where they stand)"
+        default: status
+        type: choice
+        options: [status, submit]
+jobs:
+  templates:
+    runs-on: ubuntu-latest
+    env:
+      WHATSAPP_TOKEN: ${{ secrets.WHATSAPP_TOKEN }}
+      WHATSAPP_WABA_ID: ${{ vars.WHATSAPP_WABA_ID || '2262288724710717' }}
+      ACTION: ${{ inputs.action }}
+    steps:
+      - name: Templates
+        shell: python
+        run: |
+          import json, os, sys, urllib.request, urllib.parse, urllib.error
+          token, waba, action = os.environ["WHATSAPP_TOKEN"], os.environ["WHATSAPP_WABA_ID"], os.environ["ACTION"]
+          if not token:
+              sys.exit("::error::The WHATSAPP_TOKEN secret is missing.")
+          g = f"https://graph.facebook.com/v25.0/{waba}/message_templates"
+
+          def call(url, data=None):
+              req = urllib.request.Request(url, data=json.dumps(data).encode() if data else None, method="POST" if data else "GET",
+                                           headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+              try:
+                  with urllib.request.urlopen(req) as r:
+                      return r.status, json.load(r)
+              except urllib.error.HTTPError as e:
+                  return e.code, json.load(e)
+
+          # The body must not start or end with a {{n}}; the four values come from nightlyParams (practice.ts).
+          BODIES = {
+              "en": ("Today's practice for {{1}}, from papers checked so far.\n\nAsk tonight: {{2}}\n\n"
+                     "2-minute fix (reply with the answers): {{3}}\n\n{{4}}\n\nReply PRACTICE OFF to stop these messages.",
+                     ["Riya", "Riya (Maths): Why is 3/4 bigger than 2/3?", "1. Maths: Which is bigger, 0.5 or 0.45? Why?",
+                      "Stuck on homework? Send a photo or a voice note and ask."]),
+              "mr": ("आतापर्यंत तपासलेल्या पेपरमधून {{1}} साठी आजचा सराव.\n\nआज रात्री विचारा: {{2}}\n\n"
+                     "2 मिनिटांचा सराव (उत्तरे पाठवा): {{3}}\n\n{{4}}\n\nहे मेसेज थांबवण्यासाठी PRACTICE OFF असे पाठवा.",
+                     ["रिया", "रिया (गणित): 3/4 हे 2/3 पेक्षा मोठे का आहे?", "1. गणित: 0.5 आणि 0.45 यांपैकी मोठी संख्या कोणती? का?",
+                      "गृहपाठात अडलात? फोटो किंवा व्हॉइस नोट पाठवून विचारा."]),
+              "hi": ("अब तक जाँचे गए पेपरों से {{1}} के लिए आज का अभ्यास।\n\nआज रात पूछें: {{2}}\n\n"
+                     "2 मिनट का अभ्यास (जवाब भेजें): {{3}}\n\n{{4}}\n\nये मैसेज बंद करने के लिए PRACTICE OFF भेजें।",
+                     ["रिया", "रिया (गणित): 3/4, 2/3 से बड़ा क्यों है?", "1. गणित: 0.5 और 0.45 में कौन बड़ा है? क्यों?",
+                      "होमवर्क में अटके हैं? फोटो या वॉइस नोट भेजकर पूछें।"]),
+          }
+
+          if action == "submit":
+              failed = False
+              for lang, (body, sample) in BODIES.items():
+                  code, out = call(g, {"name": "nightly_practice", "language": lang, "category": "UTILITY",
+                                       "components": [{"type": "BODY", "text": body, "example": {"body_text": [sample]}}]})
+                  if code < 300:
+                      print(f"{lang}: submitted, status {out.get('status')} (id {out.get('id')})")
+                  else:
+                      e = out.get("error", {})
+                      print(f"::error::{lang}: Meta refused it (HTTP {code}): {e.get('error_user_msg') or e.get('message')} {e.get('code')}")
+                      failed = True
+              if failed:
+                  sys.exit(1)
+
+          code, out = call(f"{g}?name=nightly_practice&fields=name,language,status,category,rejected_reason")
+          if code >= 300:
+              e = out.get("error", {})
+              sys.exit(f"::error::Could not read the templates (HTTP {code}): {e.get('message')} {e.get('code')}")
+          rows = out.get("data", [])
+          if not rows:
+              print("No nightly_practice template yet. Run this workflow with action = submit.")
+          for t in rows:
+              reason = t.get("rejected_reason")
+              print(f"{t['language']}: {t['status']} · {t.get('category')}" + (f" · rejected: {reason}" if reason and reason != "NONE" else ""))
