@@ -1,6 +1,7 @@
 // WhatsApp webhook: GET = Meta verification handshake, POST = incoming messages.
 // Replies to Meta within a few seconds; slow work (marking, reports) goes to the job queue.
 
+import { refreshConfig } from "../_shared/config.ts";
 import { handleMessage } from "../_shared/conversation.ts";
 import { env, services } from "../_shared/env.ts";
 import { parseWebhook, verifySignature } from "../_shared/whatsapp.ts";
@@ -26,6 +27,8 @@ Deno.serve(async (req) => {
   if (!msgs.length) return new Response("ok");
 
   const s = services();
+
+  await refreshConfig(s.db); // prices, limits and switches from the Admin page
   const work = (async () => {
     for (const msg of msgs) {
       try {

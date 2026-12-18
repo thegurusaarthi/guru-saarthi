@@ -46,8 +46,11 @@ export interface UserStore {
     l: { contact_id: string; email: string | null; phone: string | null; password_hash: string },
   ): Promise<void>;
   updateLogin(contactId: string, patch: Partial<UserLogin>): Promise<void>;
-  saveSession(tokenHash: string, contactId: string, expiresAt: string): Promise<void>;
-  findSession(tokenHash: string): Promise<{ contact_id: string; expires_at: string } | null>;
+  /** `viewOnly`: an admin looking at the account (Admin page → Open as a user); nothing can be changed with it. */
+  saveSession(tokenHash: string, contactId: string, expiresAt: string, viewOnly?: { admin_id: string }): Promise<void>;
+  findSession(
+    tokenHash: string,
+  ): Promise<{ contact_id: string; expires_at: string; view_only?: boolean } | null>;
   dropSession(tokenHash: string): Promise<void>;
   dropSessionsOf(contactId: string): Promise<void>;
   saveLink(
@@ -187,6 +190,11 @@ export async function signIn(
 }
 
 export async function sessionContact(store: UserStore, token: string, now: Date): Promise<string> {
+  return (await sessionOfUser(store, token, now)).contact_id;
+}
+
+/** The signed-in person, and whether it's an admin's view-only look at their account. */
+export async function sessionOfUser(store: UserStore, token: string, now: Date) {
   if (!/^[0-9a-f]{48}$/.test(token)) throw new AuthError(401, "signin");
   const hash = await hashToken(token);
   const s = await store.findSession(hash);
@@ -194,7 +202,16 @@ export async function sessionContact(store: UserStore, token: string, now: Date)
     if (s) await store.dropSession(hash);
     throw new AuthError(401, "signin");
   }
-  return s.contact_id;
+  return { contact_id: s.contact_id, view_only: Boolean(s.view_only) };
+}
+
+/** A 30-minute view-only session for an admin to see someone's dashboard as they do. */
+export async function viewOnlySession(store: UserStore, contactId: string, adminId: string, now: Date) {
+  const token = newToken();
+  await store.saveSession(await hashToken(token), contactId, new Date(now.getTime() + 30 * 60e3).toISOString(), {
+    admin_id: adminId,
+  });
+  return token;
 }
 
 export async function signOut(store: UserStore, token: string, everywhere: boolean, contactId: string) {

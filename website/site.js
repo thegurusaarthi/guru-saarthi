@@ -358,7 +358,7 @@
         const p = PLANS[track][card.dataset.plan];
         $(".price", card).innerHTML = p.price;
         $(".name", card).textContent = p.name;
-        $(".subjects", card).textContent = p.subjects;
+        $(".subjects", card).innerHTML = p.subjects;
       });
     };
     $("#track-tabs")?.addEventListener("tab", (e) => { track = e.detail; render(); });
@@ -368,7 +368,7 @@
       const p = PLANS[track][card.dataset.plan];
       $("#d-name").textContent = p.name;
       $("#d-price").innerHTML = p.price;
-      $("#d-sub").textContent = p.summary;
+      $("#d-sub").innerHTML = p.summary;
       $("#d-features").innerHTML = PLANS.features.map((f, i) => {
         const on = f.plans.includes(card.dataset.plan);
         return `<details class="feature${on ? "" : " locked"}"${i < 2 && on ? " open" : ""}>

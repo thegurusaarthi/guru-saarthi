@@ -3,7 +3,7 @@
 
 import type { MarkingResult } from "./types.ts";
 
-export const CORRECTED_REPORT_DELAY_S = 15 * 60;
+export let CORRECTED_REPORT_DELAY_S = 15 * 60;
 
 /**
  * True when a corrected report should be queued now; it notes the time on the result (save the result after).
@@ -14,4 +14,9 @@ export function correctedReportDue(result: MarkingResult, now: Date): boolean {
   if (waiting > now.getTime()) return false;
   result.resend_at = new Date(now.getTime() + CORRECTED_REPORT_DELAY_S * 1000).toISOString();
   return true;
+}
+
+/** Changed from the Admin page (Prices, limits and switches). */
+export function setCorrectedReportDelayS(v: number) {
+  CORRECTED_REPORT_DELAY_S = v;
 }

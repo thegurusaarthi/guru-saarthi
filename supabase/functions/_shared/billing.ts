@@ -105,9 +105,9 @@ export type TeacherAddon = "paper_maker" | "lesson_planner";
 export const TEACHER_ADDONS: TeacherAddon[] = ["paper_maker", "lesson_planner"];
 
 /** Paper Maker for schools and colleges, per standard per academic year (Zoho Books invoice). */
-export const PAPER_MAKER_STANDARD_PAISE = 99900;
+export let PAPER_MAKER_STANDARD_PAISE = 99900;
 /** Lesson planner for schools and colleges, per standard per academic year (Zoho Books invoice). */
-export const LESSON_PLANNER_STANDARD_PAISE = 99900;
+export let LESSON_PLANNER_STANDARD_PAISE = 99900;
 
 /** Onboarding fee per standard (or year of a degree course) per academic year, invoiced through Zoho Books. */
 export const ONBOARDING_FEE_PAISE: Record<InstitutionKind, number> = {
@@ -179,27 +179,27 @@ export const PARENT_UPLOADS: Record<string, number> = {
  * paid on it (each test costs about ₹1.65 to read and check, plus about ₹0.15 for the step marks and red pen, so
  * 20 tests cost about ₹36).
  */
-export const TESTS_ADDON = {
+export const TESTS_ADDON: { code: "tests25"; paise: number; tests: number; days: number; label: string } = {
   code: "tests25",
   paise: 4900,
   tests: 20,
   days: 30,
   label: "20 more tests a month",
-} as const;
+};
 export const parentUploads = (plan: string | null | undefined, addonUntil?: string | null, now?: Date) =>
   plan ? (PARENT_UPLOADS[plan] ?? 0) + (addonUntil && now && new Date(addonUntil) > now ? TESTS_ADDON.tests : 0) : 0;
 
 // ---------- staff access for schools, colleges and tuition classes ----------
 
 /** ₹49 a year for each staff member; each chooses 2 subjects for the paid year. */
-export const STAFF_SEAT = { paise: 4900, months: 12, subjects: 2 } as const;
+export const STAFF_SEAT: { paise: number; months: number; subjects: number } = { paise: 4900, months: 12, subjects: 2 };
 
 // ---------- copy limits ----------
 
-export const TEACHER_FREE_COPIES = 150;
-export const TEACHER_PRO_COPIES = 1000;
-export const DIVISION_BASE_COPIES = 800;
-export const DIVISION_COPIES_PER_PAYING = 100;
+export let TEACHER_FREE_COPIES = 150;
+export let TEACHER_PRO_COPIES = 1000;
+export let DIVISION_BASE_COPIES = 800;
+export let DIVISION_COPIES_PER_PAYING = 100;
 export const DIVISION_CAP: Record<InstitutionKind, number> = { school: 3500, jr_college: 3500, degree: 4000 };
 
 /** Copies a month for students without a paid plan. Copies of subscribed students never count. */
@@ -231,8 +231,8 @@ export function dayIST(now: Date): string {
 // ---------- commission ----------
 
 /** Share of what the parent pays that goes to the class, school or college (25% from 16 Dec 2026; was 30%). */
-export const COMMISSION_RATE = 0.25;
-export const INSTITUTION_MIN_PAYING_SHARE = 0.5;
+export let COMMISSION_RATE = 0.25;
+export let INSTITUTION_MIN_PAYING_SHARE = 0.5;
 
 export type CommissionSource =
   | { type: "tuition"; teacherId: string }
@@ -264,10 +264,10 @@ export function commissionFor(
 
 // ---------- referral credit ----------
 
-export const REFUND_WINDOW_DAYS = 7;
-export const REFERRALS_PER_BONUS = 10;
-export const REFERRAL_BONUS_PAISE = 30000;
-export const CREDIT_VALID_MONTHS = 5;
+export let REFUND_WINDOW_DAYS = 7;
+export let REFERRALS_PER_BONUS = 10;
+export let REFERRAL_BONUS_PAISE = 30000;
+export let CREDIT_VALID_MONTHS = 5;
 
 /** How many new ₹300 credits are due, given qualified referrals so far and credits already given. */
 export function referralBonusesDue(qualifiedReferrals: number, bonusesGiven: number): number {
@@ -307,12 +307,12 @@ export function applyCredits(
 
 // ---------- study helper ----------
 
-export const VOICE_REPLIES_PER_DAY = 3;
-export const TEXT_REPLIES_PER_DAY = 30; // fair use; not advertised as a number
+export let VOICE_REPLIES_PER_DAY = 3;
+export let TEXT_REPLIES_PER_DAY = 30; // fair use; not advertised as a number
 
 // ---------- storage ----------
 
-export const DEFAULT_KEEP_DAYS = 30;
+export let DEFAULT_KEEP_DAYS = 30;
 
 /** End of the academic year that contains `d`: 31 May, or the institution's own year end. */
 export function academicYearEnd(d: Date, yearEnd?: string | null): Date {
@@ -334,3 +334,106 @@ export function keepUntil(uploadedAt: Date, keepYear: boolean, yearEnd?: string 
 
 /** Minutes a teacher would spend checking one copy by hand; used for the "time saved" line. */
 export const MINUTES_SAVED_PER_COPY = 5;
+
+// ---------- changed from the Admin page ----------
+
+/** Every amount and limit above, as admins see it (rupees, counts, percentages). */
+export interface BillingConfig {
+  price: Record<PlanCode, number>;
+  addon: Record<ParentPlanCode, number>;
+  fee: Record<InstitutionKind, number>;
+  pm_standard: number;
+  lp_standard: number;
+  tests_basic: number;
+  tests_complete: number;
+  tests_addon_price: number;
+  tests_addon_count: number;
+  staff_seat: number;
+  staff_subjects: number;
+  copies_teacher_free: number;
+  copies_teacher_pro: number;
+  copies_division_base: number;
+  copies_division_per_paying: number;
+  cap: Record<InstitutionKind, number>;
+  commission_percent: number;
+  commission_min_paying_percent: number;
+  refund_days: number;
+  referral_count: number;
+  referral_bonus: number;
+  referral_valid_months: number;
+  helper_voice_per_day: number;
+  helper_text_per_day: number;
+  keep_days: number;
+}
+
+const r = (paise: number) => paise / 100;
+/** What the code says (before any change in the Admin page). */
+export const BILLING_DEFAULTS: BillingConfig = billingNow();
+
+export function billingNow(): BillingConfig {
+  return {
+    price: Object.fromEntries(Object.values(PLANS).map((p) => [p.code, r(p.amount_paise)])) as Record<PlanCode, number>,
+    addon: Object.fromEntries(Object.entries(ADDON_PAISE).map(([k, v]) => [k, r(v)])) as Record<ParentPlanCode, number>,
+    fee: Object.fromEntries(Object.entries(ONBOARDING_FEE_PAISE).map(([k, v]) => [k, r(v)])) as Record<
+      InstitutionKind,
+      number
+    >,
+    pm_standard: r(PAPER_MAKER_STANDARD_PAISE),
+    lp_standard: r(LESSON_PLANNER_STANDARD_PAISE),
+    tests_basic: PARENT_UPLOADS.s_four,
+    tests_complete: PARENT_UPLOADS.s_all,
+    tests_addon_price: r(TESTS_ADDON.paise),
+    tests_addon_count: TESTS_ADDON.tests,
+    staff_seat: r(STAFF_SEAT.paise),
+    staff_subjects: STAFF_SEAT.subjects,
+    copies_teacher_free: TEACHER_FREE_COPIES,
+    copies_teacher_pro: TEACHER_PRO_COPIES,
+    copies_division_base: DIVISION_BASE_COPIES,
+    copies_division_per_paying: DIVISION_COPIES_PER_PAYING,
+    cap: { ...DIVISION_CAP },
+    commission_percent: Math.round(COMMISSION_RATE * 100),
+    commission_min_paying_percent: Math.round(INSTITUTION_MIN_PAYING_SHARE * 100),
+    refund_days: REFUND_WINDOW_DAYS,
+    referral_count: REFERRALS_PER_BONUS,
+    referral_bonus: r(REFERRAL_BONUS_PAISE),
+    referral_valid_months: CREDIT_VALID_MONTHS,
+    helper_voice_per_day: VOICE_REPLIES_PER_DAY,
+    helper_text_per_day: TEXT_REPLIES_PER_DAY,
+    keep_days: DEFAULT_KEEP_DAYS,
+  };
+}
+
+/** Puts the Admin page's amounts and limits to work (or back to the defaults); prices are charged from these. */
+export function configureBilling(c: BillingConfig) {
+  const p = (rupees: number) => Math.round(rupees * 100);
+  for (const code of Object.keys(PLANS) as PlanCode[]) PLANS[code].amount_paise = p(c.price[code]);
+  for (const code of Object.keys(ADDON_PAISE) as ParentPlanCode[]) ADDON_PAISE[code] = p(c.addon[code]);
+  for (const k of Object.keys(ONBOARDING_FEE_PAISE) as InstitutionKind[]) ONBOARDING_FEE_PAISE[k] = p(c.fee[k]);
+  for (const k of Object.keys(DIVISION_CAP) as InstitutionKind[]) DIVISION_CAP[k] = c.cap[k];
+  PAPER_MAKER_STANDARD_PAISE = p(c.pm_standard);
+  LESSON_PLANNER_STANDARD_PAISE = p(c.lp_standard);
+  PARENT_UPLOADS.s_four = PARENT_UPLOADS.d_four = c.tests_basic;
+  PARENT_UPLOADS.s_all =
+    PARENT_UPLOADS.d_all =
+    PARENT_UPLOADS.s_yearly =
+    PARENT_UPLOADS.d_yearly =
+      c.tests_complete;
+  TESTS_ADDON.paise = p(c.tests_addon_price);
+  TESTS_ADDON.tests = c.tests_addon_count;
+  TESTS_ADDON.label = `${c.tests_addon_count} more tests a month`;
+  STAFF_SEAT.paise = p(c.staff_seat);
+  STAFF_SEAT.subjects = c.staff_subjects;
+  TEACHER_FREE_COPIES = c.copies_teacher_free;
+  TEACHER_PRO_COPIES = c.copies_teacher_pro;
+  DIVISION_BASE_COPIES = c.copies_division_base;
+  DIVISION_COPIES_PER_PAYING = c.copies_division_per_paying;
+  COMMISSION_RATE = c.commission_percent / 100;
+  INSTITUTION_MIN_PAYING_SHARE = c.commission_min_paying_percent / 100;
+  REFUND_WINDOW_DAYS = c.refund_days;
+  REFERRALS_PER_BONUS = c.referral_count;
+  REFERRAL_BONUS_PAISE = p(c.referral_bonus);
+  CREDIT_VALID_MONTHS = c.referral_valid_months;
+  VOICE_REPLIES_PER_DAY = c.helper_voice_per_day;
+  TEXT_REPLIES_PER_DAY = c.helper_text_per_day;
+  DEFAULT_KEEP_DAYS = c.keep_days;
+}

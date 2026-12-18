@@ -5,7 +5,7 @@ import type { MemoryRepo } from "./memory_repo.ts";
 
 export class MemoryUsers implements UserStore {
   logins = new Map<string, UserLogin>();
-  sessions = new Map<string, { contact_id: string; expires_at: string }>();
+  sessions = new Map<string, { contact_id: string; expires_at: string; view_only?: boolean }>();
   links = new Map<
     string,
     {
@@ -44,8 +44,8 @@ export class MemoryUsers implements UserStore {
     const l = this.logins.get(contactId);
     if (l) Object.assign(l, patch);
   }
-  async saveSession(h: string, contact_id: string, expires_at: string) {
-    this.sessions.set(h, { contact_id, expires_at });
+  async saveSession(h: string, contact_id: string, expires_at: string, viewOnly?: { admin_id: string }) {
+    this.sessions.set(h, { contact_id, expires_at, view_only: Boolean(viewOnly) });
   }
   async findSession(h: string) {
     return this.sessions.get(h) ?? null;

@@ -1,6 +1,7 @@
 // WhatsApp conversation engine: sign-up for teachers and parents, copy intake, corrections.
 // Pure logic over the Repo and MediaStore interfaces; returns the messages to send.
 
+import { OFF, on } from "./live_values.ts";
 import { CORRECTED_REPORT_DELAY_S, correctedReportDue } from "./report_again.ts";
 import { chooseSubjects, seatState, type StaffStore } from "./staff.ts";
 import { AuthError } from "./user_auth.ts";
@@ -263,6 +264,7 @@ async function keptCopyLinks(studentIds: string[], lang: Lang, deps: EngineDeps)
 
 /** Paper Maker: a private link to the paper editor, or how to get access. */
 async function paperMakerCommand(contact: Contact, teacher: Teacher, deps: EngineDeps): Promise<OutMsg[]> {
+  if (!on("paper_maker")) return [text(contact.wa_id, OFF)];
   const lang = contact.ui_lang;
   const now = (deps.now ?? (() => new Date()))();
   if (!teacher.institution_id) {
@@ -284,6 +286,7 @@ async function paperMakerCommand(contact: Contact, teacher: Teacher, deps: Engin
 
 /** Lesson planner: a private link to the plan for the class, subject and chapter ("lesson maths Fractions std 8"). */
 async function lessonCommand(contact: Contact, teacher: Teacher, body: string, deps: EngineDeps): Promise<OutMsg[]> {
+  if (!on("lesson_planner")) return [text(contact.wa_id, OFF)];
   const lang = contact.ui_lang;
   const now = (deps.now ?? (() => new Date()))();
   const arg = body.trim().replace(/^lessons?(\s+plan)?\b/i, "").trim();
@@ -670,7 +673,10 @@ async function teacherFlow(
     return [await dashboardLink("teacher", teacher.id, contact, deps)];
   }
   if (/^(paper ?maker|make (a )?paper|papers)$/.test(lower)) return await paperMakerCommand(contact, teacher, deps);
-  if (/^(scan|scan cop(y|ies)|scanner)$/.test(lower)) return await scanCommand(contact, teacher, deps);
+  if (/^(scan|scan cop(y|ies)|scanner)$/.test(lower)) {
+    if (!on("scanner")) return [text(contact.wa_id, OFF)];
+    return await scanCommand(contact, teacher, deps);
+  }
   const copyCmd = lower.match(/^copy\s+(\S+)$/);
   if (copyCmd) {
     const st = await findStudent(teacher, copyCmd[1], deps);
@@ -1229,6 +1235,7 @@ async function parentFlow(
     if (subject || courseSubject) {
       if (subject && !link.subjects.includes(subject)) return [subjectsPrompt(to, lang, "school", [])];
       // A test the parent sends counts in the child's tests for the month (Basic 4, Complete 10, add-on +25).
+      if (!on("parent_tests")) return [text(to, OFF)];
       const plan = deps.practice ? await deps.practice.planOf(parent.id, link.student.id) : null;
       const scope = `parent:${parent.id}:${link.student.id}`;
       if (plan) {
@@ -1368,6 +1375,7 @@ async function parentFlow(
   }
   // Anything else from a parent on a paid plan is a question for the study helper.
   if (subscribed && body.length >= 2) {
+    if (!on("study_helper")) return [text(to, OFF)];
     await repo.enqueue("assistant_reply", {
       contact_id: contact.id,
       parent_id: parent.id,

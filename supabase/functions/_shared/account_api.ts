@@ -3,6 +3,7 @@
 // class, children or school. Opening a page never calls the AI; the lesson planner's chapter notes and a new
 // paper's marking scheme are the only AI work, exactly as on the trial class page.
 
+import { OFF, on } from "./live_values.ts";
 import type { MakePractice, PracticeBank } from "./practice_papers.ts";
 import { cleanBatch, ensureBatches, MAX_BATCHES } from "./batches.ts";
 import type { Accounts } from "./accounts.ts";
@@ -37,7 +38,7 @@ import {
   newLoginLink,
   sendConfirm,
   type SendMail,
-  sessionContact,
+  sessionOfUser,
   setPasswordFromLink,
   signIn,
   signOut,
@@ -73,6 +74,29 @@ export interface AccountDeps extends TrialDeps {
   /** What admins published for the website (read by the Cloudflare worker). */
   siteLive?: () => Promise<unknown>;
 }
+
+/** What an admin's view-only session may do: read, never change (switching class changes the teacher's own view). */
+const VIEW_ONLY_ACTIONS = new Set([
+  "me",
+  "signout",
+  "p_home",
+  "p_copy",
+  "i_home",
+  "i_staff",
+  "t_home",
+  "t_student",
+  "t_logo",
+  "t_staff",
+  "info",
+  "results",
+  "copy_pages",
+  "taught",
+  "syllabus",
+  "lesson_subjects",
+  "lesson_chapters",
+  "question_kinds",
+  "rules",
+]);
 
 /** Class-page actions a signed-in teacher can use (the same as the trial class page). */
 const CLASS_ACTIONS = new Set([
@@ -118,8 +142,10 @@ export async function accountAction(action: string, b: Record<string, unknown>, 
     case "signin":
       return await signIn(d.users, b, d.ip, d.now);
     case "signup":
+      if (!on("signup_teacher")) throw new AuthError(403, OFF);
       return await signUpTeacher(d.users, d.repo, b, d.ip, d.now, mail(d));
     case "signup_parent":
+      if (!on("signup_parent")) throw new AuthError(403, OFF);
       return await signUpParent(b, pd(d));
     case "link_info":
       return await linkInfo(d.users, d.repo, String(b.k ?? ""), d.now);
@@ -140,7 +166,11 @@ export async function accountAction(action: string, b: Record<string, unknown>, 
   }
 
   const token = String(b.s ?? "");
-  const contactId = await sessionContact(d.users, token, d.now);
+  const { contact_id: contactId, view_only: viewOnly } = await sessionOfUser(d.users, token, d.now);
+  // An admin looking at this account (Admin page → Open as a user): reading only.
+  if (viewOnly && !VIEW_ONLY_ACTIONS.has(action)) {
+    throw new AuthError(403, "View only: you're looking at this account as an admin, so nothing can be changed.");
+  }
 
   switch (action) {
     case "me":
@@ -173,6 +203,7 @@ export async function accountAction(action: string, b: Record<string, unknown>, 
     case "p_child_save":
       return await saveChild(contactId, b, pd(d));
     case "p_upload_new":
+      if (!on("parent_tests")) throw new AuthError(403, OFF);
       return await uploadNew(contactId, b, pd(d));
     case "p_upload_ready":
       return await uploadReady(contactId, b, pd(d));
@@ -185,6 +216,7 @@ export async function accountAction(action: string, b: Record<string, unknown>, 
     case "p_addon_request":
       return await addonRequest(contactId, b, pd(d));
     case "p_practice":
+      if (!on("practice_papers")) throw new AuthError(403, OFF);
       return await practicePaper(contactId, b, pd(d));
     case "i_home":
       return await institutionHome(contactId, d);

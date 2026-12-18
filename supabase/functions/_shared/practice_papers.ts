@@ -71,7 +71,7 @@ export interface PracticeBank {
 
 export type MakePractice = (spec: PaperSpec) => Promise<{ questions: PaperQuestion[]; scheme: SchemeItem[] }>;
 
-export const PRACTICE_PER_DAY = 3;
+export let PRACTICE_PER_DAY = 3;
 export const PRACTICE_MARKS = 20;
 
 const NUMERIC = new Set(["maths", "science"]);
@@ -282,4 +282,9 @@ export async function practiceOf(
     })),
     failed: asked.filter((r) => r.failed_at).map((r) => ({ subject: r.subject, chapter: r.chapter })),
   };
+}
+
+/** Changed from the Admin page (Prices, limits and switches). */
+export function setPracticePerDay(v: number) {
+  PRACTICE_PER_DAY = v;
 }

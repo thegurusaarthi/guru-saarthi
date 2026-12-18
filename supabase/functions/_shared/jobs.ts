@@ -160,6 +160,13 @@ function nowOf(deps: JobDeps): Date {
 
 export async function runJob(kind: string, payload: Record<string, unknown>, deps: JobDeps): Promise<void> {
   switch (kind) {
+    // A message an admin typed in the Admin page (Jobs, copies and messages). WhatsApp delivers free text only within
+    // 24 hours of the person's last message; outside that the job fails and shows in the Admin page.
+    case "admin_message": {
+      const { wa } = await waOf(deps.repo, String(payload.contact_id));
+      await deps.sender.send({ kind: "text", to: wa, body: String(payload.text ?? "").slice(0, 4000) });
+      return;
+    }
     case "draft_scheme":
       return await jobDraftScheme(payload.paper_id as string, deps);
     case "mark_copy":

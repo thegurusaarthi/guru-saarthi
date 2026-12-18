@@ -1,6 +1,7 @@
 // Flairbary Scan API for website/scan.html and website/review.html: POST {t: token, action, ...}.
 // The token is a scan link (3 days, can be forwarded) or a check-and-fix link (teacher only).
 
+import { refreshConfig } from "../_shared/config.ts";
 import { hashToken } from "../_shared/accounts.ts";
 import { services } from "../_shared/env.ts";
 import { scanAction, ScanError } from "../_shared/scan_api.ts";
@@ -32,6 +33,7 @@ Deno.serve(async (req) => {
   const token = String(body.t ?? "");
   if (!/^[0-9a-f]{48}$/.test(token)) return new Response('{"error":"link"}', { status: 400, headers: h });
   const s = services();
+  await refreshConfig(s.db); // prices, limits and switches from the Admin page
   const scans = new SupabaseScans(s.db);
   const found = await scans.findByToken(await hashToken(token));
   if (!found) return new Response('{"error":"expired"}', { status: 401, headers: h });

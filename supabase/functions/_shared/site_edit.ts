@@ -4,6 +4,7 @@
 // the live bundle the Cloudflare worker applies to each page as it serves it.
 
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { configChanged, refreshConfig, shown } from "./config.ts";
 
 export class SiteError extends Error {
   constructor(public status: number, message: string) {
@@ -564,11 +565,12 @@ export async function rollback(db: SupabaseClient, adminId: string, releaseId: u
   return { release: release.id, version: await bumpVersion(db, now) };
 }
 
-/** What the worker applies to every page it serves (published edits and settings only). */
+/** What the worker applies to every page it serves (published edits and settings, and prices if changed). */
 export async function liveBundle(db: SupabaseClient) {
   const [state, ver] = await Promise.all([
     liveState(db),
     db.from("app_settings").select("value").eq("key", "site_version").maybeSingle(),
+    refreshConfig(db),
   ]);
   const pages: Record<string, { key: string; kind: EditKind; value: unknown }[]> = {};
   for (const e of state.edits) (pages[e.page] ??= []).push({ key: e.key, kind: e.kind, value: e.value });
@@ -576,5 +578,6 @@ export async function liveBundle(db: SupabaseClient) {
     v: (must(ver) as { value: string } | null)?.value ?? "0",
     pages,
     ...state.settings,
+    ...(configChanged() ? { cfg: shown() } : {}),
   };
 }

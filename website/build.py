@@ -60,11 +60,11 @@ standard (or year of a degree course) for one academic year.</p>
 limit of the teacher's or institution's plan. For schools and colleges, each division starts with 500 such copies a month plus 100 for
 every paying parent or student in that division, up to the limit of the plan.</p>
 <p><strong>Tests parents check themselves.</strong> Parents on a paid plan can upload a question paper, its answer key and their
-child's answer pages on flairbary.in to have the test checked: up to 4 tests a month on Basic and 10 a month on Complete and Yearly, for each
-child on a plan. Photos of school tests sent on WhatsApp count in the same number. A parent of a child on a paid plan can add 20 more tests a
-month for ₹49 a month; the add-on is not available on the free service and ends when the child's plan ends. The count starts again on the
+child's answer pages on flairbary.in to have the test checked: up to <span data-cfg=tests.basic>4</span> tests a month on Basic and <span data-cfg=tests.complete>10</span> a month on Complete and Yearly, for each
+child on a plan. Photos of school tests sent on WhatsApp count in the same number. A parent of a child on a paid plan can add <span data-cfg=tests.addon>20</span> more tests a
+month for <span data-cfg=price.tests_addon>₹49</span> a month; the add-on is not available on the free service and ends when the child's plan ends. The count starts again on the
 first day of each month; unused tests do not carry over.</p>
-<p><strong>Practice papers.</strong> Parents on a paid plan can ask for practice papers for their child, up to 3 a day for each child.
+<p><strong>Practice papers.</strong> Parents on a paid plan can ask for practice papers for their child, up to <span data-cfg=practice.per_day>3</span> a day for each child.
 Practice papers are written by Flairbary for practice, checked by our team before any family gets them, shared between families and never repeated for the same child. Checking a
 practice paper counts as one of the month's tests. They are not board or university papers.</p>
 <p><strong>Tests a parent checks.</strong> Tests and homework a parent checks themselves are checked for that family only. They are
@@ -78,7 +78,7 @@ the number of days we tell them. During a trial every feature is provided at no 
 school (and a trial parent's children) have the features of the Complete plan until the trial ends. A trial ends on its end date with no
 charge and nothing renews by itself; plans bought during a trial are not affected by it. Flairbary may extend or end a trial early.</p>
 <p><strong>Staff access.</strong> Schools, colleges and tuition classes pay a yearly fee for each staff member who uses Flairbary, as agreed
-with us. Each staff member chooses 2 subjects for each paid year and can check papers only in those subjects. A staff member who chose the wrong
+with us. Each staff member chooses <span data-cfg=staff.subjects>2</span> subjects for each paid year and can check papers only in those subjects. A staff member who chose the wrong
 subjects can raise a ticket; we change them after checking.</p>
 <p><strong>Linking to a class later.</strong> A parent who signed up on the website can ask to link their child to a tuition class, school or
 college that uses Flairbary. We link only after checking with the class that the child belongs to it. The parent's plan continues unchanged.</p>
@@ -118,9 +118,9 @@ You must not send content that is unlawful, offensive, or that you have no right
 disrupt the service.</p>
 
 <h2>7. Referral credit and partner commission</h2>
-<p>A parent or student on a paid plan who refers others gets ₹300 credit when 10 people they referred have started a paid plan and
-the 7-day refund period of each has ended. Credit can be used only towards Flairbary plans, cannot be exchanged for cash, and expires
-5 months after it is given.</p>
+<p>A parent or student on a paid plan who refers others gets <span data-cfg=referral.bonus>₹300</span> credit when <span data-cfg=referral.count>10</span> people they referred have started a paid plan and
+the <span data-cfg=refund.days>7</span>-day refund period of each has ended. Credit can be used only towards Flairbary plans, cannot be exchanged for cash, and expires
+<span data-cfg=referral.months>5</span> months after it is given.</p>
 <p>Tuition teachers, classes, schools and colleges can earn a commission when parents take a paid plan. Commission is set out in a
 separate written agreement with each partner; please contact us for details.</p>
 
@@ -225,9 +225,9 @@ REFUND = f"""
 <h1>Refund &amp; Cancellation Policy</h1>
 <p class="updated">Last updated: {B["updated"]}</p>
 
-<h2>7-day full refund</h2>
-<p>If you are not happy, ask for a refund within 7 days of your first payment for any plan: parent and student plans (₹169, ₹219,
-₹349 or ₹499 monthly, ₹1,799 or ₹2,599 yearly, and second-class plans), and teacher, school and college plans (Teacher Pro, Paper
+<h2><span data-cfg=refund.days>7</span>-day full refund</h2>
+<p>If you are not happy, ask for a refund within <span data-cfg=refund.days>7</span> days of your first payment for any plan: parent and student plans (<span data-cfg=price.s_four>₹169</span>, <span data-cfg=price.s_all>₹219</span>,
+<span data-cfg=price.d_four>₹349</span> or <span data-cfg=price.d_all>₹499</span> monthly, <span data-cfg=price.s_yearly>₹1,799</span> or <span data-cfg=price.d_yearly>₹2,599</span> yearly, and second-class plans), and teacher, school and college plans (Teacher Pro, Paper
 Maker and onboarding fees, at the price quoted on your invoice or payment link). We will refund the full amount, no questions asked.</p>
 <p>Referral credit is not refundable or exchangeable for cash. If a payment made partly with credit is refunded, the credit is returned
 to your Flairbary account with its original expiry date.</p>
@@ -235,8 +235,8 @@ to your Flairbary account with its original expiry date.</p>
 <h2>Cancelling a plan</h2>
 <p>You can cancel any time by sending “cancel” on WhatsApp or emailing {B["email"]}. Auto-renewal stops immediately.</p>
 
-<h2>After 7 days</h2>
-<p>After the first 7 days, payments are not refundable. If you cancel, your plan stays active until the end of the period you have
+<h2>After <span data-cfg=refund.days>7</span> days</h2>
+<p>After the first <span data-cfg=refund.days>7</span> days, payments are not refundable. If you cancel, your plan stays active until the end of the period you have
 already paid for (month or year).</p>
 
 <h2>Failed or duplicate payments</h2>

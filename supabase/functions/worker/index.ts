@@ -1,6 +1,7 @@
 // Job worker, called every minute by pg_cron. Claims a few jobs and runs them.
 // Each run stays well under the Edge Function wall-clock limit.
 
+import { refreshConfig } from "../_shared/config.ts";
 import { pensFor } from "../_shared/redpen.ts";
 import { env, services } from "../_shared/env.ts";
 import { runJob } from "../_shared/jobs.ts";
@@ -16,6 +17,7 @@ Deno.serve(async (req) => {
     return new Response("forbidden", { status: 403 });
   }
   const s = services();
+  await refreshConfig(s.db); // prices, limits and switches from the Admin page
   const url = new URL(req.url);
 
   if (url.searchParams.get("task") === "cleanup") {

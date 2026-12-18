@@ -1,5 +1,6 @@
 // Paper Maker actions behind the private web page. Each request carries a dashboard token for one teacher.
 
+import { OFF, on } from "./live_values.ts";
 import { ensureBatches } from "./batches.ts";
 import type { Accounts } from "./accounts.ts";
 import type { AIProvider } from "./ai.ts";
@@ -227,6 +228,7 @@ export async function paperMakerAction(
 ): Promise<unknown> {
   const teacher = await d.repo.getTeacher(teacherId);
   if (!teacher) throw new ApiError(404, "teacher not found");
+  if (!on("paper_maker")) throw new ApiError(403, OFF);
 
   switch (action) {
     case "init": {

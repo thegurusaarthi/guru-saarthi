@@ -9,9 +9,24 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const KEY = "fb_user";
   const ROLE_KEY = "fb_role";
+  // An admin looking at someone's account (Admin page → Open as a user, "#va=<token>"): that session lives in this
+  // tab only, and never replaces the person's own sign-in on this device.
+  const VIEW = "fb_view";
+  try {
+    const va = (location.hash.match(/^#va=([0-9a-f]{48})$/) || [])[1];
+    if (va) { sessionStorage.setItem(VIEW, va); history.replaceState(null, "", `${location.pathname}#/today`); }
+  } catch { /* private mode */ }
+  const viewing = (() => { try { return Boolean(sessionStorage.getItem(VIEW)); } catch { return false; } })();
+  const box = viewing ? sessionStorage : null;
   const store = {
-    get(k = KEY) { try { return localStorage.getItem(k); } catch { return null; } },
-    set(v, k = KEY) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* private mode */ } },
+    get(k = KEY) { try { return box ? box.getItem(k === KEY ? VIEW : `${VIEW}:${k}`) : localStorage.getItem(k); } catch { return null; } },
+    set(v, k = KEY) {
+      try {
+        const name = box && k === KEY ? VIEW : box ? `${VIEW}:${k}` : k;
+        const s = box || localStorage;
+        v ? s.setItem(name, v) : s.removeItem(name);
+      } catch { /* private mode */ }
+    },
   };
 
   // ---------- small helpers ----------
@@ -398,6 +413,19 @@
     } catch (e) {
       if (e.message !== "signin") $("#view").innerHTML = `<div class="sheet empty"><h3>Flairbary didn't open</h3><p>${esc(e.message)}</p><button class="btn" onclick="location.reload()">Try again</button></div>`;
       return;
+    }
+    if (viewing) {
+      const bar = document.createElement("div");
+      bar.setAttribute("role", "status");
+      bar.style.cssText = "position:sticky;top:0;z-index:80;background:#ffb21e;color:#08313f;padding:9px 16px;font:600 15px/1.4 system-ui,sans-serif;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap";
+      bar.innerHTML = `<span>You're looking at ${esc(FB.me.name || "this person")}'s account as an admin. View only: nothing can be changed.</span><button type="button" style="border:0;border-radius:999px;padding:5px 14px;font-weight:700;background:#08313f;color:#fff;cursor:pointer">Close</button>`;
+      bar.querySelector("button").onclick = async () => {
+        try { await api("signout"); } catch { /* ended anyway */ }
+        try { sessionStorage.removeItem(VIEW); } catch { /* none */ }
+        window.close();
+        location.replace("/admin.html");
+      };
+      document.body.prepend(bar);
     }
     const roles = FB.me.roles.filter((r) => FB.views[r]);
     if (!roles.length) return noRole();

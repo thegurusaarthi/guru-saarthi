@@ -15,7 +15,7 @@ import type { PaperQuestion, PaperSpec } from "./papermaker.ts";
 import type { QRow } from "./lessonplan.ts";
 import { type Board, type Lang, type SchemeItem, type Subject, SUBJECTS } from "./types.ts";
 
-export const QUESTIONS_PER_DAY = 3;
+export let QUESTIONS_PER_DAY = 3;
 export const REPEAT_DAYS = [2, 5, 10];
 export const COUNTDOWN_DAYS = 5;
 export const MINI_TEST_MARKS = 10; // about 20 minutes of writing
@@ -771,4 +771,9 @@ export function nightlyParams(lang: Lang, children: ChildNight[], sunday: boolea
   }
   if (kids.some((c) => c.homework)) extra.push(t(lang, "nightly_homework"));
   return [one(p1), one(p2), one(p3), one(extra.join(" "))].map((s) => s.slice(0, 900));
+}
+
+/** Changed from the Admin page (Prices, limits and switches). */
+export function setQuestionsPerDay(v: number) {
+  QUESTIONS_PER_DAY = v;
 }

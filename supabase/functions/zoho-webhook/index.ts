@@ -2,6 +2,7 @@
 // the payment with Zoho's API before activating anything, so a forged call cannot unlock a plan.
 // Protect the URL with a secret query parameter as well: .../zoho-webhook?key=<ZOHO_WEBHOOK_KEY>
 
+import { refreshConfig } from "../_shared/config.ts";
 import { env, services } from "../_shared/env.ts";
 
 Deno.serve(async (req) => {
@@ -16,6 +17,7 @@ Deno.serve(async (req) => {
     body?.data?.payment_link?.reference_id;
   if (event.startsWith("payment_link.paid") && ref) {
     const s = services();
+    await refreshConfig(s.db); // prices, limits and switches from the Admin page
     await s.repo.enqueue("payment_paid", { subscription_id: String(ref) });
   }
   return new Response("ok");

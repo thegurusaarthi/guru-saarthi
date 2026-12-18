@@ -2,6 +2,8 @@
 // Gujarati and Urdu menus fall back to English for now; reports and voice notes in those
 // languages are generated directly by the AI. A native speaker must review mr/hi before launch.
 
+import { allShown } from "./live_values.ts";
+import { overrideOf } from "./text_overrides.ts";
 import type { Lang, Subject } from "./types.ts";
 
 type Dict = Record<string, string>;
@@ -20,7 +22,7 @@ const en: Dict = {
   teacher_ready:
     "You're all set, {name}! ✅\n\nYour referral code: *{ref}*\n\nShare this link in your parents' WhatsApp group so parents can join and give consent:\n{parentLink}\n\nTo check copies:\n1. Send photos of the question paper with the caption *paper*. Add the answer key with the caption *key* if you have it.\n2. Send each student's answer pages with the caption = roll number (for example *12*). Send more pages without a caption.\n3. Type *done* when a student's pages are complete.\n\nType *help* any time.",
   help_teacher:
-    "Commands:\n• *class Std 9* – switch to another batch (each batch has its own roll list and parent link)\n• photo with caption *paper* – start a new question paper\n• photo with caption *key* – add answer key pages\n• photo with caption = roll number – start a student's copy\n• *done* – finish the current copy or paper\n• *ok 12* – accept flagged answers for roll 12\n• *fix 12 q3 2 reason* – change roll 12, question 3 to 2 marks\n• *sheet* – result sheet for the latest paper\n• *code* – show your parent link again\n• *scan* – scan a whole class by turning pages under your phone; no captions\n• *dashboard* – private dashboard with charts and suggestions (Pro)\n• *email you@example.com* – dashboard link by email every Monday (Pro)\n• *pro* – Teacher Pro, ₹499/month\n• photo with caption *logo* – your logo on reports (Pro)\n• *paper maker* – model question papers with answer keys\n• *taught maths Fractions* – chapters taught (parents' practice uses only these)\n• *test maths 20 dec Fractions* – log a test for the 5-day revision plan\n• *exact 3* – Q3 of the latest paper needs exact wording\n• *lesson maths Fractions* – ready-to-use lesson plan for the chapter you choose (Lesson planner)",
+    "Commands:\n• *class Std 9* – switch to another batch (each batch has its own roll list and parent link)\n• photo with caption *paper* – start a new question paper\n• photo with caption *key* – add answer key pages\n• photo with caption = roll number – start a student's copy\n• *done* – finish the current copy or paper\n• *ok 12* – accept flagged answers for roll 12\n• *fix 12 q3 2 reason* – change roll 12, question 3 to 2 marks\n• *sheet* – result sheet for the latest paper\n• *code* – show your parent link again\n• *scan* – scan a whole class by turning pages under your phone; no captions\n• *dashboard* – private dashboard with charts and suggestions (Pro)\n• *email you@example.com* – dashboard link by email every Monday (Pro)\n• *pro* – Teacher Pro, {$price.teacher_pro}/month\n• photo with caption *logo* – your logo on reports (Pro)\n• *paper maker* – model question papers with answer keys\n• *taught maths Fractions* – chapters taught (parents' practice uses only these)\n• *test maths 20 dec Fractions* – log a test for the 5-day revision plan\n• *exact 3* – Q3 of the latest paper needs exact wording\n• *lesson maths Fractions* – ready-to-use lesson plan for the chapter you choose (Lesson planner)",
   paper_started: "Question paper received (page {n}). Send more pages, or type *done*.",
   key_added: "Answer key page {n} received. Type *done* when finished.",
   paper_done: "Paper saved ✅ I'm preparing the marking scheme and will send it to you for one-tap approval.",
@@ -75,11 +77,12 @@ const en: Dict = {
   need_division: "Please choose the class first, for example *class 8A*.",
   quota_reached:
     "This month's {n} copies for students without a Flairbary plan are used up, so roll {roll} was not checked. Copies of students whose parents have a plan are always checked.\n{more}",
-  quota_more_teacher: "Type *pro* for Teacher Pro: ₹499/month for 1,000 copies and your logo on reports.",
+  quota_more_teacher:
+    "Type *pro* for Teacher Pro: {$price.teacher_pro}/month for {$copies.teacher_pro} copies and your logo on reports.",
   quota_more_division:
     "The limit grows by 100 copies for every parent in this class who takes a plan. Share the parent link:\n{link}",
   pro_link:
-    "Teacher Pro: ₹499/month – 1,000 copies a month, your logo on reports, and a detailed result sheet 👉 {url}",
+    "Teacher Pro: {$price.teacher_pro}/month – {$copies.teacher_pro} copies a month, your logo on reports, and a detailed result sheet 👉 {url}",
   pro_active:
     "✅ Teacher Pro is active until {date}. Send your logo as a photo with the caption *logo* to show it on reports.",
   logo_saved: "Logo saved ✅ It will appear on parents' reports.",
@@ -109,10 +112,10 @@ const en: Dict = {
   payment_received:
     "✅ Payment received. Full reports, 3 voice notes a day and the study helper are on until {date}.\nAsk any syllabus question here, or type *help*.",
   refer_link:
-    "Share this link with parents of {child}'s classmates. When 10 of them take a plan and their 7-day refund period is over, you get ₹300 credit, usable for 5 months:\n{link}",
+    "Share this link with parents of {child}'s classmates. When {$referral.count} of them take a plan and their {$refund.days}-day refund period is over, you get {$referral.bonus} credit, usable for {$referral.months} months:\n{link}",
   refer_need_plan: "Referral rewards are for parents on a paid plan. Type *plans* to see plans.",
   credit_granted:
-    "🎉 10 parents you referred are now on a plan. ₹300 credit has been added to your Flairbary account, usable until {date}.",
+    "🎉 {$referral.count} parents you referred are now on a plan. {$referral.bonus} credit has been added to your Flairbary account, usable until {date}.",
   storage_on:
     "✅ Your child's copies will be kept until {date}, the end of the school year, and then deleted. Type *storage* again to go back to 30 days.",
   storage_off: "✅ Copies will be deleted 30 days after upload. Type *storage* to keep them for the school year.",
@@ -120,8 +123,9 @@ const en: Dict = {
   staff_use_website:
     "You work with your tuition class on flairbary.in: sign in there to scan copies, add papers and see results.",
   staff_access_off:
-    "Your Flairbary access at {school} isn't active yet. Each staff member's access is ₹49 a year, paid by the school: please ask the office to switch it on.",
-  staff_access_ended: "Your Flairbary access at {school} has ended. Please ask the office to renew it (₹49 a year).",
+    "Your Flairbary access at {school} isn't active yet. Each staff member's access is {$price.staff_seat} a year, paid by the school: please ask the office to switch it on.",
+  staff_access_ended:
+    "Your Flairbary access at {school} has ended. Please ask the office to renew it ({$price.staff_seat} a year).",
   staff_choose_subjects:
     "Choose the 2 subjects you will check this year. Reply *subjects* with their numbers, for example *subjects 1 3*:\n{list}\nChoose carefully: to change them later you'd have to raise a ticket.",
   staff_subjects_saved:
@@ -156,20 +160,21 @@ const en: Dict = {
   email_saved: "✅ Email saved. You'll get the dashboard link every Monday at {email}. Send *email off* to stop.",
   email_off: "✅ Weekly email stopped.",
   email_invalid: "Please send it like this: *email name@example.com*",
-  paper_maker_buy_link: "Paper Maker: ₹99/month – 30 model question papers a month with answer keys 👉 {url}",
+  paper_maker_buy_link:
+    "Paper Maker: {$price.paper_maker}/month – 30 model question papers a month with answer keys 👉 {url}",
   paper_maker_active: "✅ Paper Maker is on until {date}. Send *paper maker* to make your first paper.",
   paper_maker_need_pro:
-    "Paper Maker is an add-on for Teacher Pro (₹99/month for 30 papers). Type *pro* to get Teacher Pro first.",
+    "Paper Maker is an add-on for Teacher Pro ({$price.paper_maker}/month for 30 papers). Type *pro* to get Teacher Pro first.",
   lesson_planner_buy_link:
-    "Lesson planner: ₹99/month – a ready-to-use plan for any chapter you choose, built around your class's results 👉 {url}",
+    "Lesson planner: {$price.lesson_planner}/month – a ready-to-use plan for any chapter you choose, built around your class's results 👉 {url}",
   lesson_planner_active:
     "✅ The lesson planner is on until {date}. Send the subject and chapter, like *lesson maths Fractions*, for a plan.",
   lesson_planner_need_pro:
-    "The lesson planner is an add-on for Teacher Pro (₹99/month). Type *pro* to get Teacher Pro first.",
+    "The lesson planner is an add-on for Teacher Pro ({$price.lesson_planner}/month). Type *pro* to get Teacher Pro first.",
   lesson_planner_offer:
-    "The lesson planner makes a ready-to-use plan for the chapter you choose, tested or not: what to revise first, how to teach it, the mistakes to watch for (your own class's, once it is tested), questions for the board and the class, groups and homework. ₹99/month. Send *buy lesson planner* to start.",
+    "The lesson planner makes a ready-to-use plan for the chapter you choose, tested or not: what to revise first, how to teach it, the mistakes to watch for (your own class's, once it is tested), questions for the board and the class, groups and homework. {$price.lesson_planner}/month. Send *buy lesson planner* to start.",
   paper_maker_offer:
-    "Paper Maker makes model question papers with answer keys in minutes: you pick the standard, subject, marks, topics and difficulty, then edit any question. ₹99/month for 30 papers. Send *buy paper maker* to start.",
+    "Paper Maker makes model question papers with answer keys in minutes: you pick the standard, subject, marks, topics and difficulty, then edit any question. {$price.paper_maker}/month for 30 papers. Send *buy paper maker* to start.",
   paper_maker_link:
     "Your Paper Maker (private link, valid for 7 days):\n{url}\nPapers you approve there are ready to check: send the copies here as usual.",
   free_delay_note: "Parents on a Flairbary plan get the full report within minutes of checking.",
@@ -189,7 +194,7 @@ const mr: Dict = {
   teacher_ready:
     "सर्व तयार आहे, {name}! ✅\n\nआपला रेफरल कोड: *{ref}*\n\nपालकांच्या WhatsApp ग्रुपमध्ये ही लिंक पाठवा, म्हणजे पालक जोडले जातील आणि संमती देतील:\n{parentLink}\n\nउत्तरपत्रिका तपासण्यासाठी:\n1. प्रश्नपत्रिकेचे फोटो *paper* या कॅप्शनसह पाठवा. उत्तरसूची असल्यास *key* कॅप्शनसह पाठवा.\n2. प्रत्येक विद्यार्थ्याची पाने रोल नंबरच्या कॅप्शनसह पाठवा (उदा. *12*). पुढील पाने कॅप्शनशिवाय पाठवा.\n3. सर्व पाने पाठवून झाल्यावर *done* लिहा.\n\nमदतीसाठी कधीही *help* लिहा.",
   help_teacher:
-    "आदेश:\n• *class Std 9* – दुसऱ्या बॅचवर जा (प्रत्येक बॅचची स्वतंत्र रोल यादी आणि पालक लिंक)\n• *paper* कॅप्शनसह फोटो – नवीन प्रश्नपत्रिका\n• *key* कॅप्शनसह फोटो – उत्तरसूचीची पाने\n• रोल नंबर कॅप्शनसह फोटो – विद्यार्थ्याची उत्तरपत्रिका\n• *done* – सध्याची उत्तरपत्रिका किंवा प्रश्नपत्रिका पूर्ण\n• *ok 12* – रोल 12 ची तपासणी मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 ला 2 गुण\n• *sheet* – शेवटच्या प्रश्नपत्रिकेचा निकाल-पत्रक\n• *code* – पालकांची लिंक पुन्हा पहा\n• *pro* – Teacher Pro, ₹499/महिना\n• *logo* कॅप्शनसह फोटो – अहवालावर आपला लोगो (Pro)\n• *scan* – फोनखाली पाने उलटून संपूर्ण वर्ग स्कॅन करा; कॅप्शनची गरज नाही\n• *dashboard* – आलेख आणि सूचनांसह खाजगी डॅशबोर्ड (Pro)\n• *email you@example.com* – दर सोमवारी ईमेलवर डॅशबोर्ड लिंक (Pro)\n• *paper maker* – उत्तरसूचीसह नमुना प्रश्नपत्रिका\n• *taught maths Fractions* – शिकवलेले धडे (पालकांचा सराव फक्त यावर)\n• *test maths 20 dec Fractions* – 5 दिवसांच्या उजळणीसाठी चाचणी नोंदवा\n• *exact 3* – शेवटच्या पेपरच्या प्र.3 ला अचूक शब्द हवे\n• *lesson maths Fractions* – आपण निवडलेल्या धड्याचे तयार पाठ-नियोजन (पाठ-नियोजक)",
+    "आदेश:\n• *class Std 9* – दुसऱ्या बॅचवर जा (प्रत्येक बॅचची स्वतंत्र रोल यादी आणि पालक लिंक)\n• *paper* कॅप्शनसह फोटो – नवीन प्रश्नपत्रिका\n• *key* कॅप्शनसह फोटो – उत्तरसूचीची पाने\n• रोल नंबर कॅप्शनसह फोटो – विद्यार्थ्याची उत्तरपत्रिका\n• *done* – सध्याची उत्तरपत्रिका किंवा प्रश्नपत्रिका पूर्ण\n• *ok 12* – रोल 12 ची तपासणी मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 ला 2 गुण\n• *sheet* – शेवटच्या प्रश्नपत्रिकेचा निकाल-पत्रक\n• *code* – पालकांची लिंक पुन्हा पहा\n• *pro* – Teacher Pro, {$price.teacher_pro}/महिना\n• *logo* कॅप्शनसह फोटो – अहवालावर आपला लोगो (Pro)\n• *scan* – फोनखाली पाने उलटून संपूर्ण वर्ग स्कॅन करा; कॅप्शनची गरज नाही\n• *dashboard* – आलेख आणि सूचनांसह खाजगी डॅशबोर्ड (Pro)\n• *email you@example.com* – दर सोमवारी ईमेलवर डॅशबोर्ड लिंक (Pro)\n• *paper maker* – उत्तरसूचीसह नमुना प्रश्नपत्रिका\n• *taught maths Fractions* – शिकवलेले धडे (पालकांचा सराव फक्त यावर)\n• *test maths 20 dec Fractions* – 5 दिवसांच्या उजळणीसाठी चाचणी नोंदवा\n• *exact 3* – शेवटच्या पेपरच्या प्र.3 ला अचूक शब्द हवे\n• *lesson maths Fractions* – आपण निवडलेल्या धड्याचे तयार पाठ-नियोजन (पाठ-नियोजक)",
   paper_started: "प्रश्नपत्रिका मिळाली (पान {n}). आणखी पाने पाठवा किंवा *done* लिहा.",
   key_added: "उत्तरसूचीचे पान {n} मिळाले. पूर्ण झाल्यावर *done* लिहा.",
   paper_done: "प्रश्नपत्रिका जतन झाली ✅ गुणदान योजना तयार करून मंजुरीसाठी आपल्याला पाठवत आहोत.",
@@ -240,10 +245,12 @@ const mr: Dict = {
   need_division: "कृपया आधी वर्ग निवडा, उदा. *class 8A*.",
   quota_reached:
     "Flairbary प्लॅन नसलेल्या विद्यार्थ्यांच्या या महिन्यातील {n} उत्तरपत्रिका संपल्या, त्यामुळे रोल {roll} तपासला नाही. प्लॅन असलेल्या पालकांच्या मुलांच्या उत्तरपत्रिका नेहमी तपासल्या जातात.\n{more}",
-  quota_more_teacher: "Teacher Pro साठी *pro* लिहा: ₹499/महिना, 1,000 उत्तरपत्रिका आणि अहवालावर आपला लोगो.",
+  quota_more_teacher:
+    "Teacher Pro साठी *pro* लिहा: {$price.teacher_pro}/महिना, {$copies.teacher_pro} उत्तरपत्रिका आणि अहवालावर आपला लोगो.",
   quota_more_division:
     "या वर्गातील प्रत्येक पालकाने प्लॅन घेतल्यावर मर्यादा 100 उत्तरपत्रिकांनी वाढते. पालकांना ही लिंक पाठवा:\n{link}",
-  pro_link: "Teacher Pro: ₹499/महिना – महिन्याला 1,000 उत्तरपत्रिका, अहवालावर आपला लोगो आणि सविस्तर निकाल-पत्रक 👉 {url}",
+  pro_link:
+    "Teacher Pro: {$price.teacher_pro}/महिना – महिन्याला {$copies.teacher_pro} उत्तरपत्रिका, अहवालावर आपला लोगो आणि सविस्तर निकाल-पत्रक 👉 {url}",
   pro_active: "✅ Teacher Pro {date} पर्यंत सुरू आहे. अहवालावर लोगो दाखवण्यासाठी लोगोचा फोटो *logo* कॅप्शनसह पाठवा.",
   logo_saved: "लोगो जतन केला ✅ तो पालकांच्या अहवालावर दिसेल.",
   logo_school_office: "शाळेचा लोगो कार्यालय (मुख्याध्यापक किंवा विभागप्रमुख) बदलते.",
@@ -272,10 +279,10 @@ const mr: Dict = {
   payment_received:
     "✅ पेमेंट मिळाले. संपूर्ण अहवाल, दिवसाला 3 व्हॉइस नोट्स आणि अभ्यास-मदतनीस {date} पर्यंत सुरू आहेत.\nअभ्यासक्रमातील कोणताही प्रश्न इथे विचारा, किंवा *help* लिहा.",
   refer_link:
-    "{child} च्या वर्गमित्रांच्या पालकांना ही लिंक पाठवा. त्यापैकी 10 पालकांनी प्लॅन घेतल्यावर आणि त्यांचा 7 दिवसांचा परतावा कालावधी संपल्यावर आपल्याला ₹300 क्रेडिट मिळेल, 5 महिने वापरता येईल:\n{link}",
+    "{child} च्या वर्गमित्रांच्या पालकांना ही लिंक पाठवा. त्यापैकी {$referral.count} पालकांनी प्लॅन घेतल्यावर आणि त्यांचा {$refund.days} दिवसांचा परतावा कालावधी संपल्यावर आपल्याला {$referral.bonus} क्रेडिट मिळेल, {$referral.months} महिने वापरता येईल:\n{link}",
   refer_need_plan: "रेफरल बक्षीस पेड प्लॅन असलेल्या पालकांसाठी आहे. प्लॅन पाहण्यासाठी *plans* लिहा.",
   credit_granted:
-    "🎉 आपण आमंत्रित केलेल्या 10 पालकांनी प्लॅन घेतला. आपल्या Flairbary खात्यात ₹300 क्रेडिट जमा झाले, {date} पर्यंत वापरता येईल.",
+    "🎉 आपण आमंत्रित केलेल्या {$referral.count} पालकांनी प्लॅन घेतला. आपल्या Flairbary खात्यात {$referral.bonus} क्रेडिट जमा झाले, {date} पर्यंत वापरता येईल.",
   storage_on:
     "✅ आपल्या मुलाच्या उत्तरपत्रिका शैक्षणिक वर्षाच्या शेवटपर्यंत ({date}) ठेवल्या जातील, नंतर हटवल्या जातील. 30 दिवसांवर परत जाण्यासाठी पुन्हा *storage* लिहा.",
   storage_off: "✅ उत्तरपत्रिका अपलोडनंतर 30 दिवसांनी हटवल्या जातील. वर्षभर ठेवण्यासाठी *storage* लिहा.",
@@ -283,8 +290,9 @@ const mr: Dict = {
   staff_use_website:
     "तुम्ही तुमच्या ट्युशन क्लाससोबत flairbary.in वर काम करता: प्रती स्कॅन करणे, पेपर जोडणे आणि निकाल पाहण्यासाठी तिथे साइन इन करा.",
   staff_access_off:
-    "{school} मधील तुमचा Flairbary प्रवेश अजून सुरू झालेला नाही. प्रत्येक कर्मचाऱ्याचा प्रवेश वर्षाला ₹49, शाळा भरते: कृपया कार्यालयाला सुरू करायला सांगा.",
-  staff_access_ended: "{school} मधील तुमचा Flairbary प्रवेश संपला आहे. कृपया कार्यालयाला नूतनीकरण करायला सांगा (वर्षाला ₹49).",
+    "{school} मधील तुमचा Flairbary प्रवेश अजून सुरू झालेला नाही. प्रत्येक कर्मचाऱ्याचा प्रवेश वर्षाला {$price.staff_seat}, शाळा भरते: कृपया कार्यालयाला सुरू करायला सांगा.",
+  staff_access_ended:
+    "{school} मधील तुमचा Flairbary प्रवेश संपला आहे. कृपया कार्यालयाला नूतनीकरण करायला सांगा (वर्षाला {$price.staff_seat}).",
   staff_choose_subjects:
     "या वर्षी तपासणार असलेले 2 विषय निवडा. *subjects* आणि क्रमांक लिहा, उदा. *subjects 1 3*:\n{list}\nकाळजीपूर्वक निवडा: नंतर बदलण्यासाठी तिकीट द्यावे लागेल.",
   staff_subjects_saved: "या वर्षीचे तुमचे विषय: {list}. बदलण्यासाठी flairbary.in वर (Settings) तिकीट द्या.",
@@ -316,18 +324,19 @@ const mr: Dict = {
   email_saved: "✅ ईमेल जतन केला. दर सोमवारी {email} वर डॅशबोर्डची लिंक येईल. थांबवण्यासाठी *email off* पाठवा.",
   email_off: "✅ साप्ताहिक ईमेल थांबवला.",
   email_invalid: "कृपया असे पाठवा: *email name@example.com*",
-  paper_maker_buy_link: "Paper Maker: ₹99/महिना – महिन्याला 30 नमुना प्रश्नपत्रिका उत्तरसूचीसह 👉 {url}",
+  paper_maker_buy_link: "Paper Maker: {$price.paper_maker}/महिना – महिन्याला 30 नमुना प्रश्नपत्रिका उत्तरसूचीसह 👉 {url}",
   paper_maker_active: "✅ Paper Maker {date} पर्यंत सुरू आहे. पहिली प्रश्नपत्रिका बनवण्यासाठी *paper maker* पाठवा.",
   paper_maker_need_pro:
-    "Paper Maker हे Teacher Pro साठी ॲड-ऑन आहे (30 प्रश्नपत्रिकांसाठी ₹99/महिना). आधी Teacher Pro साठी *pro* लिहा.",
+    "Paper Maker हे Teacher Pro साठी ॲड-ऑन आहे (30 प्रश्नपत्रिकांसाठी {$price.paper_maker}/महिना). आधी Teacher Pro साठी *pro* लिहा.",
   lesson_planner_buy_link:
-    "पाठ-नियोजक (Lesson planner): ₹99/महिना – आपण निवडलेल्या कोणत्याही धड्यासाठी, वर्गाच्या निकालानुसार तयार पाठ-नियोजन 👉 {url}",
+    "पाठ-नियोजक (Lesson planner): {$price.lesson_planner}/महिना – आपण निवडलेल्या कोणत्याही धड्यासाठी, वर्गाच्या निकालानुसार तयार पाठ-नियोजन 👉 {url}",
   lesson_planner_active: "✅ पाठ-नियोजक {date} पर्यंत सुरू आहे. विषय आणि धडा पाठवा, जसे *lesson maths Fractions*.",
-  lesson_planner_need_pro: "पाठ-नियोजक हे Teacher Pro साठी ॲड-ऑन आहे (₹99/महिना). आधी Teacher Pro साठी *pro* लिहा.",
+  lesson_planner_need_pro:
+    "पाठ-नियोजक हे Teacher Pro साठी ॲड-ऑन आहे ({$price.lesson_planner}/महिना). आधी Teacher Pro साठी *pro* लिहा.",
   lesson_planner_offer:
-    "पाठ-नियोजक आपण निवडलेल्या धड्यासाठी तयार पाठ-नियोजन बनवतो, चाचणी झाली असो वा नसो: आधी काय उजळणी करायची, कसे शिकवायचे, कोणत्या चुकांकडे लक्ष द्यायचे (चाचणी झाल्यावर आपल्या वर्गाच्याच), फळ्यावरचे आणि वर्गासाठी प्रश्न, गट आणि गृहपाठ. ₹99/महिना. सुरू करण्यासाठी *buy lesson planner* पाठवा.",
+    "पाठ-नियोजक आपण निवडलेल्या धड्यासाठी तयार पाठ-नियोजन बनवतो, चाचणी झाली असो वा नसो: आधी काय उजळणी करायची, कसे शिकवायचे, कोणत्या चुकांकडे लक्ष द्यायचे (चाचणी झाल्यावर आपल्या वर्गाच्याच), फळ्यावरचे आणि वर्गासाठी प्रश्न, गट आणि गृहपाठ. {$price.lesson_planner}/महिना. सुरू करण्यासाठी *buy lesson planner* पाठवा.",
   paper_maker_offer:
-    "Paper Maker काही मिनिटांत उत्तरसूचीसह नमुना प्रश्नपत्रिका बनवते: इयत्ता, विषय, गुण, घटक आणि काठिण्य आपण निवडा, नंतर कोणताही प्रश्न बदला. 30 प्रश्नपत्रिकांसाठी ₹99/महिना. सुरू करण्यासाठी *buy paper maker* पाठवा.",
+    "Paper Maker काही मिनिटांत उत्तरसूचीसह नमुना प्रश्नपत्रिका बनवते: इयत्ता, विषय, गुण, घटक आणि काठिण्य आपण निवडा, नंतर कोणताही प्रश्न बदला. 30 प्रश्नपत्रिकांसाठी {$price.paper_maker}/महिना. सुरू करण्यासाठी *buy paper maker* पाठवा.",
   paper_maker_link:
     "आपले Paper Maker (खाजगी लिंक, 7 दिवस वैध):\n{url}\nतिथे मंजूर केलेल्या प्रश्नपत्रिका तपासणीसाठी तयार असतात: उत्तरपत्रिका नेहमीप्रमाणे इथे पाठवा.",
   free_delay_note: "Flairbary प्लॅन असलेल्या पालकांना तपासणीनंतर काही मिनिटांत संपूर्ण अहवाल मिळतो.",
@@ -347,7 +356,7 @@ const hi: Dict = {
   teacher_ready:
     "सब तैयार है, {name}! ✅\n\nआपका रेफ़रल कोड: *{ref}*\n\nअभिभावकों के WhatsApp ग्रुप में यह लिंक भेजें, ताकि अभिभावक जुड़ें और सहमति दें:\n{parentLink}\n\nकॉपी जाँचने के लिए:\n1. प्रश्नपत्र की फ़ोटो *paper* कैप्शन के साथ भेजें। उत्तर कुंजी हो तो *key* कैप्शन के साथ भेजें।\n2. हर छात्र के पन्ने रोल नंबर वाले कैप्शन के साथ भेजें (जैसे *12*)। अगले पन्ने बिना कैप्शन भेजें।\n3. सारे पन्ने भेजने के बाद *done* लिखें।\n\nमदद के लिए कभी भी *help* लिखें।",
   help_teacher:
-    "कमांड:\n• *class Std 9* – दूसरे बैच पर जाएँ (हर बैच की अपनी रोल सूची और अभिभावक लिंक)\n• *paper* कैप्शन के साथ फ़ोटो – नया प्रश्नपत्र\n• *key* कैप्शन के साथ फ़ोटो – उत्तर कुंजी के पन्ने\n• रोल नंबर कैप्शन के साथ फ़ोटो – छात्र की कॉपी\n• *done* – मौजूदा कॉपी या प्रश्नपत्र पूरा\n• *ok 12* – रोल 12 की जाँच मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 को 2 अंक\n• *sheet* – पिछले प्रश्नपत्र की रिज़ल्ट शीट\n• *code* – अभिभावक लिंक फिर देखें\n• *pro* – Teacher Pro, ₹499/महीना\n• *logo* कैप्शन के साथ फ़ोटो – रिपोर्ट पर आपका लोगो (Pro)\n• *scan* – फ़ोन के नीचे पन्ने पलटकर पूरी कक्षा स्कैन करें; कैप्शन की ज़रूरत नहीं\n• *dashboard* – चार्ट और सुझावों वाला निजी डैशबोर्ड (Pro)\n• *email you@example.com* – हर सोमवार ईमेल पर डैशबोर्ड लिंक (Pro)\n• *paper maker* – उत्तर कुंजी के साथ मॉडल प्रश्नपत्र\n• *taught maths Fractions* – पढ़ाए गए अध्याय (अभिभावकों का अभ्यास सिर्फ़ इन पर)\n• *test maths 20 dec Fractions* – 5 दिन के दोहराव के लिए टेस्ट दर्ज करें\n• *exact 3* – आख़िरी पेपर के प्र.3 में सटीक शब्द चाहिए\n• *lesson maths Fractions* – आपके चुने अध्याय की तैयार पाठ-योजना (पाठ-योजनाकार)",
+    "कमांड:\n• *class Std 9* – दूसरे बैच पर जाएँ (हर बैच की अपनी रोल सूची और अभिभावक लिंक)\n• *paper* कैप्शन के साथ फ़ोटो – नया प्रश्नपत्र\n• *key* कैप्शन के साथ फ़ोटो – उत्तर कुंजी के पन्ने\n• रोल नंबर कैप्शन के साथ फ़ोटो – छात्र की कॉपी\n• *done* – मौजूदा कॉपी या प्रश्नपत्र पूरा\n• *ok 12* – रोल 12 की जाँच मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 को 2 अंक\n• *sheet* – पिछले प्रश्नपत्र की रिज़ल्ट शीट\n• *code* – अभिभावक लिंक फिर देखें\n• *pro* – Teacher Pro, {$price.teacher_pro}/महीना\n• *logo* कैप्शन के साथ फ़ोटो – रिपोर्ट पर आपका लोगो (Pro)\n• *scan* – फ़ोन के नीचे पन्ने पलटकर पूरी कक्षा स्कैन करें; कैप्शन की ज़रूरत नहीं\n• *dashboard* – चार्ट और सुझावों वाला निजी डैशबोर्ड (Pro)\n• *email you@example.com* – हर सोमवार ईमेल पर डैशबोर्ड लिंक (Pro)\n• *paper maker* – उत्तर कुंजी के साथ मॉडल प्रश्नपत्र\n• *taught maths Fractions* – पढ़ाए गए अध्याय (अभिभावकों का अभ्यास सिर्फ़ इन पर)\n• *test maths 20 dec Fractions* – 5 दिन के दोहराव के लिए टेस्ट दर्ज करें\n• *exact 3* – आख़िरी पेपर के प्र.3 में सटीक शब्द चाहिए\n• *lesson maths Fractions* – आपके चुने अध्याय की तैयार पाठ-योजना (पाठ-योजनाकार)",
   paper_started: "प्रश्नपत्र मिला (पन्ना {n})। और पन्ने भेजें या *done* लिखें।",
   key_added: "उत्तर कुंजी का पन्ना {n} मिला। पूरा होने पर *done* लिखें।",
   paper_done: "प्रश्नपत्र सहेज लिया ✅ अंक-योजना तैयार करके मंज़ूरी के लिए आपको भेज रहे हैं।",
@@ -397,9 +406,11 @@ const hi: Dict = {
   need_division: "कृपया पहले कक्षा चुनें, जैसे *class 8A*.",
   quota_reached:
     "Flairbary प्लान के बिना छात्रों की इस महीने की {n} कॉपियाँ पूरी हो गईं, इसलिए रोल {roll} नहीं जाँचा गया। जिन बच्चों के अभिभावकों का प्लान है, उनकी कॉपियाँ हमेशा जाँची जाती हैं।\n{more}",
-  quota_more_teacher: "Teacher Pro के लिए *pro* लिखें: ₹499/महीना, 1,000 कॉपियाँ और रिपोर्ट पर आपका लोगो।",
+  quota_more_teacher:
+    "Teacher Pro के लिए *pro* लिखें: {$price.teacher_pro}/महीना, {$copies.teacher_pro} कॉपियाँ और रिपोर्ट पर आपका लोगो।",
   quota_more_division: "इस कक्षा में हर अभिभावक के प्लान लेने पर सीमा 100 कॉपियाँ बढ़ जाती है। अभिभावकों को यह लिंक भेजें:\n{link}",
-  pro_link: "Teacher Pro: ₹499/महीना – महीने में 1,000 कॉपियाँ, रिपोर्ट पर आपका लोगो और विस्तृत रिज़ल्ट शीट 👉 {url}",
+  pro_link:
+    "Teacher Pro: {$price.teacher_pro}/महीना – महीने में {$copies.teacher_pro} कॉपियाँ, रिपोर्ट पर आपका लोगो और विस्तृत रिज़ल्ट शीट 👉 {url}",
   pro_active: "✅ Teacher Pro {date} तक चालू है। रिपोर्ट पर लोगो दिखाने के लिए लोगो का फ़ोटो *logo* कैप्शन के साथ भेजें।",
   logo_saved: "लोगो सेव हो गया ✅ यह अभिभावकों की रिपोर्ट पर दिखेगा।",
   logo_school_office: "स्कूल का लोगो कार्यालय (प्रधानाचार्य या विभागाध्यक्ष) बदलता है।",
@@ -428,9 +439,10 @@ const hi: Dict = {
   payment_received:
     "✅ भुगतान मिल गया। पूरी रिपोर्ट, रोज़ 3 वॉइस नोट और स्टडी हेल्पर {date} तक चालू हैं।\nसिलेबस का कोई भी सवाल यहाँ पूछें, या *help* लिखें।",
   refer_link:
-    "{child} के सहपाठियों के अभिभावकों को यह लिंक भेजें। उनमें से 10 के प्लान लेने और उनकी 7 दिन की रिफ़ंड अवधि खत्म होने पर आपको ₹300 क्रेडिट मिलेगा, 5 महीने तक उपयोग के लिए:\n{link}",
+    "{child} के सहपाठियों के अभिभावकों को यह लिंक भेजें। उनमें से {$referral.count} के प्लान लेने और उनकी {$refund.days} दिन की रिफ़ंड अवधि खत्म होने पर आपको {$referral.bonus} क्रेडिट मिलेगा, {$referral.months} महीने तक उपयोग के लिए:\n{link}",
   refer_need_plan: "रेफ़रल इनाम पेड प्लान वाले अभिभावकों के लिए है। प्लान देखने के लिए *plans* लिखें।",
-  credit_granted: "🎉 आपके बुलाए 10 अभिभावकों ने प्लान ले लिया। आपके Flairbary खाते में ₹300 क्रेडिट जोड़ा गया, {date} तक उपयोग करें।",
+  credit_granted:
+    "🎉 आपके बुलाए {$referral.count} अभिभावकों ने प्लान ले लिया। आपके Flairbary खाते में {$referral.bonus} क्रेडिट जोड़ा गया, {date} तक उपयोग करें।",
   storage_on:
     "✅ आपके बच्चे की कॉपियाँ शैक्षणिक वर्ष के अंत ({date}) तक रखी जाएँगी, फिर हटा दी जाएँगी। 30 दिन पर वापस जाने के लिए फिर से *storage* लिखें।",
   storage_off: "✅ कॉपियाँ अपलोड के 30 दिन बाद हटा दी जाएँगी। साल भर रखने के लिए *storage* लिखें।",
@@ -438,8 +450,9 @@ const hi: Dict = {
   staff_use_website:
     "आप अपनी ट्यूशन क्लास के साथ flairbary.in पर काम करते हैं: कॉपियाँ स्कैन करने, पेपर जोड़ने और नतीजे देखने के लिए वहाँ साइन इन करें।",
   staff_access_off:
-    "{school} में आपका Flairbary एक्सेस अभी चालू नहीं है। हर स्टाफ़ का एक्सेस साल का ₹49 है, स्कूल भरता है: कृपया ऑफ़िस से चालू करवाएँ।",
-  staff_access_ended: "{school} में आपका Flairbary एक्सेस ख़त्म हो गया है। कृपया ऑफ़िस से रिन्यू करवाएँ (साल का ₹49)।",
+    "{school} में आपका Flairbary एक्सेस अभी चालू नहीं है। हर स्टाफ़ का एक्सेस साल का {$price.staff_seat} है, स्कूल भरता है: कृपया ऑफ़िस से चालू करवाएँ।",
+  staff_access_ended:
+    "{school} में आपका Flairbary एक्सेस ख़त्म हो गया है। कृपया ऑफ़िस से रिन्यू करवाएँ (साल का {$price.staff_seat})।",
   staff_choose_subjects:
     "इस साल जाँचने वाले 2 विषय चुनें। *subjects* और नंबर लिखें, जैसे *subjects 1 3*:\n{list}\nध्यान से चुनें: बाद में बदलने के लिए टिकट देना होगा।",
   staff_subjects_saved: "इस साल आपके विषय: {list}। बदलने के लिए flairbary.in पर (Settings) टिकट दें।",
@@ -470,18 +483,19 @@ const hi: Dict = {
   email_saved: "✅ ईमेल सेव हो गया। हर सोमवार {email} पर डैशबोर्ड लिंक आएगी। रोकने के लिए *email off* भेजें।",
   email_off: "✅ साप्ताहिक ईमेल बंद।",
   email_invalid: "कृपया ऐसे भेजें: *email name@example.com*",
-  paper_maker_buy_link: "Paper Maker: ₹99/महीना – महीने में 30 मॉडल प्रश्नपत्र उत्तर कुंजी के साथ 👉 {url}",
+  paper_maker_buy_link: "Paper Maker: {$price.paper_maker}/महीना – महीने में 30 मॉडल प्रश्नपत्र उत्तर कुंजी के साथ 👉 {url}",
   paper_maker_active: "✅ Paper Maker {date} तक चालू है। पहला प्रश्नपत्र बनाने के लिए *paper maker* भेजें।",
   paper_maker_need_pro:
-    "Paper Maker, Teacher Pro का ऐड-ऑन है (30 प्रश्नपत्रों के लिए ₹99/महीना)। पहले Teacher Pro के लिए *pro* लिखें।",
+    "Paper Maker, Teacher Pro का ऐड-ऑन है (30 प्रश्नपत्रों के लिए {$price.paper_maker}/महीना)। पहले Teacher Pro के लिए *pro* लिखें।",
   lesson_planner_buy_link:
-    "पाठ-योजनाकार (Lesson planner): ₹99/महीना – आपके चुने किसी भी अध्याय के लिए, कक्षा के नतीजों के अनुसार तैयार पाठ-योजना 👉 {url}",
+    "पाठ-योजनाकार (Lesson planner): {$price.lesson_planner}/महीना – आपके चुने किसी भी अध्याय के लिए, कक्षा के नतीजों के अनुसार तैयार पाठ-योजना 👉 {url}",
   lesson_planner_active: "✅ पाठ-योजनाकार {date} तक चालू है। विषय और अध्याय भेजें, जैसे *lesson maths Fractions*।",
-  lesson_planner_need_pro: "पाठ-योजनाकार Teacher Pro का ऐड-ऑन है (₹99/महीना)। पहले Teacher Pro के लिए *pro* लिखें।",
+  lesson_planner_need_pro:
+    "पाठ-योजनाकार Teacher Pro का ऐड-ऑन है ({$price.lesson_planner}/महीना)। पहले Teacher Pro के लिए *pro* लिखें।",
   lesson_planner_offer:
-    "पाठ-योजनाकार आपके चुने अध्याय के लिए तैयार पाठ-योजना बनाता है, टेस्ट हुआ हो या नहीं: पहले क्या दोहराना है, कैसे पढ़ाना है, किन गलतियों पर ध्यान देना है (टेस्ट के बाद आपकी अपनी कक्षा की), बोर्ड और कक्षा के लिए प्रश्न, समूह और होमवर्क। ₹99/महीना। शुरू करने के लिए *buy lesson planner* भेजें।",
+    "पाठ-योजनाकार आपके चुने अध्याय के लिए तैयार पाठ-योजना बनाता है, टेस्ट हुआ हो या नहीं: पहले क्या दोहराना है, कैसे पढ़ाना है, किन गलतियों पर ध्यान देना है (टेस्ट के बाद आपकी अपनी कक्षा की), बोर्ड और कक्षा के लिए प्रश्न, समूह और होमवर्क। {$price.lesson_planner}/महीना। शुरू करने के लिए *buy lesson planner* भेजें।",
   paper_maker_offer:
-    "Paper Maker कुछ ही मिनटों में उत्तर कुंजी के साथ मॉडल प्रश्नपत्र बनाता है: आप कक्षा, विषय, अंक, टॉपिक और कठिनाई चुनें, फिर कोई भी प्रश्न बदलें। 30 प्रश्नपत्रों के लिए ₹99/महीना। शुरू करने के लिए *buy paper maker* भेजें।",
+    "Paper Maker कुछ ही मिनटों में उत्तर कुंजी के साथ मॉडल प्रश्नपत्र बनाता है: आप कक्षा, विषय, अंक, टॉपिक और कठिनाई चुनें, फिर कोई भी प्रश्न बदलें। 30 प्रश्नपत्रों के लिए {$price.paper_maker}/महीना। शुरू करने के लिए *buy paper maker* भेजें।",
   paper_maker_link:
     "आपका Paper Maker (निजी लिंक, 7 दिन मान्य):\n{url}\nवहाँ मंज़ूर किए गए प्रश्नपत्र जाँच के लिए तैयार रहते हैं: कॉपियाँ हमेशा की तरह यहाँ भेजें।",
   free_delay_note: "Flairbary प्लान वाले अभिभावकों को जाँच के कुछ ही मिनटों में पूरी रिपोर्ट मिलती है।",
@@ -618,12 +632,27 @@ Object.assign(hi, {
 
 const DICTS: Partial<Record<Lang, Dict>> = { en, mr, hi };
 
+/** Every message as written here, for the Admin page: key → language → text. */
+export function allMessages(): Record<string, Partial<Record<Lang, string>>> {
+  const out: Record<string, Partial<Record<Lang, string>>> = {};
+  for (const [lang, dict] of Object.entries(DICTS) as [Lang, Dict][]) {
+    for (const [k, v] of Object.entries(dict)) (out[k] ??= {})[lang] = v;
+  }
+  return out;
+}
+
 /** Translate a key into the user's language, falling back to English, and fill {placeholders}. */
 export function t(lang: Lang, key: string, vars: Record<string, string | number> = {}): string {
   const dict = DICTS[lang] ?? en;
-  let s = dict[key] ?? en[key];
+  // An admin's wording first (Admin page → WhatsApp messages), then the one written here.
+  let s = overrideOf(lang, key) ?? dict[key] ?? overrideOf("en", key) ?? en[key];
   if (s === undefined) throw new Error(`Missing i18n key: ${key}`);
   for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
+  // Prices and limits from the Admin page's settings, e.g. {$price.teacher_pro} → "₹499".
+  if (s.includes("{$")) {
+    const shownNow = allShown();
+    s = s.replace(/\{\$([a-z_.]+)\}/g, (m, k: string) => shownNow[k] ?? m);
+  }
   return s;
 }
 

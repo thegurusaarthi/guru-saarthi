@@ -39,19 +39,21 @@ export class SupabaseUsers implements UserStore {
       ),
     );
   }
-  async saveSession(tokenHash: string, contactId: string, expiresAt: string) {
+  async saveSession(tokenHash: string, contactId: string, expiresAt: string, viewOnly?: { admin_id: string }) {
     must(
       await this.db.from("user_sessions").insert({
         token_hash: tokenHash,
         contact_id: contactId,
         expires_at: expiresAt,
+        ...(viewOnly ? { view_only: true, admin_user_id: viewOnly.admin_id } : {}),
       }),
     );
   }
   async findSession(tokenHash: string) {
     return must(
-      await this.db.from("user_sessions").select("contact_id, expires_at").eq("token_hash", tokenHash).maybeSingle(),
-    ) as { contact_id: string; expires_at: string } | null;
+      await this.db.from("user_sessions").select("contact_id, expires_at, view_only").eq("token_hash", tokenHash)
+        .maybeSingle(),
+    ) as { contact_id: string; expires_at: string; view_only: boolean } | null;
   }
   async dropSession(tokenHash: string) {
     must(await this.db.from("user_sessions").delete().eq("token_hash", tokenHash));

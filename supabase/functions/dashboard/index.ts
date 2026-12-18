@@ -2,6 +2,7 @@
 // The token is checked against its stored hash and expiry; each token opens one teacher, one
 // institution (Principal / HoD only) or one parent's children. No AI calls happen here.
 
+import { refreshConfig } from "../_shared/config.ts";
 import { hashToken } from "../_shared/accounts.ts";
 import { institutionDashboard, parentDashboard, teacherDashboard } from "../_shared/dashboard.ts";
 import { services } from "../_shared/env.ts";
@@ -28,6 +29,8 @@ Deno.serve(async (req) => {
   if (!/^[0-9a-f]{48}$/.test(token)) return new Response('{"error":"link"}', { status: 400, headers });
 
   const s = services();
+
+  await refreshConfig(s.db); // prices, limits and switches from the Admin page
   const { data: row } = await s.db.from("dashboard_tokens").select("kind, subject_id, expires_at")
     .eq("token_hash", await hashToken(token)).maybeSingle();
   if (!row || new Date(row.expires_at) < new Date()) {

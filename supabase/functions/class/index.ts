@@ -1,5 +1,6 @@
 // Class page API for website/class.html (free web trials): POST {t: class link token, action, ...}.
 
+import { refreshConfig } from "../_shared/config.ts";
 import { classAction, ClassError } from "../_shared/trials.ts";
 import { services } from "../_shared/env.ts";
 import { outlineFn } from "../_shared/lessonplan.ts";
@@ -32,6 +33,7 @@ Deno.serve(async (req) => {
     return new Response('{"error":"json"}', { status: 400, headers: h });
   }
   const s = services();
+  await refreshConfig(s.db); // prices, limits and switches from the Admin page
   try {
     const out = await classAction(String(body.t ?? ""), String(body.action ?? ""), body, {
       repo: s.repo,

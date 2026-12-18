@@ -62,6 +62,8 @@ export interface Bundle {
   maintenance?: { on: boolean; title: string; text: string; where: "site" | "everything" } | null;
   words?: Word[] | null;
   redirects?: { from: string; to: string; code: number }[] | null;
+  /** Prices and limits as shown ("₹169"), when an admin changed any; filled into <span data-cfg=…>. */
+  cfg?: Record<string, string> | null;
 }
 
 const EMPTY: Bundle = { v: "0", pages: {} };
@@ -124,6 +126,14 @@ var s=n.data,t=s;for(var i=0;i<R.length;i++){t=R[i][2]?t.replace(R[i][0],functio
 if(t!==s)n.data=t;done.set(n,n.data)}function walk(r){var w=document.createTreeWalker(r,4),n;while((n=w.nextNode()))fix(n)}
 function go(){walk(document.body);new MutationObserver(function(ms){ms.forEach(function(m){if(m.type==="characterData")fix(m.target);else m.addedNodes.forEach(function(a){if(a.nodeType===3)fix(a);else if(a.nodeType===1)walk(a)})})}).observe(document.body,{subtree:true,childList:true,characterData:true});
 document.title=(function(s){for(var i=0;i<R.length;i++)s=s.replace(R[i][0],R[i][1]);return s})(document.title)}
+if(document.body)go();else document.addEventListener("DOMContentLoaded",go)})();</script>`;
+}
+
+/** Fills prices and limits into <span data-cfg> that the page's own scripts add (plan cards, dashboards). */
+export function cfgScript(cfg: Record<string, string>): string {
+  const data = JSON.stringify(cfg).replace(/</g, "\\u003c");
+  return `<script>(function(){var C=${data};function f(r){r.querySelectorAll("[data-cfg]").forEach(function(e){var v=C[e.getAttribute("data-cfg")];if(v!=null&&e.textContent!==v)e.textContent=v})}
+function go(){f(document);new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(function(a){if(a.nodeType===1){if(a.matches("[data-cfg]"))f(a.parentNode||document);else f(a)}})})}).observe(document.body,{subtree:true,childList:true})}
 if(document.body)go();else document.addEventListener("DOMContentLoaded",go)})();</script>`;
 }
 
@@ -225,9 +235,18 @@ export async function serveSite(req: Request, env: SiteEnv, url: URL): Promise<R
     ? b.banner
     : null;
   const look = lookCss(b.look, b.css);
-  if (!edits.length && !words.length && !banner && !look) return res;
+  const cfg = b.cfg ?? null;
+  if (!edits.length && !words.length && !banner && !look && !cfg) return res;
 
   let rw = new HTMLRewriter();
+  if (cfg) {
+    rw = rw.on("[data-cfg]", {
+      element(el) {
+        const v = cfg[el.getAttribute("data-cfg") ?? ""];
+        if (v !== undefined) el.setInnerContent(escHtml(v), { html: true });
+      },
+    }).on("body", { element: (el) => el.append(cfgScript(cfg), { html: true }) });
+  }
   for (const e of edits) {
     if (e.key === "title") rw = rw.on("title", { element: (el) => apply(el, e, preview) });
     else if (e.key === "description") {

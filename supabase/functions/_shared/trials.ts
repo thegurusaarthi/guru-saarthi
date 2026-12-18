@@ -6,6 +6,7 @@
 // Every family of a trial class or school (and a trial parent's children) has the Complete plan until the trial ends:
 // subscriptions with provider 'trial' (₹0, no commission, not counted as paying). See migration 20261217000005.
 
+import { OFF, on } from "./live_values.ts";
 import { CORRECTED_REPORT_DELAY_S, correctedReportDue } from "./report_again.ts";
 import { pensFor } from "./redpen.ts";
 import { type Owner, type StaffStore, subjectAllowed } from "./staff.ts";
@@ -30,7 +31,7 @@ import {
   schemeTotal,
 } from "./questions.ts";
 
-export const TRIAL_DAYS = 7;
+export let TRIAL_DAYS = 7;
 export const MAX_STUDENTS = 150;
 export const MAX_PAPER_PAGES = 12;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -834,6 +835,7 @@ export async function classActionFor(
     }
 
     case "scan_start": {
+      if (!on("scanner")) throw new ClassError(403, OFF);
       const p = await ownPaper(t, b.paper_id, d);
       if (!(await trials.students(t.teacher_id, t.division_id, t.batch_id)).length) {
         throw new ClassError(400, "Add your roll list first.");
@@ -1044,6 +1046,7 @@ export async function classActionFor(
       return { chapters, tested: await testedTopics(d.practice, lessonRef(t), subject, d.now) };
     }
     case "lesson_plan": {
+      if (!on("lesson_planner")) throw new ClassError(403, OFF);
       if (!d.practice) throw new ClassError(400, "not available");
       const subject = str(b.subject, 80);
       if (!subject || !plannerSubjects(t).includes(subject as Subject)) throw new ClassError(400, "Choose a subject.");
@@ -1086,3 +1089,8 @@ const PM_NAMES: Record<Subject, string> = {
   geography: "Geography",
 };
 const subjectLabelEn = (s: Subject) => PM_NAMES[s];
+
+/** Changed from the Admin page (Prices, limits and switches). */
+export function setTrialDays(v: number) {
+  TRIAL_DAYS = v;
+}

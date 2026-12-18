@@ -1,6 +1,7 @@
 // Account API for website/login.html and website/app.html (through flairbary.in/api/account):
 // POST {s: session token, action, ...}. See _shared/account_api.ts.
 
+import { refreshConfig } from "../_shared/config.ts";
 import { liveBundle } from "../_shared/site_edit.ts";
 import { accountAction, loginLinkFor } from "../_shared/account_api.ts";
 import { services } from "../_shared/env.ts";
@@ -36,6 +37,7 @@ Deno.serve(async (req) => {
     return new Response('{"error":"json"}', { status: 400, headers: h });
   }
   const s = services();
+  await refreshConfig(s.db); // prices, limits and switches from the Admin page
   const users = new SupabaseUsers(s.db);
   const papers = new SupabasePapers(s.db);
   const now = new Date();

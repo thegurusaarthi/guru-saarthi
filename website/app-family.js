@@ -63,8 +63,10 @@
   // ---------- parents ----------
   let P = null;
   let childIdx = 0;
-  const PRICES = { school: [["s_four", "Basic", "₹169 a month", "Any 4 subjects · 4 tests a month you check yourself"], ["s_all", "Complete", "₹219 a month", "All subjects · 10 tests a month you check yourself"], ["s_yearly", "Yearly", "₹1,799 a year", "Everything in Complete, 12 months"]],
-    degree: [["d_four", "Basic", "₹349 a month", "Any 4 course subjects · 4 tests a month"], ["d_all", "Complete", "₹499 a month", "All course subjects · 10 tests a month"], ["d_yearly", "Yearly", "₹2,599 a year", "Everything in Complete, 12 months"]] };
+  // Prices and limits in <span data-cfg>: the site fills in the values set in the Admin page.
+  const C = (k, t) => `<span data-cfg=${k}>${t}</span>`;
+  const PRICES = { school: [["s_four", "Basic", `${C("price.s_four", "₹169")} a month`, `Any 4 subjects · ${C("tests.basic", "4")} tests a month you check yourself`], ["s_all", "Complete", `${C("price.s_all", "₹219")} a month`, `All subjects · ${C("tests.complete", "10")} tests a month you check yourself`], ["s_yearly", "Yearly", `${C("price.s_yearly", "₹1,799")} a year`, "Everything in Complete, 12 months"]],
+    degree: [["d_four", "Basic", `${C("price.d_four", "₹349")} a month`, `Any 4 course subjects · ${C("tests.basic", "4")} tests a month`], ["d_all", "Complete", `${C("price.d_all", "₹499")} a month`, `All course subjects · ${C("tests.complete", "10")} tests a month`], ["d_yearly", "Yearly", `${C("price.d_yearly", "₹2,599")} a year`, "Everything in Complete, 12 months"]] };
   // Tests checked by the parent: plan + the ₹49 add-on (20 more a month), for own children and class-linked ones.
   const checksOf = (k) => k.own || (k.dash && (P.class_checks || []).find((c) => c.id === k.dash.id)
     ? { ...(P.class_checks || []).find((c) => c.id === k.dash.id), display_name: k.name } : null);
@@ -126,7 +128,7 @@
     } else if (!k.own && P.locked) html += lockedHtml(null);
     else if (chk && chk.plan && !chk.uploads.length) html += `<section class="sheet empty" style="margin-top:18px"><h3>No tests checked yet</h3><p>Press <b>Check a test</b> after ${esc(k.name)}'s next test, or when the school returns a corrected paper.</p></section>`;
     if (k.own) html += ownCards(k.own);
-    if (P.referral_code && !P.locked) html += `<section class="sheet" style="margin-top:18px"><header><h2>Invite other parents</h2></header><p class="muted">When 10 parents you invite start a plan, you get ₹300 off your next payment. Your code: <b>${esc(P.referral_code)}</b></p></section>`;
+    if (P.referral_code && !P.locked) html += `<section class="sheet" style="margin-top:18px"><header><h2>Invite other parents</h2></header><p class="muted">When ${C("referral.count", "10")} parents you invite start a plan, you get ${C("referral.bonus", "₹300")} off your next payment. Your code: <b>${esc(P.referral_code)}</b></p></section>`;
     view.innerHTML = html;
     if (marked.length > 1) chart.line($("#pk-line"), marked.map((r) => ({ label: dt(r.date), y: r.pct, tip: `<b>${r.pct}%</b> ${esc(subjectName(r.subject))}<br><span>${esc(dt(r.date))} · ${r.total}/${r.max}</span>` })));
     const hb = $("#acts [data-check]");
@@ -181,7 +183,7 @@
         <p class="muted">${o ? "With a plan you check tests yourself and see everything here:" : "You get the marks on WhatsApp the evening after each test. With a plan, you see everything here too:"}</p>
         <ul><li>Check tests yourself: the question paper, the answer key and your child's answers</li><li>The full report as soon as a copy is checked, question by question</li>
         <li>Progress in every subject, test after test</li><li>Practice for the topics your child got wrong</li></ul>
-        <p class="muted" style="font-size:14px">Cancel any time. Full refund within 7 days of the first payment.</p></div>
+        <p class="muted" style="font-size:14px">Cancel any time. Full refund within ${C("refund.days", "7")} days of the first payment.</p></div>
       <div class="plans">${plans.map(([code, name, price, line]) => `<div class="plan"><div><b>${name}</b><span class="price">${price}</span><small class="muted">${line}</small></div>
         ${o ? `<button class="btn ${code.endsWith("all") ? "" : "ghost"} small" data-plan="${code}" data-kid-id="${o.id}">Choose</button>` : ""}</div>`).join("")}
         ${o ? "" : `<a class="btn" href="/parents.html#plans">See the plans</a>`}</div></div></section>`;

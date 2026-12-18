@@ -2,6 +2,7 @@
 // The token is a teacher's dashboard token (7 days). AI is used only to write topics, questions and keys, and a
 // chapter's teaching notes for the lesson planner (once per chapter, then shared).
 
+import { refreshConfig } from "../_shared/config.ts";
 import { hashToken } from "../_shared/accounts.ts";
 import { services } from "../_shared/env.ts";
 import { outlineFn } from "../_shared/lessonplan.ts";
@@ -34,6 +35,7 @@ Deno.serve(async (req) => {
   const token = String(body.t ?? "");
   if (!/^[0-9a-f]{48}$/.test(token)) return new Response('{"error":"link"}', { status: 400, headers: h });
   const s = services();
+  await refreshConfig(s.db); // prices, limits and switches from the Admin page
   const { data: row } = await s.db.from("dashboard_tokens").select("kind, subject_id, expires_at")
     .eq("token_hash", await hashToken(token)).maybeSingle();
   if (!row || row.kind !== "teacher" || new Date(row.expires_at) < new Date()) {

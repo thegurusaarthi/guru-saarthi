@@ -144,6 +144,17 @@
     return false;
   }
 
+  // Open someone's dashboard as they see it (view only, 30 minutes, logged).
+  document.addEventListener("click", async (e) => {
+    const v = e.target.closest("[data-view-as]");
+    if (!v) return;
+    const win = window.open("", "_blank");
+    try {
+      const r = await act("view_as", { contact_id: v.dataset.viewAs }, "Opening their dashboard (view only)");
+      if (win) win.location.href = r.url; else location.href = r.url;
+    } catch { if (win) win.close(); }
+  });
+
   // ---------- search ----------
   let timer;
   $("#q").addEventListener("input", (e) => {
@@ -176,6 +187,7 @@
     const c = p.contact;
     let h = `<div class="card"><h2>${esc(c.name || "No name")} <span class="tag">${esc(c.role || "new")}</span></h2>
       <p class="muted">+${esc(c.wa_id)} · joined ${esc(day(c.created_at))}</p>
+      <p class="row"><button class="btn alt" data-view-as="${c.id}">Open their dashboard (view only)</button><a class="btn alt" href="#/data" data-data-of="${c.id}">Their records in All data</a></p>
       <div class="form" data-form="save_contact">
         <label>Name<input name="name" value="${esc(c.name || "")}"></label>
         <label>WhatsApp language<select name="ui_lang">${opts(LANGS, c.ui_lang)}</select></label>

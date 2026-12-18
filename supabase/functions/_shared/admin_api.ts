@@ -25,13 +25,17 @@ import {
 } from "./admin_auth.ts";
 import QRCode from "npm:qrcode@1.5.4";
 import { discardDrafts, publish, rollback, saveEdit, saveSetting, siteState } from "./site_edit.ts";
+import { configView, saveConfig, writeConfig } from "./config.ts";
+import { messagesView, restoreMessage, saveMessage } from "./messages_admin.ts";
+import { dataRestore, dataRows, dataTables, dataUpdate } from "./data_admin.ts";
+import { copyFind, enqueue, jobCancel, jobRetry, opsOverview } from "./ops_admin.ts";
 import { PLANS, TESTS_ADDON } from "./billing.ts";
 import { activateSeats, cleanSubjects, seatState } from "./staff.ts";
 import { SupabaseStaff } from "./supabase_staff.ts";
 import { authUrl, type DriveSettings } from "./drive.ts";
 import { endTrial, extendTrial, listTrials, startTrial, type TrialDeps, trialLink, trialTargets } from "./trials.ts";
 import { SupabaseUsers } from "./supabase_users.ts";
-import { newLoginLink } from "./user_auth.ts";
+import { newLoginLink, viewOnlySession } from "./user_auth.ts";
 import { approveLink, type LinkRequest } from "./parent_api.ts";
 import { SupabaseAccounts } from "./supabase_accounts.ts";
 import { approvePractice, rejectPractice } from "./practice_papers.ts";
@@ -550,6 +554,77 @@ export async function adminAction(token: string, action: string, b: Record<strin
       await log(db, me.id, action, `admin:${a.id}`, { email: a.email });
       return a;
     }
+    // ---------- prices, limits and switches ----------
+    case "config_view":
+      return await configView(db);
+    case "config_save": {
+      const out = await saveConfig(db, (b.changes ?? {}) as Record<string, unknown>, now);
+      const changed = Object.keys({ ...out.before, ...out.after }).filter((k) => out.before[k] !== out.after[k]);
+      await log(db, me.id, "config_save", "config", { changed, before: out.before, after: out.after });
+      return { ok: true, changed };
+    }
+
+    // ---------- open someone's dashboard as they see it (view only, 30 minutes) ----------
+    case "view_as": {
+      const cid = id(b.contact_id, "person");
+      const c = must(await db.from("contacts").select("id, name, wa_id").eq("id", cid).maybeSingle()) as
+        | { id: string; name: string | null; wa_id: string }
+        | null;
+      if (!c) throw new AdminError(404, "No such person.");
+      const token = await viewOnlySession(new SupabaseUsers(db), cid, me.id, now);
+      await log(db, me.id, "view_as", `contact:${cid}`, { name: c.name });
+      return { url: `/app.html#va=${token}`, name: c.name };
+    }
+
+    // ---------- jobs, copies and messages ----------
+    case "ops_overview":
+      return await opsOverview(db, now);
+    case "job_retry":
+      await jobRetry(db, b.id, now);
+      return await done("job_retry", `job:${b.id}`, null);
+    case "job_cancel":
+      await jobCancel(db, b.id, now);
+      return await done("job_cancel", `job:${b.id}`, null);
+    case "copy_find":
+      return await copyFind(db, b.id);
+    case "copy_remark": {
+      const c = await copyFind(db, b.id);
+      await enqueue(db, "remark_copy", { copy_id: c.copy.id });
+      return await done("copy_remark", `copy:${c.copy.id}`, null);
+    }
+    case "copy_resend": {
+      const c = await copyFind(db, b.id);
+      await enqueue(db, "send_report", { copy_id: c.copy.id });
+      return await done("copy_resend", `copy:${c.copy.id}`, null);
+    }
+    case "send_message": {
+      const cid = id(b.contact_id, "person");
+      const msg = String(b.text ?? "").trim().slice(0, 4000);
+      if (!msg) throw new AdminError(400, "Type the message.");
+      await enqueue(db, "admin_message", { contact_id: cid, text: msg });
+      return await done("send_message", `contact:${cid}`, { text: msg });
+    }
+
+    // ---------- all data (view and change; no deleting) ----------
+    case "data_tables":
+      return await dataTables(db);
+    case "data_rows":
+      return await dataRows(db, b);
+    case "data_update": {
+      const out = await dataUpdate(db, b);
+      await log(db, me.id, "data_update", `${out.table}:${Object.values(out.key).join("/")}`, out);
+      return { ok: true };
+    }
+
+    // ---------- WhatsApp messages ----------
+    case "messages_view":
+      return await messagesView(db);
+    case "message_save": {
+      const out = await saveMessage(db, b.lang, b.key, b.text === null ? null : b.text, now);
+      await log(db, me.id, "message_save", `message:${b.key}:${b.lang}`, { lang: b.lang, key: b.key, ...out });
+      return { ok: true };
+    }
+
     // ---------- editing the website ----------
     case "site_state":
       return await siteState(db);
@@ -942,4 +1017,19 @@ export async function driveStatus(d: AdminDeps) {
 // Undoing a publish (from the activity log) puts back the release before it.
 registerUndo("site_publish", async (det, d, adminId) => {
   await rollback(d.db, adminId, det.previous ?? 0, d.now);
+});
+
+// Undoing a change of prices, limits or switches puts back the values from before it.
+registerUndo("config_save", async (det, d) => {
+  await writeConfig(d.db, (det.before ?? {}) as Record<string, unknown>, d.now);
+});
+
+// Undoing a changed WhatsApp message puts back its earlier wording.
+registerUndo("message_save", async (det, d) => {
+  await restoreMessage(d.db, String(det.lang), String(det.key), (det.before as string | null) ?? null, d.now);
+});
+
+// Undoing a change made in "All data" puts the columns back as they were.
+registerUndo("data_update", async (det, d) => {
+  await dataRestore(d.db, String(det.table), det.key as Record<string, unknown>, det.before as Record<string, unknown>);
 });
