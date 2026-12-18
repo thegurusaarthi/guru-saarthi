@@ -365,7 +365,8 @@ export async function handleMessage(msg: InMsg, deps: EngineDeps): Promise<OutMs
   const { repo } = deps;
   const contact = await repo.getOrCreateContact(msg.from, msg.profileName);
   const lang = contact.ui_lang;
-  const body = (msg.text ?? "").trim();
+  // A tapped WhatsApp command arrives as "/plans": the same as typing "plans".
+  const body = (msg.text ?? "").trim().replace(/^\/(?=[a-z])/i, "");
   const lower = body.toLowerCase();
 
   // A parent join link can arrive at any point and always starts the parent flow.

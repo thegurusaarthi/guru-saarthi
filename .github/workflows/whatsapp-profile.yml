@@ -1,0 +1,139 @@
+name: WhatsApp profile
+# Sets the Flairbary WhatsApp business profile (about line, description, email, website, category, profile picture)
+# and the chat's conversation starters and / commands, or shows what is set now.
+# Run by hand: Actions → WhatsApp profile → Run workflow. Uses the WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID secrets.
+# The picture is .github/whatsapp/profile.png (the website logo, 640×640). The display name "Flairbary" is changed
+# only in WhatsApp Manager, because Meta reviews it.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "show (what is set now) or apply (set everything below)"
+        default: show
+        type: choice
+        options: [show, apply]
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    env:
+      WHATSAPP_TOKEN: ${{ secrets.WHATSAPP_TOKEN }}
+      WHATSAPP_PHONE_NUMBER_ID: ${{ secrets.WHATSAPP_PHONE_NUMBER_ID }}
+      WHATSAPP_APP_ID: ${{ vars.WHATSAPP_APP_ID }}
+      ACTION: ${{ inputs.action }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Profile
+        shell: python
+        run: |
+          import json, os, sys, urllib.request, urllib.error
+          token, phone, action = os.environ["WHATSAPP_TOKEN"], os.environ["WHATSAPP_PHONE_NUMBER_ID"], os.environ["ACTION"]
+          if not token or not phone:
+              sys.exit("::error::The WHATSAPP_TOKEN or WHATSAPP_PHONE_NUMBER_ID secret is missing.")
+          G = "https://graph.facebook.com/v25.0"
+
+          def call(url, data=None, raw=None, headers=None):
+              body = raw if raw is not None else (json.dumps(data).encode() if data is not None else None)
+              h = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+              h.update(headers or {})
+              req = urllib.request.Request(url, data=body, method="POST" if body is not None else "GET", headers=h)
+              try:
+                  with urllib.request.urlopen(req) as r:
+                      return r.status, json.load(r)
+              except urllib.error.HTTPError as e:
+                  return e.code, json.load(e)
+
+          def err(out):
+              e = out.get("error", {})
+              return f"{e.get('error_user_msg') or e.get('message')} (code {e.get('code')})"
+
+          # Limits: about 139 characters, description 512, 2 websites, 4 starters of 80, commands 32 / 256.
+          PROFILE = {
+              "about": "Photos of answer copies in, marks and mistakes out. Std 5–12 and degree, Maharashtra.",
+              "description": (
+                  "Flairbary checks handwritten answer copies for Std 5–12 (State Board, CBSE, ICSE) and degree colleges "
+                  "in Maharashtra. Teachers send photos of the copies here and get marks for each question and a result "
+                  "sheet. Parents get their child's marks after every test, the mistakes made, and what to practise "
+                  "next, in English, Marathi or Hindi. The teacher's marks are always final.\n\nHelp: help@flairbary.in"),
+              "email": "help@flairbary.in",
+              "websites": ["https://flairbary.in"],
+              "vertical": "EDU",
+          }
+          STARTERS = ["Hi, I'm a parent", "Hi, I'm a teacher or run a tuition class", "Hi, I'm from a school or college"]
+          COMMANDS = [
+              ("help", "See everything you can do here"),
+              ("plans", "Parents: see the paid plans"),
+              ("progress", "Parents: your child's progress page"),
+              ("copies", "Parents: your child's checked copies"),
+              ("subjects", "Parents: change the subjects in your plan"),
+              ("language", "Change the language of messages"),
+              ("refer", "Invite other parents and earn credit"),
+              ("dashboard", "Teachers: open your class dashboard"),
+          ]
+
+          def show():
+              code, out = call(f"{G}/{phone}?fields=verified_name,name_status,display_phone_number,quality_rating")
+              print("Number:", out if code >= 300 else
+                    f"{out.get('display_phone_number')} · name {out.get('verified_name')} ({out.get('name_status')}) · quality {out.get('quality_rating')}")
+              code, out = call(f"{G}/{phone}/whatsapp_business_profile?fields=about,description,email,websites,vertical,address,profile_picture_url")
+              if code >= 300:
+                  print("::error::Could not read the profile:", err(out))
+              else:
+                  for k, v in ((out.get("data") or [{}])[0]).items():
+                      print(f"{k}: {v}")
+              code, out = call(f"{G}/{phone}?fields=conversational_automation")
+              print("Starters and commands:", json.dumps(out.get("conversational_automation", out), ensure_ascii=False))
+
+          if action == "show":
+              show()
+              sys.exit(0)
+
+          failed = False
+          # 1. Upload the picture (Meta's resumable upload needs the app's id, read from the token if not given).
+          app = os.environ.get("WHATSAPP_APP_ID") or ""
+          if not app:
+              code, out = call(f"{G}/app")
+              app = str(out.get("id") or "") if code < 300 else ""
+          if not app:
+              code, out = call(f"{G}/debug_token?input_token={token}")
+              app = str((out.get("data") or {}).get("app_id") or "") if code < 300 else ""
+          handle = None
+          if not app:
+              print("::warning::Could not find the Meta app id, so the picture was skipped. Add the variable WHATSAPP_APP_ID (Meta app dashboard → App ID) and run again.")
+          else:
+              pic = open(".github/whatsapp/profile.png", "rb").read()
+              code, out = call(f"{G}/{app}/uploads?file_name=profile.png&file_length={len(pic)}&file_type=image/png", data={})
+              if code >= 300:
+                  print("::error::Picture upload could not start:", err(out)); failed = True
+              else:
+                  code, out = call(f"{G}/{out['id']}", raw=pic, headers={"Authorization": f"OAuth {token}", "file_offset": "0",
+                                                                          "Content-Type": "application/octet-stream"})
+                  if code >= 300:
+                      print("::error::Picture upload failed:", err(out)); failed = True
+                  else:
+                      handle = out.get("h")
+
+          # 2. The profile.
+          data = {"messaging_product": "whatsapp", **PROFILE}
+          if handle:
+              data["profile_picture_handle"] = handle
+          code, out = call(f"{G}/{phone}/whatsapp_business_profile", data)
+          if code < 300:
+              print("Profile set" + (" with the picture." if handle else " (without the picture)."))
+          else:
+              print("::error::Meta refused the profile:", err(out)); failed = True
+
+          # 3. Conversation starters (shown on a new chat) and / commands.
+          code, out = call(f"{G}/{phone}/conversational_automation", {
+              "enable_welcome_message": False,
+              "prompts": STARTERS,
+              "commands": [{"command_name": n, "command_description": d} for n, d in COMMANDS],
+          })
+          if code < 300:
+              print("Conversation starters and commands set.")
+          else:
+              print("::error::Meta refused the starters and commands:", err(out)); failed = True
+
+          print()
+          show()
+          if failed:
+              sys.exit(1)

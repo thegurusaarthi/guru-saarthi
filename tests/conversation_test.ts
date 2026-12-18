@@ -487,3 +487,12 @@ Deno.test("dashboard and Monday email are for Teacher Pro: a free tuition teache
   assert(pro.includes("dashboard.html"));
   assert(bodyOf(await env.send(wa, { text: "email sunita@example.com" })).includes("sunita@example.com"));
 });
+
+Deno.test("a tapped WhatsApp command (/help) works like the typed word", async () => {
+  const env = setup();
+  await signUpTeacher(env);
+  const typed = bodyOf(await env.send("919800000001", { text: "help" }));
+  const tapped = bodyOf(await env.send("919800000001", { text: "/help" }));
+  assert(typed.length > 0);
+  assertEquals(tapped, typed);
+});
