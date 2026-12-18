@@ -540,8 +540,8 @@ async function jobSendReport(copyId: string, deps: JobDeps, onlyParentId: string
           max: r.max_total,
           subject: courseSubject ?? (subject ? subjectName(lang, subject) : "the test"),
           weak: r.weakest_topic ? t(lang, "free_summary_weak", { topic: r.weakest_topic }) : "",
-        }) + `\n${t(lang, "free_delay_note")}`,
-        buttons: [{ id: "plans", title: "Full report 🔓" }],
+        }),
+        buttons: [{ id: "plans", title: t(lang, "btn_full_report") }],
       });
       continue;
     }

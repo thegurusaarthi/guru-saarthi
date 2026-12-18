@@ -9,10 +9,10 @@ import type { Lang, Subject } from "./types.ts";
 type Dict = Record<string, string>;
 
 const en: Dict = {
-  pick_lang: "Welcome to Flairbary 🙏\nPlease choose your language.",
+  pick_lang: "Welcome to Flairbary 🙏\nPlease choose your language.\nकृपया आपली भाषा निवडा.\nकृपया अपनी भाषा चुनें।",
   pick_lang_btn: "Choose language",
-  pick_role: "Are you a teacher or a parent?",
-  role_teacher: "Teacher",
+  pick_role: "Are you a teacher, a parent, or from a school or college?",
+  role_teacher: "Tuition teacher",
   role_parent: "Parent",
   ask_teacher_name: "Great! What is your name?",
   ask_town: "Which area or town do you teach in? (for example: Andheri, Thane)",
@@ -20,9 +20,9 @@ const en: Dict = {
   ask_standards: "Which standards do you teach? Reply like 9,10 or 5-8 (Std 5 to 12 supported).",
   ask_subjects: "Which subjects do you teach? Reply with numbers, for example 6,7\n{list}",
   teacher_ready:
-    "You're all set, {name}! ✅\n\nYour referral code: *{ref}*\n\nShare this link in your parents' WhatsApp group so parents can join and give consent:\n{parentLink}\n\nTo check copies:\n1. Send photos of the question paper with the caption *paper*. Add the answer key with the caption *key* if you have it.\n2. Send each student's answer pages with the caption = roll number (for example *12*). Send more pages without a caption.\n3. Type *done* when a student's pages are complete.\n\nType *help* any time.",
+    "You're all set, {name} ✅\n\n*1. Share your parent link* in your class's parents' WhatsApp group:\n{parentLink}\n\n*2. Check a test:* send the question paper photo with the caption *paper*, then each student's pages with their roll number as the caption (for example *12*), then *done*.\n\nTap *Menu* for everything else. Your referral code: {ref}",
   help_teacher:
-    "Commands:\n• *class Std 9* – switch to another batch (each batch has its own roll list and parent link)\n• photo with caption *paper* – start a new question paper\n• photo with caption *key* – add answer key pages\n• photo with caption = roll number – start a student's copy\n• *done* – finish the current copy or paper\n• *ok 12* – accept flagged answers for roll 12\n• *fix 12 q3 2 reason* – change roll 12, question 3 to 2 marks\n• *sheet* – result sheet for the latest paper\n• *code* – show your parent link again\n• *scan* – scan a whole class by turning pages under your phone; no captions\n• *dashboard* – private dashboard with charts and suggestions (Pro)\n• *email you@example.com* – dashboard link by email every Monday (Pro)\n• *pro* – Teacher Pro, {$price.teacher_pro}/month\n• photo with caption *logo* – your logo on reports (Pro)\n• *paper maker* – model question papers with answer keys\n• *taught maths Fractions* – chapters taught (parents' practice uses only these)\n• *test maths 20 dec Fractions* – log a test for the 5-day revision plan\n• *exact 3* – Q3 of the latest paper needs exact wording\n• *lesson maths Fractions* – ready-to-use lesson plan for the chapter you choose (Lesson planner)",
+    "*Checking a test*\n• Photo + caption *paper* → question paper (*key* → answer key)\n• Photo + caption roll number, e.g. *12* → a student's copy\n• *done* → finish the paper or copy\n• *scan* → scan a whole class\n• *ok 12* → accept roll 12's flagged answers\n• *fix 12 q3 2* → roll 12, Q3 gets 2 marks\n• *sheet* → result sheet\n• *exact 3* → Q3 needs exact wording\n\n*Your class*\n• *class Std 9* → switch batch\n• *code* → parent link\n• *taught maths Fractions* → chapters taught\n• *test maths 20 dec* → a test date\n\n*More*\n• *dashboard*, *email you@example.com* (Pro)\n• *paper maker*, *lesson maths Fractions*\n• *pro* → Teacher Pro, {$price.teacher_pro}/month\n• Photo + caption *logo* → your logo on reports (Pro)",
   paper_started: "Question paper received (page {n}). Send more pages, or type *done*.",
   key_added: "Answer key page {n} received. Type *done* when finished.",
   paper_done: "Paper saved ✅ I'm preparing the marking scheme and will send it to you for one-tap approval.",
@@ -36,7 +36,7 @@ const en: Dict = {
   fix_bad: "Please write it like: *fix 12 q3 2 reason*",
   unknown_code: "Sorry, that link code is not valid. Please ask your teacher for the Flairbary link again.",
   consent:
-    "Privacy notice 🔒\nYour child's teacher uses Flairbary to check answer copies with AI.\n• We store your number, your child's roll number and first name, and photos of answer copies.\n• Photos are deleted after 30 days. Corrected answers (without names) help the checker improve; you can opt out any time by typing *optout*.\n• Reports are practice feedback, not official marks.\n• Type *delete* any time to remove your data.\n\nDo you agree, as the parent or guardian?",
+    "🔒 Before we start\nYour child's teacher uses Flairbary's automatic checker to mark answer copies.\n• We keep your number, your child's first name and roll number, and photos of the copies.\n• Photos are deleted after 30 days. Corrected answers, without names, help the checker improve (send *optout* to say no).\n• Reports are practice feedback, not official marks.\n• Send *delete* any time to remove your data.\n\nDo you agree, as the parent or guardian?",
   agree: "I agree",
   disagree: "No",
   consent_declined: "Okay, nothing has been saved. You can join later using the same link.",
@@ -49,13 +49,13 @@ const en: Dict = {
   ask_standard: "Which standard is your child in? (5 to 12)",
   ask_plan_subjects:
     "Which subjects do you want reports for?\nReply *all* for all subjects, or any 4 numbers like 1,5,6,7\n{list}",
-  ask_report_lang: "In which language should the written report be?",
+  ask_report_lang: "Which language should reports and voice notes be in?",
   ask_voice_lang: "In which language should the voice note be?",
   parent_ready:
-    "Done ✅ After every test you will get your child's marks here for free, and the first full report is free too.\nPaid plans give a full report after every test, 3 voice notes a day, practice questions and a study helper for any syllabus question.\nType *plans* to see plans. Type *help* for all options.",
-  invalid: "Sorry, I didn't understand that. Type *help* for options.",
+    "All set ✅ After every test, your child's marks come here, free. The first full report is free too.\n\nTap *Menu* to see plans and everything else.",
+  invalid: "Sorry, I didn't catch that. Send *menu* to see what you can do.",
   help_parent:
-    "Options:\n• *plans* – see paid plans\n• ask any question about the syllabus, or how to help your child (paid plans; send a voice note or write *voice* for a spoken answer)\n• *refer* – invite other parents and earn credit\n• *storage* – keep copies for the whole school year\n• *language* – change report or voice language\n• *subjects* – change subjects\n• send a photo of a school test copy with the subject as caption (paid plans)\n• *cancel* – stop your plan renewing\n• *optout* – don't use corrected answers for learning\n• *delete* – remove your data\n• *dashboard* – your child's progress page (paid plans)\n• *mini test* – this week's 20-minute home test (paid plans; one a week)\n• reply with answers to the 9 pm practice; *practice off* / *practice on*",
+    "• *plans* – paid plans\n• Ask any syllabus question (type or voice note)\n• *progress* – progress page\n• Photo + subject caption – check a school test\n• *mini test* – this week's home test\n• *copies* – checked copies\n• *practice off* / *practice on* – 9 pm practice\n• *refer* – invite parents\n• *language*, *subjects*\n• *cancel*, *storage*, *optout*, *delete*",
   photo_retake:
     "This photo is hard to read ({issues}). Please retake it: flat page, good light, whole page in the frame, no shadow.",
   cancel_done:
@@ -63,7 +63,7 @@ const en: Dict = {
   optout_done: "Done. Your child's answers will not be used to improve the checker.",
   delete_requested: "Your request to delete your data is recorded. It will be completed within 7 days.",
   help_staff:
-    "Commands:\n• *class 8A* – choose the class you are checking\n• photo with caption *paper*, then *key* – question paper and answer key\n• photo with caption = roll number – a student's copy; *done* when finished\n• *ok 12* / *fix 12 q3 2 reason* – confirm or change marks\n• *sheet* – result sheet for the latest paper\n• *code* – parent link for the current class\n• *scan* – scan a whole class by turning pages under your phone; no captions\n• *dashboard* – private dashboard with charts and suggestions\n• *email you@example.com* – dashboard link by email every Monday\n• *paper maker* – model question papers with answer keys\n• *taught maths Fractions* – chapters taught (parents' practice uses only these)\n• *test maths 20 dec Fractions* – log a test for the 5-day revision plan\n• *exact 3* – Q3 of the latest paper needs exact wording\n• *lesson maths Fractions* – ready-to-use lesson plan for the chapter you choose (Lesson planner)",
+    "*Checking a test*\n• *class 8A* → choose the class\n• Photo + caption *paper* → question paper (*key* → answer key)\n• Photo + caption roll number, e.g. *12* → a student's copy\n• *done* → finish the paper or copy\n• *scan* → scan a whole class\n• *ok 12* / *fix 12 q3 2* → accept or change marks\n• *sheet* → result sheet\n• *exact 3* → Q3 needs exact wording\n\n*Your class*\n• *code* → parent link\n• *taught maths Fractions* → chapters taught\n• *test maths 20 dec* → a test date\n\n*More*\n• *dashboard*, *email you@example.com*\n• *paper maker*, *lesson maths Fractions*",
   staff_joined:
     "Welcome to {school} on Flairbary ✅\nFirst choose the class you are checking, for example *class 8A*.\nClasses: {list}",
   division_set:
@@ -92,7 +92,7 @@ const en: Dict = {
     "No kept copies yet. Copies are kept in Flairbary's Google Drive for parents on a plan, for 30 days or the whole school year (send *storage* to choose).",
   copies_list: "📄 Kept copies (each link works for 7 days):\n{list}",
   scan_link:
-    "📷 Scan the copies of *{label}*:\n{link}\n\nOpen it on a phone, put the phone on a stand (or a steel glass) looking down at the desk, and turn the pages. Every page is captured by itself, and the roll numbers are read from the copies. No captions needed.\n\nYou can forward this link to anyone helping you: it only scans this test and stops working in 3 days. When the scan is done, I'll send you the sorted list here.",
+    "📷 Scan *{label}*:\n{link}\n\nOpen it on a phone held above the desk (a stand or a steel glass works) and turn the pages. Roll numbers are read from the copies, so no captions.\n\nA helper can use this link too: it only scans this test and stops in 3 days. I'll send you the sorted list here.",
   scan_sorted: "✅ *{label}*: {pages} pages sorted into {copies} copies. {sent} sent for marking.",
   scan_doubts: "⚠️ To check: {n}. Pages or copies we could not place for certain wait for you.",
   scan_missing: "No copy found for roll {rolls}. Absent?",
@@ -110,7 +110,7 @@ const en: Dict = {
   credit_used: "₹{credit} of your referral credit is applied.",
   paid_by_credit: "✅ Paid with your referral credit. {label} is active until {date}.",
   payment_received:
-    "✅ Payment received. Full reports, 3 voice notes a day and the study helper are on until {date}.\nAsk any syllabus question here, or type *help*.",
+    "✅ Payment received. Full reports, 3 voice notes a day and the study helper are on until {date}.\nAsk any syllabus question here, or send *menu* to see everything.",
   refer_link:
     "Share this link with parents of {child}'s classmates. When {$referral.count} of them take a plan and their {$refund.days}-day refund period is over, you get {$referral.bonus} credit, usable for {$referral.months} months:\n{link}",
   refer_need_plan: "Referral rewards are for parents on a paid plan. Type *plans* to see plans.",
@@ -178,13 +178,101 @@ const en: Dict = {
   paper_maker_link:
     "Your Paper Maker (private link, valid for 7 days):\n{url}\nPapers you approve there are ready to check: send the copies here as usual.",
   free_delay_note: "Parents on a Flairbary plan get the full report within minutes of checking.",
+  role_school: "School / college",
+  school_info:
+    "🏫 Schools and colleges join through their office.\n• Teachers and staff: send *staff* and the code your office gave you, for example *staff AB12CD*.\n• Principals and office staff: see flairbary.in/schools.html or write to help@flairbary.in.",
+  parent_need_link:
+    "👋 Welcome! To add your child, open the Flairbary link from your child's teacher, tuition class or school. It opens this chat with a *JOIN* code.\n\nNo link yet? Sign up at flairbary.in/login.html (New parent).",
+  teacher_not_parent:
+    "This number is set up as a teacher, so it can't also join as a parent. To add your own child, please use another number.",
+  parent_not_staff:
+    "This number is set up as a parent. Staff need their own number: please send the staff code from another number.",
+  menu_btn: "Menu",
+  menu_hi: "Hi{name} 👋 What would you like to do?",
+  menu_unknown: "Sorry, I didn't catch that 🙂 Pick something from the menu.",
+  menu_tip_teacher: "Tip: to check a test, send the question paper photo with the caption *paper*.",
+  m_check: "Check a test",
+  m_check_d: "Question paper first, then each student's pages",
+  m_scan: "Scan a whole class",
+  m_scan_d: "Turn the pages under your phone, no captions",
+  m_sheet: "Result sheet",
+  m_sheet_d: "Marks for the latest test",
+  m_code: "Parent link",
+  m_code_d: "Share it in your parents' WhatsApp group",
+  m_batch: "Switch batch",
+  m_class: "Choose class",
+  m_now: "Now: {now}",
+  m_class_none: "Not chosen yet",
+  m_dashboard: "Dashboard",
+  m_dashboard_d: "Charts and suggestions for your class",
+  m_paper: "Paper Maker",
+  m_paper_d: "Model papers with answer keys",
+  m_lesson: "Lesson plan",
+  m_lesson_d: "A ready plan for the chapter you choose",
+  m_tests: "Chapters and tests",
+  m_tests_d: "So parents practise the right topics",
+  m_all: "All commands",
+  m_all_d: "Everything you can type, in one list",
+  m_ask: "Ask a question",
+  m_ask_d: "Type it, or send a voice note",
+  m_progress: "Progress page",
+  m_progress_d: "Marks and topics over time",
+  m_send: "Send a test to check",
+  m_send_d: "Photos of a school test, with a full report",
+  m_mini: "Mini-test",
+  m_mini_d: "This week's 20-minute home test",
+  m_copies: "Checked copies",
+  m_copies_d: "See the copies that were checked",
+  m_practice: "9 pm practice",
+  m_practice_d: "Turn the nightly practice on or off",
+  m_refer: "Invite parents",
+  m_refer_d: "Earn credit when they take a plan",
+  m_language: "Language",
+  m_language_d: "For reports and voice notes",
+  m_subjects: "Subjects",
+  m_subjects_d: "Choose the subjects for reports",
+  m_account: "Plan and privacy",
+  m_account_d: "Cancel, keep copies longer, delete data",
+  m_plans: "See plans",
+  m_plans_d: "Full reports, voice notes, nightly practice",
+  m_free: "How it works",
+  m_free_d: "What you get for free",
+  m_privacy: "Privacy",
+  m_privacy_d: "Opt out or delete your data",
+  howto_check:
+    "📄 *Check a test in 3 steps*\n1. Send the question paper photo with the caption *paper*. Have an answer key? Send it with the caption *key*.\n2. Send each student's pages with their roll number as the caption, for example *12*. Extra pages need no caption.\n3. Type *done* after each student.\n\nMarks come in a few minutes. To change one: *fix 12 q3 2* (roll 12, question 3, 2 marks).",
+  howto_tests:
+    "🗓️ Tell Flairbary what you've taught and when tests are, so parents get practice on the right topics:\n• *taught maths Fractions*\n• *test maths 20 dec Fractions*\nSend *taught* alone to see the list.",
+  howto_ask:
+    "💬 Just type your question here, or send a voice note. For example: _How do I explain fractions at home?_\nAdd the word *voice* to get the answer as a voice note.",
+  howto_send:
+    "📸 Send photos of a school test copy here with the subject as the caption, for example *Maths*. Send more pages without a caption, then type *done*.",
+  howto_practice:
+    "🌙 Every night at 9 you get a short practice from the papers checked so far: one question to ask your child, and a 2-minute fix to answer here.",
+  btn_practice_on: "Keep it on",
+  btn_practice_off: "Turn it off",
+  howto_free:
+    "Free for every parent:\n• Your child's marks after every test the class checks (the next evening)\n• The first full report\n\nPlans add a full report after every test, voice notes, nightly practice and help with any syllabus question.",
+  btn_see_plans: "See plans",
+  account_info:
+    "Your plan and data:\n• *cancel* – stop your plan renewing\n• *storage* – keep copies for the whole school year\n• *optout* – don't use corrected answers to improve the checker\n• *delete* – remove all your data",
+  privacy_info:
+    "Your data:\n• *optout* – don't use corrected answers to improve the checker\n• *delete* – remove all your data\nMore: flairbary.in/privacy.html",
+  need_caption_subject:
+    "Please add the subject as the caption, for example *Maths*. Then send more pages and type *done*.",
+  pick_class: "Which class or batch?",
+  pick_class_btn: "Choose",
+  lang_saved: "Done ✅ Reports and voice notes will be in {lang}.",
+  btn_full_report: "Full report 🔓",
+  btn_all_subjects: "All subjects",
+  subjects_saved: "Done ✅ Subjects saved.",
 };
 
 const mr: Dict = {
   pick_lang: "Flairbary मध्ये आपले स्वागत आहे 🙏\nकृपया आपली भाषा निवडा.",
   pick_lang_btn: "भाषा निवडा",
-  pick_role: "आपण शिक्षक आहात की पालक?",
-  role_teacher: "शिक्षक",
+  pick_role: "आपण शिक्षक आहात, पालक आहात, की शाळा/कॉलेजमधून आहात?",
+  role_teacher: "ट्यूशन शिक्षक",
   role_parent: "पालक",
   ask_teacher_name: "छान! आपले नाव काय आहे?",
   ask_town: "आपण कोणत्या भागात शिकवता? (उदा. अंधेरी, ठाणे)",
@@ -192,9 +280,9 @@ const mr: Dict = {
   ask_standards: "आपण कोणत्या इयत्ता शिकवता? उदा. 9,10 किंवा 5-8 (इयत्ता 5 ते 12).",
   ask_subjects: "आपण कोणते विषय शिकवता? क्रमांक लिहा, उदा. 6,7\n{list}",
   teacher_ready:
-    "सर्व तयार आहे, {name}! ✅\n\nआपला रेफरल कोड: *{ref}*\n\nपालकांच्या WhatsApp ग्रुपमध्ये ही लिंक पाठवा, म्हणजे पालक जोडले जातील आणि संमती देतील:\n{parentLink}\n\nउत्तरपत्रिका तपासण्यासाठी:\n1. प्रश्नपत्रिकेचे फोटो *paper* या कॅप्शनसह पाठवा. उत्तरसूची असल्यास *key* कॅप्शनसह पाठवा.\n2. प्रत्येक विद्यार्थ्याची पाने रोल नंबरच्या कॅप्शनसह पाठवा (उदा. *12*). पुढील पाने कॅप्शनशिवाय पाठवा.\n3. सर्व पाने पाठवून झाल्यावर *done* लिहा.\n\nमदतीसाठी कधीही *help* लिहा.",
+    "सर्व तयार आहे, {name} ✅\n\n*1. पालक लिंक* आपल्या वर्गाच्या पालकांच्या WhatsApp ग्रुपमध्ये पाठवा:\n{parentLink}\n\n*2. चाचणी तपासा:* प्रश्नपत्रिकेचा फोटो *paper* कॅप्शनसह, मग प्रत्येक विद्यार्थ्याची पाने रोल नंबरच्या कॅप्शनसह (उदा. *12*) पाठवा, मग *done* लिहा.\n\nबाकी सर्वासाठी *मेनू* दाबा. आपला रेफरल कोड: {ref}",
   help_teacher:
-    "आदेश:\n• *class Std 9* – दुसऱ्या बॅचवर जा (प्रत्येक बॅचची स्वतंत्र रोल यादी आणि पालक लिंक)\n• *paper* कॅप्शनसह फोटो – नवीन प्रश्नपत्रिका\n• *key* कॅप्शनसह फोटो – उत्तरसूचीची पाने\n• रोल नंबर कॅप्शनसह फोटो – विद्यार्थ्याची उत्तरपत्रिका\n• *done* – सध्याची उत्तरपत्रिका किंवा प्रश्नपत्रिका पूर्ण\n• *ok 12* – रोल 12 ची तपासणी मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 ला 2 गुण\n• *sheet* – शेवटच्या प्रश्नपत्रिकेचा निकाल-पत्रक\n• *code* – पालकांची लिंक पुन्हा पहा\n• *pro* – Teacher Pro, {$price.teacher_pro}/महिना\n• *logo* कॅप्शनसह फोटो – अहवालावर आपला लोगो (Pro)\n• *scan* – फोनखाली पाने उलटून संपूर्ण वर्ग स्कॅन करा; कॅप्शनची गरज नाही\n• *dashboard* – आलेख आणि सूचनांसह खाजगी डॅशबोर्ड (Pro)\n• *email you@example.com* – दर सोमवारी ईमेलवर डॅशबोर्ड लिंक (Pro)\n• *paper maker* – उत्तरसूचीसह नमुना प्रश्नपत्रिका\n• *taught maths Fractions* – शिकवलेले धडे (पालकांचा सराव फक्त यावर)\n• *test maths 20 dec Fractions* – 5 दिवसांच्या उजळणीसाठी चाचणी नोंदवा\n• *exact 3* – शेवटच्या पेपरच्या प्र.3 ला अचूक शब्द हवे\n• *lesson maths Fractions* – आपण निवडलेल्या धड्याचे तयार पाठ-नियोजन (पाठ-नियोजक)",
+    "*चाचणी तपासणे*\n• फोटो + कॅप्शन *paper* → प्रश्नपत्रिका (*key* → उत्तरसूची)\n• फोटो + कॅप्शन रोल नंबर, उदा. *12* → विद्यार्थ्याची उत्तरपत्रिका\n• *done* → पेपर किंवा उत्तरपत्रिका पूर्ण\n• *scan* → संपूर्ण वर्ग स्कॅन\n• *ok 12* → रोल 12 ची तपासणी मान्य\n• *fix 12 q3 2* → रोल 12, प्र.3 ला 2 गुण\n• *sheet* → निकाल-पत्रक\n• *exact 3* → प्र.3 ला अचूक शब्द हवे\n\n*आपला वर्ग*\n• *class Std 9* → बॅच बदला\n• *code* → पालक लिंक\n• *taught maths Fractions* → शिकवलेले धडे\n• *test maths 20 dec* → चाचणीची तारीख\n\n*अधिक*\n• *dashboard*, *email you@example.com* (Pro)\n• *paper maker*, *lesson maths Fractions*\n• *pro* → Teacher Pro, {$price.teacher_pro}/महिना\n• फोटो + कॅप्शन *logo* → अहवालावर आपला लोगो (Pro)",
   paper_started: "प्रश्नपत्रिका मिळाली (पान {n}). आणखी पाने पाठवा किंवा *done* लिहा.",
   key_added: "उत्तरसूचीचे पान {n} मिळाले. पूर्ण झाल्यावर *done* लिहा.",
   paper_done: "प्रश्नपत्रिका जतन झाली ✅ गुणदान योजना तयार करून मंजुरीसाठी आपल्याला पाठवत आहोत.",
@@ -207,7 +295,7 @@ const mr: Dict = {
   fix_bad: "कृपया असे लिहा: *fix 12 q3 2 कारण*",
   unknown_code: "क्षमस्व, ही लिंक वैध नाही. कृपया शिक्षकांकडून Flairbary ची लिंक पुन्हा घ्या.",
   consent:
-    "गोपनीयता सूचना 🔒\nआपल्या पाल्याचे शिक्षक AI च्या मदतीने उत्तरपत्रिका तपासण्यासाठी Flairbary वापरतात.\n• आम्ही आपला नंबर, पाल्याचा रोल नंबर व पहिले नाव आणि उत्तरपत्रिकांचे फोटो जतन करतो.\n• फोटो 30 दिवसांनी हटवले जातात. दुरुस्त केलेली उत्तरे (नावाशिवाय) तपासणी सुधारण्यासाठी वापरली जातात; *optout* लिहून आपण कधीही नकार देऊ शकता.\n• अहवाल हे सरावासाठी आहेत, अधिकृत गुण नाहीत.\n• आपला डेटा हटवण्यासाठी कधीही *delete* लिहा.\n\nपालक म्हणून आपण संमती देता का?",
+    "🔒 सुरुवात करण्याआधी\nआपल्या पाल्याचे शिक्षक उत्तरपत्रिका तपासण्यासाठी Flairbary ची स्वयंचलित तपासणी वापरतात.\n• आम्ही आपला नंबर, पाल्याचे पहिले नाव व रोल नंबर आणि उत्तरपत्रिकांचे फोटो ठेवतो.\n• फोटो 30 दिवसांनी हटवले जातात. दुरुस्त उत्तरे (नावाशिवाय) तपासणी सुधारण्यास मदत करतात (नको असल्यास *optout* पाठवा).\n• अहवाल सरावासाठी आहेत, अधिकृत गुण नाहीत.\n• आपला डेटा हटवण्यासाठी कधीही *delete* पाठवा.\n\nपालक म्हणून आपण संमती देता का?",
   agree: "मी सहमत आहे",
   disagree: "नाही",
   consent_declined: "ठीक आहे, काहीही जतन केलेले नाही. आपण नंतर याच लिंकने जोडू शकता.",
@@ -220,13 +308,13 @@ const mr: Dict = {
   ask_standard: "आपला पाल्य कोणत्या इयत्तेत आहे? (5 ते 12)",
   ask_plan_subjects:
     "कोणत्या विषयांचे अहवाल हवे आहेत?\nसर्व विषयांसाठी *all* लिहा, किंवा कोणतेही 4 क्रमांक लिहा, उदा. 1,5,6,7\n{list}",
-  ask_report_lang: "लेखी अहवाल कोणत्या भाषेत हवा?",
+  ask_report_lang: "अहवाल आणि व्हॉइस नोट्स कोणत्या भाषेत हव्यात?",
   ask_voice_lang: "व्हॉइस नोट कोणत्या भाषेत हवी?",
   parent_ready:
-    "झाले ✅ प्रत्येक चाचणीनंतर मुलाचे गुण इथे मोफत मिळतील, आणि पहिला संपूर्ण अहवालही मोफत आहे.\nपेड प्लॅनमध्ये प्रत्येक चाचणीनंतर संपूर्ण अहवाल, दिवसाला 3 व्हॉइस नोट्स, सरावाचे प्रश्न आणि अभ्यासक्रमातील कोणत्याही प्रश्नासाठी अभ्यास-मदतनीस मिळतो.\nप्लॅन पाहण्यासाठी *plans* लिहा. सर्व पर्यायांसाठी *help* लिहा.",
-  invalid: "क्षमस्व, समजले नाही. पर्यायांसाठी *help* लिहा.",
+    "सर्व तयार ✅ प्रत्येक चाचणीनंतर पाल्याचे गुण इथे मोफत येतील. पहिला संपूर्ण अहवालही मोफत आहे.\n\nप्लॅन आणि बाकी सर्वासाठी *मेनू* दाबा.",
+  invalid: "माफ करा, समजले नाही. काय करता येईल ते पाहण्यासाठी *menu* पाठवा.",
   help_parent:
-    "पर्याय:\n• *plans* – पेड प्लॅन पहा\n• अभ्यासक्रमाबद्दल किंवा मुलाला कशी मदत करावी याबद्दल कोणताही प्रश्न विचारा (पेड प्लॅन; बोलून उत्तरासाठी व्हॉइस नोट पाठवा किंवा *voice* लिहा)\n• *refer* – इतर पालकांना आमंत्रित करा आणि क्रेडिट मिळवा\n• *storage* – संपूर्ण शैक्षणिक वर्षासाठी उत्तरपत्रिका जपून ठेवा\n• *language* – अहवाल किंवा व्हॉइसची भाषा बदला\n• *subjects* – विषय बदला\n• शाळेच्या चाचणीच्या उत्तरपत्रिकेचा फोटो विषयाच्या नावासह पाठवा (पेड प्लॅन)\n• *cancel* – प्लॅनचे नूतनीकरण थांबवा\n• *optout* – दुरुस्त केलेली उत्तरे सुधारणेसाठी वापरू नका\n• *delete* – आपली माहिती हटवा\n• *dashboard* – मुलाच्या प्रगतीचे पान (पेड प्लॅन)\n• *mini test* – या आठवड्याची 20 मिनिटांची घरची चाचणी (पेड प्लॅन; आठवड्यात एक)\n• रात्री 9 च्या सरावाची उत्तरे पाठवा; *practice off* / *practice on*",
+    "• *plans* – पेड प्लॅन\n• अभ्यासक्रमाचा कोणताही प्रश्न विचारा (लिहून किंवा व्हॉइस नोट)\n• *progress* – प्रगतीचे पान\n• फोटो + विषयाचे कॅप्शन – शाळेची चाचणी तपासा\n• *mini test* – या आठवड्याची घरची चाचणी\n• *copies* – तपासलेल्या प्रती\n• *practice off* / *practice on* – रात्री 9 चा सराव\n• *refer* – पालकांना बोलवा\n• *language*, *subjects*\n• *cancel*, *storage*, *optout*, *delete*",
   photo_retake:
     "हा फोटो वाचायला अवघड आहे ({issues}). कृपया पुन्हा काढा: पान सपाट, चांगला प्रकाश, संपूर्ण पान फ्रेममध्ये, सावली नको.",
   cancel_done:
@@ -234,7 +322,7 @@ const mr: Dict = {
   optout_done: "ठीक आहे. आपल्या पाल्याची उत्तरे तपासणी सुधारण्यासाठी वापरली जाणार नाहीत.",
   delete_requested: "डेटा हटवण्याची आपली विनंती नोंदवली आहे. 7 दिवसांत पूर्ण होईल.",
   help_staff:
-    "आदेश:\n• *class 8A* – आपण तपासत असलेला वर्ग निवडा\n• *paper*, नंतर *key* कॅप्शनसह फोटो – प्रश्नपत्रिका आणि उत्तरसूची\n• रोल नंबर कॅप्शनसह फोटो – विद्यार्थ्याची उत्तरपत्रिका; पूर्ण झाल्यावर *done*\n• *ok 12* / *fix 12 q3 2 कारण* – गुण मान्य करा किंवा बदला\n• *sheet* – शेवटच्या प्रश्नपत्रिकेचे निकाल-पत्रक\n• *code* – सध्याच्या वर्गाची पालक-लिंक\n• *scan* – फोनखाली पाने उलटून संपूर्ण वर्ग स्कॅन करा; कॅप्शनची गरज नाही\n• *dashboard* – आलेख आणि सूचनांसह खाजगी डॅशबोर्ड\n• *email you@example.com* – दर सोमवारी ईमेलवर डॅशबोर्ड लिंक\n• *paper maker* – उत्तरसूचीसह नमुना प्रश्नपत्रिका\n• *taught maths Fractions* – शिकवलेले धडे (पालकांचा सराव फक्त यावर)\n• *test maths 20 dec Fractions* – 5 दिवसांच्या उजळणीसाठी चाचणी नोंदवा\n• *exact 3* – शेवटच्या पेपरच्या प्र.3 ला अचूक शब्द हवे\n• *lesson maths Fractions* – आपण निवडलेल्या धड्याचे तयार पाठ-नियोजन (पाठ-नियोजक)",
+    "*चाचणी तपासणे*\n• *class 8A* → वर्ग निवडा\n• फोटो + कॅप्शन *paper* → प्रश्नपत्रिका (*key* → उत्तरसूची)\n• फोटो + कॅप्शन रोल नंबर, उदा. *12* → विद्यार्थ्याची उत्तरपत्रिका\n• *done* → पेपर किंवा उत्तरपत्रिका पूर्ण\n• *scan* → संपूर्ण वर्ग स्कॅन\n• *ok 12* / *fix 12 q3 2* → गुण मान्य करा किंवा बदला\n• *sheet* → निकाल-पत्रक\n• *exact 3* → प्र.3 ला अचूक शब्द हवे\n\n*आपला वर्ग*\n• *code* → पालक लिंक\n• *taught maths Fractions* → शिकवलेले धडे\n• *test maths 20 dec* → चाचणीची तारीख\n\n*अधिक*\n• *dashboard*, *email you@example.com*\n• *paper maker*, *lesson maths Fractions*",
   staff_joined: "Flairbary वर {school} मध्ये आपले स्वागत ✅\nआधी आपण तपासत असलेला वर्ग निवडा, उदा. *class 8A*.\nवर्ग: {list}",
   division_set: "आता वर्ग {division} तपासत आहोत ✅\nया वर्गाच्या पालकांसाठी लिंक:\n{link}\nप्रश्नपत्रिका *paper* कॅप्शनसह पाठवा.",
   division_unknown: "हा वर्ग सापडला नाही. *class* आणि यापैकी एक लिहा: {list}",
@@ -259,7 +347,7 @@ const mr: Dict = {
     "अजून जपून ठेवलेल्या उत्तरपत्रिका नाहीत. प्लॅन असलेल्या पालकांसाठी उत्तरपत्रिका Flairbary च्या Google Drive मध्ये 30 दिवस किंवा संपूर्ण शैक्षणिक वर्ष ठेवल्या जातात (निवडण्यासाठी *storage* पाठवा).",
   copies_list: "📄 जपून ठेवलेल्या उत्तरपत्रिका (प्रत्येक लिंक 7 दिवस चालते):\n{list}",
   scan_link:
-    "📷 *{label}* च्या उत्तरपत्रिका स्कॅन करा:\n{link}\n\nही लिंक फोनवर उघडा, फोन स्टँडवर (किंवा स्टीलच्या ग्लासवर) टेबलाकडे पाहत ठेवा आणि पाने उलटत राहा. प्रत्येक पान आपोआप टिपले जाते आणि रोल नंबर उत्तरपत्रिकेवरूनच वाचले जातात. कॅप्शनची गरज नाही.\n\nमदत करणाऱ्या कोणालाही ही लिंक पाठवू शकता: ती फक्त या चाचणीसाठी स्कॅन करते आणि 3 दिवसांनी बंद होते. स्कॅन पूर्ण झाल्यावर मी इथेच क्रमवार यादी पाठवेन.",
+    "📷 *{label}* स्कॅन करा:\n{link}\n\nही लिंक फोनवर उघडा, फोन टेबलावर वरून धरा (स्टँड किंवा स्टीलचा ग्लास चालेल) आणि पाने उलटा. रोल नंबर उत्तरपत्रिकेवरूनच वाचले जातात, कॅप्शन नको.\n\nमदतनीसही ही लिंक वापरू शकतो: ती फक्त ही चाचणी स्कॅन करते आणि 3 दिवसांत बंद होते. तयार यादी मी इथे पाठवेन.",
   scan_sorted: "✅ *{label}*: {pages} पाने {copies} उत्तरपत्रिकांमध्ये लावली. {sent} तपासणीसाठी पाठवल्या.",
   scan_doubts: "⚠️ {n} पाहून घ्या: ही पाने किंवा उत्तरपत्रिका कोणाच्या आहेत हे खात्रीने ठरले नाही.",
   scan_missing: "रोल {rolls} यांची उत्तरपत्रिका मिळाली नाही. गैरहजर?",
@@ -277,7 +365,7 @@ const mr: Dict = {
   credit_used: "आपल्या रेफरल क्रेडिटपैकी ₹{credit} वापरले आहेत.",
   paid_by_credit: "✅ आपल्या रेफरल क्रेडिटने पेमेंट झाले. {label} {date} पर्यंत सुरू आहे.",
   payment_received:
-    "✅ पेमेंट मिळाले. संपूर्ण अहवाल, दिवसाला 3 व्हॉइस नोट्स आणि अभ्यास-मदतनीस {date} पर्यंत सुरू आहेत.\nअभ्यासक्रमातील कोणताही प्रश्न इथे विचारा, किंवा *help* लिहा.",
+    "✅ पेमेंट मिळाले. संपूर्ण अहवाल, दिवसाला 3 व्हॉइस नोट्स आणि अभ्यास-मदतनीस {date} पर्यंत सुरू आहेत.\nअभ्यासक्रमातील कोणताही प्रश्न इथे विचारा, किंवा सर्व पर्यायांसाठी *menu* पाठवा.",
   refer_link:
     "{child} च्या वर्गमित्रांच्या पालकांना ही लिंक पाठवा. त्यापैकी {$referral.count} पालकांनी प्लॅन घेतल्यावर आणि त्यांचा {$refund.days} दिवसांचा परतावा कालावधी संपल्यावर आपल्याला {$referral.bonus} क्रेडिट मिळेल, {$referral.months} महिने वापरता येईल:\n{link}",
   refer_need_plan: "रेफरल बक्षीस पेड प्लॅन असलेल्या पालकांसाठी आहे. प्लॅन पाहण्यासाठी *plans* लिहा.",
@@ -340,13 +428,99 @@ const mr: Dict = {
   paper_maker_link:
     "आपले Paper Maker (खाजगी लिंक, 7 दिवस वैध):\n{url}\nतिथे मंजूर केलेल्या प्रश्नपत्रिका तपासणीसाठी तयार असतात: उत्तरपत्रिका नेहमीप्रमाणे इथे पाठवा.",
   free_delay_note: "Flairbary प्लॅन असलेल्या पालकांना तपासणीनंतर काही मिनिटांत संपूर्ण अहवाल मिळतो.",
+  role_school: "शाळा / कॉलेज",
+  school_info:
+    "🏫 शाळा आणि कॉलेज त्यांच्या कार्यालयामार्फत जोडले जातात.\n• शिक्षक व कर्मचारी: *staff* आणि कार्यालयाने दिलेला कोड पाठवा, उदा. *staff AB12CD*.\n• मुख्याध्यापक व कार्यालय: flairbary.in/schools.html पहा किंवा help@flairbary.in वर लिहा.",
+  parent_need_link:
+    "👋 स्वागत! आपल्या पाल्याला जोडण्यासाठी शिक्षक, क्लास किंवा शाळेने दिलेली Flairbary लिंक उघडा. ती *JOIN* कोडसह हा चॅट उघडते.\n\nलिंक नाही? flairbary.in/login.html वर (New parent) नोंदणी करा.",
+  teacher_not_parent:
+    "हा नंबर शिक्षक म्हणून नोंदलेला आहे, त्यामुळे तो पालक म्हणून जोडता येत नाही. स्वतःच्या पाल्याला जोडण्यासाठी कृपया दुसरा नंबर वापरा.",
+  parent_not_staff: "हा नंबर पालक म्हणून नोंदलेला आहे. कर्मचाऱ्यांना स्वतंत्र नंबर लागतो: कृपया staff कोड दुसऱ्या नंबरवरून पाठवा.",
+  menu_btn: "मेनू",
+  menu_hi: "नमस्कार{name} 👋 आज काय करायचे?",
+  menu_unknown: "माफ करा, समजले नाही 🙂 मेनूमधून निवडा.",
+  menu_tip_teacher: "टीप: चाचणी तपासण्यासाठी प्रश्नपत्रिकेचा फोटो *paper* कॅप्शनसह पाठवा.",
+  m_check: "चाचणी तपासा",
+  m_check_d: "आधी प्रश्नपत्रिका, मग प्रत्येक विद्यार्थ्याची पाने",
+  m_scan: "संपूर्ण वर्ग स्कॅन",
+  m_scan_d: "फोनखाली पाने उलटा, कॅप्शन नको",
+  m_sheet: "निकाल-पत्रक",
+  m_sheet_d: "शेवटच्या चाचणीचे गुण",
+  m_code: "पालक लिंक",
+  m_code_d: "पालकांच्या WhatsApp ग्रुपमध्ये पाठवा",
+  m_batch: "बॅच बदला",
+  m_class: "वर्ग निवडा",
+  m_now: "सध्या: {now}",
+  m_class_none: "अजून निवडलेला नाही",
+  m_dashboard: "डॅशबोर्ड",
+  m_dashboard_d: "वर्गासाठी आलेख आणि सूचना",
+  m_paper: "Paper Maker",
+  m_paper_d: "उत्तरसूचीसह नमुना प्रश्नपत्रिका",
+  m_lesson: "पाठ-नियोजन",
+  m_lesson_d: "आपण निवडलेल्या धड्याचे तयार नियोजन",
+  m_tests: "धडे आणि चाचण्या",
+  m_tests_d: "म्हणजे पालकांना योग्य धड्यांचा सराव मिळेल",
+  m_all: "सर्व आदेश",
+  m_all_d: "लिहिता येणारे सर्व आदेश एका यादीत",
+  m_ask: "प्रश्न विचारा",
+  m_ask_d: "लिहा किंवा व्हॉइस नोट पाठवा",
+  m_progress: "प्रगतीचे पान",
+  m_progress_d: "वेळेनुसार गुण आणि धडे",
+  m_send: "चाचणी तपासायला पाठवा",
+  m_send_d: "शाळेच्या चाचणीचे फोटो, संपूर्ण अहवालासह",
+  m_mini: "मिनी-टेस्ट",
+  m_mini_d: "या आठवड्याची 20 मिनिटांची घरची चाचणी",
+  m_copies: "तपासलेल्या प्रती",
+  m_copies_d: "तपासलेल्या उत्तरपत्रिका पहा",
+  m_practice: "रात्री 9 चा सराव",
+  m_practice_d: "रोजचा सराव चालू किंवा बंद करा",
+  m_refer: "पालकांना बोलवा",
+  m_refer_d: "त्यांनी प्लॅन घेतल्यावर क्रेडिट मिळवा",
+  m_language: "भाषा",
+  m_language_d: "अहवाल आणि व्हॉइस नोट्ससाठी",
+  m_subjects: "विषय",
+  m_subjects_d: "अहवालासाठी विषय निवडा",
+  m_account: "प्लॅन आणि गोपनीयता",
+  m_account_d: "रद्द करा, प्रती जास्त काळ ठेवा, डेटा हटवा",
+  m_plans: "प्लॅन पहा",
+  m_plans_d: "संपूर्ण अहवाल, व्हॉइस नोट्स, रोजचा सराव",
+  m_free: "हे कसे चालते",
+  m_free_d: "मोफत काय मिळते",
+  m_privacy: "गोपनीयता",
+  m_privacy_d: "नकार द्या किंवा डेटा हटवा",
+  howto_check:
+    "📄 *3 पायऱ्यांत चाचणी तपासा*\n1. प्रश्नपत्रिकेचा फोटो *paper* कॅप्शनसह पाठवा. उत्तरसूची असल्यास *key* कॅप्शनसह पाठवा.\n2. प्रत्येक विद्यार्थ्याची पाने रोल नंबरच्या कॅप्शनसह पाठवा, उदा. *12*. पुढील पानांना कॅप्शन नको.\n3. प्रत्येक विद्यार्थ्यानंतर *done* लिहा.\n\nकाही मिनिटांत गुण येतात. बदलण्यासाठी: *fix 12 q3 2* (रोल 12, प्रश्न 3, 2 गुण).",
+  howto_tests:
+    "🗓️ काय शिकवले आणि चाचण्या कधी आहेत ते Flairbary ला सांगा, म्हणजे पालकांना योग्य धड्यांचा सराव मिळेल:\n• *taught maths Fractions*\n• *test maths 20 dec Fractions*\nयादी पाहण्यासाठी फक्त *taught* पाठवा.",
+  howto_ask:
+    "💬 आपला प्रश्न इथे लिहा किंवा व्हॉइस नोट पाठवा. उदा. _घरी अपूर्णांक कसे समजावू?_\nउत्तर व्हॉइस नोटमध्ये हवे असल्यास *voice* लिहा.",
+  howto_send:
+    "📸 शाळेच्या चाचणीच्या उत्तरपत्रिकेचे फोटो विषयाच्या कॅप्शनसह इथे पाठवा, उदा. *Maths*. पुढील पाने कॅप्शनशिवाय पाठवा, मग *done* लिहा.",
+  howto_practice:
+    "🌙 रोज रात्री 9 वाजता तपासलेल्या पेपरमधून छोटा सराव मिळतो: पाल्याला विचारायचा एक प्रश्न, आणि इथे उत्तर द्यायचा 2 मिनिटांचा सराव.",
+  btn_practice_on: "चालू ठेवा",
+  btn_practice_off: "बंद करा",
+  howto_free:
+    "प्रत्येक पालकाला मोफत:\n• वर्गाने तपासलेल्या प्रत्येक चाचणीनंतर पाल्याचे गुण (दुसऱ्या दिवशी संध्याकाळी)\n• पहिला संपूर्ण अहवाल\n\nप्लॅनमध्ये प्रत्येक चाचणीनंतर संपूर्ण अहवाल, व्हॉइस नोट्स, रोजचा सराव आणि अभ्यासक्रमातील कोणत्याही प्रश्नासाठी मदत मिळते.",
+  btn_see_plans: "प्लॅन पहा",
+  account_info:
+    "आपला प्लॅन आणि डेटा:\n• *cancel* – प्लॅनचे नूतनीकरण थांबवा\n• *storage* – संपूर्ण शैक्षणिक वर्ष प्रती ठेवा\n• *optout* – दुरुस्त उत्तरे तपासणी सुधारण्यासाठी वापरू नका\n• *delete* – आपला सर्व डेटा हटवा",
+  privacy_info:
+    "आपला डेटा:\n• *optout* – दुरुस्त उत्तरे तपासणी सुधारण्यासाठी वापरू नका\n• *delete* – आपला सर्व डेटा हटवा\nअधिक: flairbary.in/privacy.html",
+  need_caption_subject: "कृपया कॅप्शनमध्ये विषय लिहा, उदा. *Maths*. मग पुढील पाने पाठवा आणि *done* लिहा.",
+  pick_class: "कोणता वर्ग किंवा बॅच?",
+  pick_class_btn: "निवडा",
+  lang_saved: "झाले ✅ अहवाल आणि व्हॉइस नोट्स {lang} मध्ये येतील.",
+  btn_full_report: "संपूर्ण अहवाल 🔓",
+  btn_all_subjects: "सर्व विषय",
+  subjects_saved: "झाले ✅ विषय जतन केले.",
 };
 
 const hi: Dict = {
   pick_lang: "Flairbary में आपका स्वागत है 🙏\nकृपया अपनी भाषा चुनें।",
   pick_lang_btn: "भाषा चुनें",
-  pick_role: "आप शिक्षक हैं या अभिभावक?",
-  role_teacher: "शिक्षक",
+  pick_role: "आप शिक्षक हैं, अभिभावक हैं, या स्कूल/कॉलेज से हैं?",
+  role_teacher: "ट्यूशन शिक्षक",
   role_parent: "अभिभावक",
   ask_teacher_name: "बढ़िया! आपका नाम क्या है?",
   ask_town: "आप किस इलाके में पढ़ाते हैं? (जैसे अंधेरी, ठाणे)",
@@ -354,9 +528,9 @@ const hi: Dict = {
   ask_standards: "आप कौन-सी कक्षाएँ पढ़ाते हैं? जैसे 9,10 या 5-8 (कक्षा 5 से 12)।",
   ask_subjects: "आप कौन-से विषय पढ़ाते हैं? नंबर लिखें, जैसे 6,7\n{list}",
   teacher_ready:
-    "सब तैयार है, {name}! ✅\n\nआपका रेफ़रल कोड: *{ref}*\n\nअभिभावकों के WhatsApp ग्रुप में यह लिंक भेजें, ताकि अभिभावक जुड़ें और सहमति दें:\n{parentLink}\n\nकॉपी जाँचने के लिए:\n1. प्रश्नपत्र की फ़ोटो *paper* कैप्शन के साथ भेजें। उत्तर कुंजी हो तो *key* कैप्शन के साथ भेजें।\n2. हर छात्र के पन्ने रोल नंबर वाले कैप्शन के साथ भेजें (जैसे *12*)। अगले पन्ने बिना कैप्शन भेजें।\n3. सारे पन्ने भेजने के बाद *done* लिखें।\n\nमदद के लिए कभी भी *help* लिखें।",
+    "सब तैयार है, {name} ✅\n\n*1. अभिभावक लिंक* अपनी कक्षा के अभिभावकों के WhatsApp ग्रुप में भेजें:\n{parentLink}\n\n*2. टेस्ट जाँचें:* प्रश्नपत्र की फ़ोटो *paper* कैप्शन के साथ, फिर हर छात्र के पन्ने रोल नंबर के कैप्शन के साथ (जैसे *12*) भेजें, फिर *done* लिखें।\n\nबाकी सब के लिए *मेनू* दबाएँ। आपका रेफ़रल कोड: {ref}",
   help_teacher:
-    "कमांड:\n• *class Std 9* – दूसरे बैच पर जाएँ (हर बैच की अपनी रोल सूची और अभिभावक लिंक)\n• *paper* कैप्शन के साथ फ़ोटो – नया प्रश्नपत्र\n• *key* कैप्शन के साथ फ़ोटो – उत्तर कुंजी के पन्ने\n• रोल नंबर कैप्शन के साथ फ़ोटो – छात्र की कॉपी\n• *done* – मौजूदा कॉपी या प्रश्नपत्र पूरा\n• *ok 12* – रोल 12 की जाँच मान्य\n• *fix 12 q3 2 कारण* – रोल 12, प्रश्न 3 को 2 अंक\n• *sheet* – पिछले प्रश्नपत्र की रिज़ल्ट शीट\n• *code* – अभिभावक लिंक फिर देखें\n• *pro* – Teacher Pro, {$price.teacher_pro}/महीना\n• *logo* कैप्शन के साथ फ़ोटो – रिपोर्ट पर आपका लोगो (Pro)\n• *scan* – फ़ोन के नीचे पन्ने पलटकर पूरी कक्षा स्कैन करें; कैप्शन की ज़रूरत नहीं\n• *dashboard* – चार्ट और सुझावों वाला निजी डैशबोर्ड (Pro)\n• *email you@example.com* – हर सोमवार ईमेल पर डैशबोर्ड लिंक (Pro)\n• *paper maker* – उत्तर कुंजी के साथ मॉडल प्रश्नपत्र\n• *taught maths Fractions* – पढ़ाए गए अध्याय (अभिभावकों का अभ्यास सिर्फ़ इन पर)\n• *test maths 20 dec Fractions* – 5 दिन के दोहराव के लिए टेस्ट दर्ज करें\n• *exact 3* – आख़िरी पेपर के प्र.3 में सटीक शब्द चाहिए\n• *lesson maths Fractions* – आपके चुने अध्याय की तैयार पाठ-योजना (पाठ-योजनाकार)",
+    "*टेस्ट जाँचना*\n• फ़ोटो + कैप्शन *paper* → प्रश्नपत्र (*key* → उत्तर कुंजी)\n• फ़ोटो + कैप्शन रोल नंबर, जैसे *12* → छात्र की कॉपी\n• *done* → पेपर या कॉपी पूरी\n• *scan* → पूरी कक्षा स्कैन\n• *ok 12* → रोल 12 की जाँच मान्य\n• *fix 12 q3 2* → रोल 12, प्र.3 को 2 अंक\n• *sheet* → रिज़ल्ट शीट\n• *exact 3* → प्र.3 में सटीक शब्द चाहिए\n\n*आपकी कक्षा*\n• *class Std 9* → बैच बदलें\n• *code* → अभिभावक लिंक\n• *taught maths Fractions* → पढ़ाए गए अध्याय\n• *test maths 20 dec* → टेस्ट की तारीख\n\n*और*\n• *dashboard*, *email you@example.com* (Pro)\n• *paper maker*, *lesson maths Fractions*\n• *pro* → Teacher Pro, {$price.teacher_pro}/महीना\n• फ़ोटो + कैप्शन *logo* → रिपोर्ट पर आपका लोगो (Pro)",
   paper_started: "प्रश्नपत्र मिला (पन्ना {n})। और पन्ने भेजें या *done* लिखें।",
   key_added: "उत्तर कुंजी का पन्ना {n} मिला। पूरा होने पर *done* लिखें।",
   paper_done: "प्रश्नपत्र सहेज लिया ✅ अंक-योजना तैयार करके मंज़ूरी के लिए आपको भेज रहे हैं।",
@@ -369,7 +543,7 @@ const hi: Dict = {
   fix_bad: "कृपया ऐसे लिखें: *fix 12 q3 2 कारण*",
   unknown_code: "माफ़ कीजिए, यह लिंक मान्य नहीं है। कृपया शिक्षक से Flairbary की लिंक दोबारा लें।",
   consent:
-    "गोपनीयता सूचना 🔒\nआपके बच्चे के शिक्षक AI की मदद से कॉपी जाँचने के लिए Flairbary का उपयोग करते हैं।\n• हम आपका नंबर, बच्चे का रोल नंबर व पहला नाम और कॉपियों की फ़ोटो सहेजते हैं।\n• फ़ोटो 30 दिन बाद हटा दी जाती हैं। सुधारे गए उत्तर (बिना नाम) जाँच बेहतर करने में मदद करते हैं; *optout* लिखकर आप कभी भी मना कर सकते हैं।\n• रिपोर्ट अभ्यास के लिए है, आधिकारिक अंक नहीं।\n• अपना डेटा हटाने के लिए कभी भी *delete* लिखें।\n\nक्या आप अभिभावक के रूप में सहमति देते हैं?",
+    "🔒 शुरू करने से पहले\nआपके बच्चे के शिक्षक कॉपियाँ जाँचने के लिए Flairbary की स्वचालित जाँच का उपयोग करते हैं।\n• हम आपका नंबर, बच्चे का पहला नाम व रोल नंबर और कॉपियों की फ़ोटो रखते हैं।\n• फ़ोटो 30 दिन बाद हटा दी जाती हैं। सुधारे गए उत्तर (बिना नाम) जाँच बेहतर करने में मदद करते हैं (न चाहें तो *optout* भेजें)।\n• रिपोर्ट अभ्यास के लिए है, आधिकारिक अंक नहीं।\n• अपना डेटा हटाने के लिए कभी भी *delete* भेजें।\n\nक्या आप अभिभावक के रूप में सहमति देते हैं?",
   agree: "मैं सहमत हूँ",
   disagree: "नहीं",
   consent_declined: "ठीक है, कुछ भी सहेजा नहीं गया। आप बाद में इसी लिंक से जुड़ सकते हैं।",
@@ -381,20 +555,20 @@ const hi: Dict = {
   board_icse: "ICSE",
   ask_standard: "आपका बच्चा किस कक्षा में है? (5 से 12)",
   ask_plan_subjects: "किन विषयों की रिपोर्ट चाहिए?\nसभी विषयों के लिए *all* लिखें, या कोई भी 4 नंबर, जैसे 1,5,6,7\n{list}",
-  ask_report_lang: "लिखित रिपोर्ट किस भाषा में चाहिए?",
+  ask_report_lang: "रिपोर्ट और वॉइस नोट किस भाषा में चाहिए?",
   ask_voice_lang: "वॉइस नोट किस भाषा में चाहिए?",
   parent_ready:
-    "हो गया ✅ हर टेस्ट के बाद बच्चे के अंक यहाँ मुफ़्त मिलेंगे, और पहली पूरी रिपोर्ट भी मुफ़्त है।\nपेड प्लान में हर टेस्ट के बाद पूरी रिपोर्ट, रोज़ 3 वॉइस नोट, अभ्यास प्रश्न और सिलेबस के किसी भी सवाल के लिए स्टडी हेल्पर मिलता है।\nप्लान देखने के लिए *plans* लिखें। सभी विकल्पों के लिए *help* लिखें।",
-  invalid: "माफ़ कीजिए, समझ नहीं आया। विकल्पों के लिए *help* लिखें।",
+    "सब तैयार ✅ हर टेस्ट के बाद बच्चे के अंक यहाँ मुफ़्त आएँगे। पहली पूरी रिपोर्ट भी मुफ़्त है।\n\nप्लान और बाकी सब के लिए *मेनू* दबाएँ।",
+  invalid: "माफ़ कीजिए, समझ नहीं आया। क्या-क्या कर सकते हैं, यह देखने के लिए *menu* भेजें।",
   help_parent:
-    "विकल्प:\n• *plans* – पेड प्लान देखें\n• सिलेबस या बच्चे की मदद कैसे करें, इस बारे में कोई भी सवाल पूछें (पेड प्लान; बोलकर जवाब के लिए वॉइस नोट भेजें या *voice* लिखें)\n• *refer* – दूसरे अभिभावकों को बुलाएँ और क्रेडिट पाएँ\n• *storage* – पूरे शैक्षणिक वर्ष के लिए कॉपियाँ रखें\n• *language* – रिपोर्ट या वॉइस की भाषा बदलें\n• *subjects* – विषय बदलें\n• स्कूल टेस्ट की कॉपी का फ़ोटो विषय के नाम के साथ भेजें (पेड प्लान)\n• *cancel* – प्लान का नवीनीकरण रोकें\n• *optout* – सुधारे गए उत्तरों का उपयोग सुधार के लिए न करें\n• *delete* – अपना डेटा हटाएँ\n• *dashboard* – बच्चे की प्रगति का पेज (पेड प्लान)\n• *mini test* – इस हफ़्ते का 20 मिनट का घर का टेस्ट (पेड प्लान; हफ़्ते में एक)\n• रात 9 बजे के अभ्यास के जवाब भेजें; *practice off* / *practice on*",
+    "• *plans* – पेड प्लान\n• सिलेबस का कोई भी सवाल पूछें (लिखकर या वॉइस नोट)\n• *progress* – प्रगति पेज\n• फ़ोटो + विषय का कैप्शन – स्कूल टेस्ट जाँचें\n• *mini test* – इस हफ़्ते का घर का टेस्ट\n• *copies* – जाँची गई कॉपियाँ\n• *practice off* / *practice on* – रात 9 बजे का अभ्यास\n• *refer* – अभिभावकों को बुलाएँ\n• *language*, *subjects*\n• *cancel*, *storage*, *optout*, *delete*",
   photo_retake: "यह फ़ोटो पढ़ना मुश्किल है ({issues})। कृपया दोबारा लें: पन्ना सीधा, अच्छी रोशनी, पूरा पन्ना फ़्रेम में, छाया नहीं।",
   cancel_done:
     "आपका प्लान आगे रिन्यू नहीं होगा। भुगतान की गई अवधि के अंत तक रिपोर्ट मिलती रहेंगी। पहले भुगतान के 7 दिनों के भीतर हों तो पूरे रिफ़ंड के लिए help@flairbary.in पर ईमेल करें।",
   optout_done: "ठीक है। आपके बच्चे के उत्तर जाँच सुधारने में इस्तेमाल नहीं होंगे।",
   delete_requested: "डेटा हटाने का आपका अनुरोध दर्ज हो गया है। 7 दिनों में पूरा होगा।",
   help_staff:
-    "कमांड:\n• *class 8A* – जिस कक्षा की कॉपियाँ जाँच रहे हैं वह चुनें\n• *paper*, फिर *key* कैप्शन के साथ फ़ोटो – प्रश्नपत्र और उत्तर कुंजी\n• रोल नंबर कैप्शन के साथ फ़ोटो – छात्र की कॉपी; पूरा होने पर *done*\n• *ok 12* / *fix 12 q3 2 कारण* – अंक मान्य करें या बदलें\n• *sheet* – पिछले प्रश्नपत्र की रिज़ल्ट शीट\n• *code* – मौजूदा कक्षा की अभिभावक लिंक\n• *scan* – फ़ोन के नीचे पन्ने पलटकर पूरी कक्षा स्कैन करें; कैप्शन की ज़रूरत नहीं\n• *dashboard* – चार्ट और सुझावों वाला निजी डैशबोर्ड\n• *email you@example.com* – हर सोमवार ईमेल पर डैशबोर्ड लिंक\n• *paper maker* – उत्तर कुंजी के साथ मॉडल प्रश्नपत्र\n• *taught maths Fractions* – पढ़ाए गए अध्याय (अभिभावकों का अभ्यास सिर्फ़ इन पर)\n• *test maths 20 dec Fractions* – 5 दिन के दोहराव के लिए टेस्ट दर्ज करें\n• *exact 3* – आख़िरी पेपर के प्र.3 में सटीक शब्द चाहिए\n• *lesson maths Fractions* – आपके चुने अध्याय की तैयार पाठ-योजना (पाठ-योजनाकार)",
+    "*टेस्ट जाँचना*\n• *class 8A* → कक्षा चुनें\n• फ़ोटो + कैप्शन *paper* → प्रश्नपत्र (*key* → उत्तर कुंजी)\n• फ़ोटो + कैप्शन रोल नंबर, जैसे *12* → छात्र की कॉपी\n• *done* → पेपर या कॉपी पूरी\n• *scan* → पूरी कक्षा स्कैन\n• *ok 12* / *fix 12 q3 2* → अंक मान्य करें या बदलें\n• *sheet* → रिज़ल्ट शीट\n• *exact 3* → प्र.3 में सटीक शब्द चाहिए\n\n*आपकी कक्षा*\n• *code* → अभिभावक लिंक\n• *taught maths Fractions* → पढ़ाए गए अध्याय\n• *test maths 20 dec* → टेस्ट की तारीख\n\n*और*\n• *dashboard*, *email you@example.com*\n• *paper maker*, *lesson maths Fractions*",
   staff_joined:
     "Flairbary पर {school} में आपका स्वागत है ✅\nपहले जिस कक्षा की कॉपियाँ जाँच रहे हैं उसे चुनें, जैसे *class 8A*.\nकक्षाएँ: {list}",
   division_set: "अब कक्षा {division} की जाँच ✅\nइस कक्षा के अभिभावकों के लिए लिंक:\n{link}\nप्रश्नपत्र *paper* कैप्शन के साथ भेजें।",
@@ -419,7 +593,7 @@ const hi: Dict = {
     "अभी कोई सँभाली हुई पुस्तिका नहीं है। प्लान वाले अभिभावकों के लिए पुस्तिकाएँ Flairbary के Google Drive में 30 दिन या पूरे शैक्षणिक वर्ष तक रखी जाती हैं (चुनने के लिए *storage* भेजें)।",
   copies_list: "📄 सँभाली हुई पुस्तिकाएँ (हर लिंक 7 दिन चलती है):\n{list}",
   scan_link:
-    "📷 *{label}* की उत्तर पुस्तिकाएँ स्कैन करें:\n{link}\n\nयह लिंक फ़ोन पर खोलें, फ़ोन को स्टैंड (या स्टील के गिलास) पर मेज़ की ओर देखते हुए रखें और पन्ने पलटते जाएँ। हर पन्ना अपने आप कैद होता है और रोल नंबर पुस्तिका से ही पढ़े जाते हैं। कैप्शन की ज़रूरत नहीं।\n\nमदद करने वाले किसी को भी यह लिंक भेज सकते हैं: यह सिर्फ़ इस टेस्ट के लिए स्कैन करती है और 3 दिन बाद बंद हो जाती है। स्कैन पूरा होने पर मैं यहीं छँटी हुई सूची भेजूँगा।",
+    "📷 *{label}* स्कैन करें:\n{link}\n\nयह लिंक फ़ोन पर खोलें, फ़ोन को मेज़ के ऊपर रखें (स्टैंड या स्टील का गिलास चलेगा) और पन्ने पलटें। रोल नंबर कॉपी से ही पढ़े जाते हैं, कैप्शन नहीं चाहिए।\n\nमदद करने वाला भी यह लिंक इस्तेमाल कर सकता है: यह सिर्फ़ इसी टेस्ट को स्कैन करती है और 3 दिन में बंद हो जाती है। तैयार सूची मैं यहाँ भेजूँगा।",
   scan_sorted: "✅ *{label}*: {pages} पन्ने {copies} पुस्तिकाओं में छाँटे गए। {sent} जाँच के लिए भेजी गईं।",
   scan_doubts: "⚠️ {n} देख लें: ये पन्ने या पुस्तिकाएँ किसकी हैं, पक्का तय नहीं हो सका।",
   scan_missing: "रोल {rolls} की पुस्तिका नहीं मिली। अनुपस्थित?",
@@ -437,7 +611,7 @@ const hi: Dict = {
   credit_used: "आपके रेफ़रल क्रेडिट में से ₹{credit} लगाए गए हैं।",
   paid_by_credit: "✅ आपके रेफ़रल क्रेडिट से भुगतान हुआ। {label} {date} तक चालू है।",
   payment_received:
-    "✅ भुगतान मिल गया। पूरी रिपोर्ट, रोज़ 3 वॉइस नोट और स्टडी हेल्पर {date} तक चालू हैं।\nसिलेबस का कोई भी सवाल यहाँ पूछें, या *help* लिखें।",
+    "✅ भुगतान मिल गया। पूरी रिपोर्ट, रोज़ 3 वॉइस नोट और स्टडी हेल्पर {date} तक चालू हैं।\nसिलेबस का कोई भी सवाल यहाँ पूछें, या सब कुछ देखने के लिए *menu* भेजें।",
   refer_link:
     "{child} के सहपाठियों के अभिभावकों को यह लिंक भेजें। उनमें से {$referral.count} के प्लान लेने और उनकी {$refund.days} दिन की रिफ़ंड अवधि खत्म होने पर आपको {$referral.bonus} क्रेडिट मिलेगा, {$referral.months} महीने तक उपयोग के लिए:\n{link}",
   refer_need_plan: "रेफ़रल इनाम पेड प्लान वाले अभिभावकों के लिए है। प्लान देखने के लिए *plans* लिखें।",
@@ -499,6 +673,90 @@ const hi: Dict = {
   paper_maker_link:
     "आपका Paper Maker (निजी लिंक, 7 दिन मान्य):\n{url}\nवहाँ मंज़ूर किए गए प्रश्नपत्र जाँच के लिए तैयार रहते हैं: कॉपियाँ हमेशा की तरह यहाँ भेजें।",
   free_delay_note: "Flairbary प्लान वाले अभिभावकों को जाँच के कुछ ही मिनटों में पूरी रिपोर्ट मिलती है।",
+  role_school: "स्कूल / कॉलेज",
+  school_info:
+    "🏫 स्कूल और कॉलेज अपने ऑफ़िस के ज़रिए जुड़ते हैं।\n• शिक्षक और स्टाफ़: *staff* और ऑफ़िस से मिला कोड भेजें, जैसे *staff AB12CD*।\n• प्रिंसिपल और ऑफ़िस: flairbary.in/schools.html देखें या help@flairbary.in पर लिखें।",
+  parent_need_link:
+    "👋 स्वागत है! अपने बच्चे को जोड़ने के लिए शिक्षक, ट्यूशन क्लास या स्कूल की दी हुई Flairbary लिंक खोलें। वह *JOIN* कोड के साथ यह चैट खोलती है।\n\nलिंक नहीं है? flairbary.in/login.html पर (New parent) साइन अप करें।",
+  teacher_not_parent:
+    "यह नंबर शिक्षक के रूप में दर्ज है, इसलिए अभिभावक के रूप में नहीं जुड़ सकता। अपने बच्चे को जोड़ने के लिए कृपया दूसरा नंबर इस्तेमाल करें।",
+  parent_not_staff: "यह नंबर अभिभावक के रूप में दर्ज है। स्टाफ़ के लिए अलग नंबर चाहिए: कृपया staff कोड दूसरे नंबर से भेजें।",
+  menu_btn: "मेनू",
+  menu_hi: "नमस्ते{name} 👋 आप क्या करना चाहेंगे?",
+  menu_unknown: "माफ़ कीजिए, समझ नहीं आया 🙂 मेनू से चुनें।",
+  menu_tip_teacher: "टिप: टेस्ट जाँचने के लिए प्रश्नपत्र की फ़ोटो *paper* कैप्शन के साथ भेजें।",
+  m_check: "टेस्ट जाँचें",
+  m_check_d: "पहले प्रश्नपत्र, फिर हर छात्र के पन्ने",
+  m_scan: "पूरी कक्षा स्कैन",
+  m_scan_d: "फ़ोन के नीचे पन्ने पलटें, कैप्शन नहीं",
+  m_sheet: "रिज़ल्ट शीट",
+  m_sheet_d: "पिछले टेस्ट के अंक",
+  m_code: "अभिभावक लिंक",
+  m_code_d: "अभिभावकों के WhatsApp ग्रुप में भेजें",
+  m_batch: "बैच बदलें",
+  m_class: "कक्षा चुनें",
+  m_now: "अभी: {now}",
+  m_class_none: "अभी नहीं चुनी",
+  m_dashboard: "डैशबोर्ड",
+  m_dashboard_d: "आपकी कक्षा के चार्ट और सुझाव",
+  m_paper: "Paper Maker",
+  m_paper_d: "उत्तर कुंजी के साथ मॉडल प्रश्नपत्र",
+  m_lesson: "पाठ-योजना",
+  m_lesson_d: "आपके चुने अध्याय की तैयार योजना",
+  m_tests: "अध्याय और टेस्ट",
+  m_tests_d: "ताकि अभिभावकों को सही विषयों का अभ्यास मिले",
+  m_all: "सभी कमांड",
+  m_all_d: "लिखे जा सकने वाले सभी कमांड एक सूची में",
+  m_ask: "सवाल पूछें",
+  m_ask_d: "लिखें या वॉइस नोट भेजें",
+  m_progress: "प्रगति पेज",
+  m_progress_d: "समय के साथ अंक और विषय",
+  m_send: "टेस्ट जाँचने भेजें",
+  m_send_d: "स्कूल टेस्ट की फ़ोटो, पूरी रिपोर्ट के साथ",
+  m_mini: "मिनी-टेस्ट",
+  m_mini_d: "इस हफ़्ते का 20 मिनट का घर का टेस्ट",
+  m_copies: "जाँची गई कॉपियाँ",
+  m_copies_d: "जाँची गई कॉपियाँ देखें",
+  m_practice: "रात 9 बजे का अभ्यास",
+  m_practice_d: "रोज़ का अभ्यास चालू या बंद करें",
+  m_refer: "अभिभावकों को बुलाएँ",
+  m_refer_d: "उनके प्लान लेने पर क्रेडिट पाएँ",
+  m_language: "भाषा",
+  m_language_d: "रिपोर्ट और वॉइस नोट के लिए",
+  m_subjects: "विषय",
+  m_subjects_d: "रिपोर्ट के विषय चुनें",
+  m_account: "प्लान और निजता",
+  m_account_d: "रद्द करें, कॉपियाँ ज़्यादा समय रखें, डेटा हटाएँ",
+  m_plans: "प्लान देखें",
+  m_plans_d: "पूरी रिपोर्ट, वॉइस नोट, रोज़ का अभ्यास",
+  m_free: "यह कैसे काम करता है",
+  m_free_d: "मुफ़्त में क्या मिलता है",
+  m_privacy: "निजता",
+  m_privacy_d: "मना करें या अपना डेटा हटाएँ",
+  howto_check:
+    "📄 *3 कदमों में टेस्ट जाँचें*\n1. प्रश्नपत्र की फ़ोटो *paper* कैप्शन के साथ भेजें। उत्तर कुंजी हो तो *key* कैप्शन के साथ भेजें।\n2. हर छात्र के पन्ने रोल नंबर के कैप्शन के साथ भेजें, जैसे *12*। अगले पन्नों पर कैप्शन नहीं चाहिए।\n3. हर छात्र के बाद *done* लिखें।\n\nकुछ मिनटों में अंक आते हैं। बदलने के लिए: *fix 12 q3 2* (रोल 12, प्रश्न 3, 2 अंक)।",
+  howto_tests:
+    "🗓️ Flairbary को बताएँ कि क्या पढ़ाया है और टेस्ट कब हैं, ताकि अभिभावकों को सही विषयों का अभ्यास मिले:\n• *taught maths Fractions*\n• *test maths 20 dec Fractions*\nसूची देखने के लिए सिर्फ़ *taught* भेजें।",
+  howto_ask: "💬 अपना सवाल यहाँ लिखें या वॉइस नोट भेजें। जैसे: _घर पर भिन्न कैसे समझाऊँ?_\nजवाब वॉइस नोट में चाहिए तो *voice* लिखें।",
+  howto_send: "📸 स्कूल टेस्ट की कॉपी की फ़ोटो विषय के कैप्शन के साथ यहाँ भेजें, जैसे *Maths*। अगले पन्ने बिना कैप्शन भेजें, फिर *done* लिखें।",
+  howto_practice:
+    "🌙 हर रात 9 बजे जाँचे गए पेपरों से छोटा अभ्यास आता है: बच्चे से पूछने के लिए एक सवाल, और यहाँ जवाब देने के लिए 2 मिनट का अभ्यास।",
+  btn_practice_on: "चालू रखें",
+  btn_practice_off: "बंद करें",
+  howto_free:
+    "हर अभिभावक के लिए मुफ़्त:\n• कक्षा के हर जाँचे गए टेस्ट के बाद बच्चे के अंक (अगली शाम)\n• पहली पूरी रिपोर्ट\n\nप्लान में हर टेस्ट के बाद पूरी रिपोर्ट, वॉइस नोट, रोज़ का अभ्यास और सिलेबस के किसी भी सवाल में मदद मिलती है।",
+  btn_see_plans: "प्लान देखें",
+  account_info:
+    "आपका प्लान और डेटा:\n• *cancel* – प्लान का नवीनीकरण रोकें\n• *storage* – पूरे शैक्षणिक वर्ष कॉपियाँ रखें\n• *optout* – सुधारे गए उत्तरों का उपयोग जाँच सुधारने में न करें\n• *delete* – अपना सारा डेटा हटाएँ",
+  privacy_info:
+    "आपका डेटा:\n• *optout* – सुधारे गए उत्तरों का उपयोग जाँच सुधारने में न करें\n• *delete* – अपना सारा डेटा हटाएँ\nऔर जानकारी: flairbary.in/privacy.html",
+  need_caption_subject: "कृपया कैप्शन में विषय लिखें, जैसे *Maths*। फिर अगले पन्ने भेजें और *done* लिखें।",
+  pick_class: "कौन-सी कक्षा या बैच?",
+  pick_class_btn: "चुनें",
+  lang_saved: "हो गया ✅ रिपोर्ट और वॉइस नोट {lang} में आएँगे।",
+  btn_full_report: "पूरी रिपोर्ट 🔓",
+  btn_all_subjects: "सभी विषय",
+  subjects_saved: "हो गया ✅ विषय सहेज लिए गए।",
 };
 
 // ---------- value between tests (9 pm message, practice, mini-test, taught topics, tests) ----------

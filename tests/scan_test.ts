@@ -212,7 +212,7 @@ Deno.test("scan: the bot gives a forwardable scan link; pages are read, sorted, 
   const paper = (await w.repo.latestPaper(w.teacher.id))!;
   await w.repo.updatePaper(paper.id, { standard: 7, subject: "science" }); // filled in when the paper is read
   const msg = (await w.send(w.wa, { text: "scan" }))[0].body;
-  assert(msg.includes("Std 7 Science") && msg.includes("forward"), msg);
+  assert(msg.includes("Std 7 Science") && msg.includes("A helper can use this link"), msg);
   const token = tokenFrom(msg, "scan");
   const found = (await w.scans.findByToken(await hashToken(token)))!;
   assertEquals(found.role, "scan");

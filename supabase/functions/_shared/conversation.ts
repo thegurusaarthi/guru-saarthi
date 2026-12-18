@@ -80,7 +80,7 @@ export interface EngineDeps {
 
 const SITE = "https://flairbary.in";
 
-const CONSENT_VERSION = "2026-12-v1";
+const CONSENT_VERSION = "2026-12-v2"; // v2: plain wording, same terms
 
 // ---------- small parsers (exported for tests) ----------
 
@@ -178,6 +178,84 @@ function text(to: string, body: string): OutMsg {
   return { kind: "text", to, body };
 }
 
+/** "Hi", "Hello", "Namaste", "menu", "help"… (short, not a question): answered with the menu. */
+export function isGreeting(lower: string): boolean {
+  return lower.length <= 40 && !lower.includes("?") &&
+    /^(hi+|hello|helo|hlo|hey|namaste|namaskar|good (morning|afternoon|evening)|menu|help|start|options|नमस्ते|नमस्कार|हाय|हॅलो|हेलो|मेनू|मदत|मदद)(?=$|[\s,!.])/i
+      .test(lower);
+}
+
+/** Who the first message says they are (the chat's starters, or their own words). */
+function roleHint(lower: string): string | null {
+  if (/\b(school|college)\b|शाळा|स्कूल|कॉलेज/.test(lower)) return "school";
+  if (/\b(teacher|tuition|sir|madam)\b|शिक्षक/.test(lower)) return "teacher";
+  if (/\bparent\b|पालक|अभिभावक/.test(lower)) return "parent";
+  return null;
+}
+
+type Row = { id: string; title: string; description?: string };
+const row = (lang: Lang, cmd: string, key: string, desc?: string): Row => ({
+  id: `cmd:${cmd}`,
+  title: t(lang, key),
+  description: desc ?? t(lang, `${key}_d`),
+});
+
+/** The teacher's (or school staff member's) tap menu: the common jobs first. */
+async function teacherMenu(contact: Contact, teacher: Teacher, deps: EngineDeps, intro: string): Promise<OutMsg> {
+  const lang = contact.ui_lang;
+  const rows: Row[] = [row(lang, "howto check", "m_check")];
+  if (on("scanner") && deps.scans) rows.push(row(lang, "scan", "m_scan"));
+  rows.push(row(lang, "sheet", "m_sheet"), row(lang, "code", "m_code"));
+  if (teacher.institution_id) {
+    const d = teacher.current_division_id ? await deps.accounts.getDivision(teacher.current_division_id) : null;
+    rows.push(row(
+      lang,
+      "class",
+      "m_class",
+      d ? t(lang, "m_now", { now: `${d.standard_label}${d.name}` }) : t(lang, "m_class_none"),
+    ));
+  } else {
+    const batches = await deps.repo.listBatches(teacher.class_owner_id ?? teacher.id);
+    const b = batches.find((x) => x.id === teacher.current_batch_id);
+    if (batches.length > 1) rows.push(row(lang, "class", "m_batch", b ? t(lang, "m_now", { now: b.name }) : ""));
+  }
+  rows.push(row(lang, "dashboard", "m_dashboard"));
+  if (on("paper_maker")) rows.push(row(lang, "paper maker", "m_paper"));
+  if (on("lesson_planner")) rows.push(row(lang, "lesson", "m_lesson"));
+  if (deps.practice) rows.push(row(lang, "howto tests", "m_tests"));
+  rows.push(row(lang, "commands", "m_all"));
+  return { kind: "list", to: contact.wa_id, body: intro, button: t(lang, "menu_btn"), rows: rows.slice(0, 10) };
+}
+
+/** The parent's tap menu: what a plan gives, or what is free and how plans help. */
+function parentMenu(contact: Contact, subscribed: boolean, deps: EngineDeps, intro: string): OutMsg {
+  const lang = contact.ui_lang;
+  const rows: Row[] = subscribed
+    ? [
+      ...(on("study_helper") ? [row(lang, "howto ask", "m_ask")] : []),
+      row(lang, "progress", "m_progress"),
+      ...(on("parent_tests") ? [row(lang, "howto send", "m_send")] : []),
+      ...(deps.practice ? [row(lang, "mini test", "m_mini"), row(lang, "howto practice", "m_practice")] : []),
+      row(lang, "copies", "m_copies"),
+      row(lang, "refer", "m_refer"),
+      row(lang, "language", "m_language"),
+      row(lang, "subjects", "m_subjects"),
+      row(lang, "account", "m_account"),
+    ]
+    : [
+      row(lang, "plans", "m_plans"),
+      row(lang, "howto free", "m_free"),
+      row(lang, "copies", "m_copies"),
+      row(lang, "language", "m_language"),
+      row(lang, "subjects", "m_subjects"),
+      row(lang, "privacy", "m_privacy"),
+    ];
+  return { kind: "list", to: contact.wa_id, body: intro, button: t(lang, "menu_btn"), rows: rows.slice(0, 10) };
+}
+
+const hello = (contact: Contact) =>
+  t(contact.ui_lang, "menu_hi", { name: contact.name ? ` ${contact.name.split(/\s+/)[0]}` : "" });
+
 export function parentJoinLink(businessNumber: string, code: string): string {
   return `https://wa.me/${businessNumber}?text=${encodeURIComponent(`JOIN ${code}`)}`;
 }
@@ -219,7 +297,7 @@ async function dashboardLink(
 /** Flairbary Scan: a link that scans a whole class for the latest paper; anyone the teacher forwards it to can scan. */
 async function scanCommand(contact: Contact, teacher: Teacher, deps: EngineDeps): Promise<OutMsg[]> {
   const lang = contact.ui_lang;
-  if (!deps.scans) return [text(contact.wa_id, t(lang, "help_teacher"))];
+  if (!deps.scans) return [text(contact.wa_id, t(lang, "invalid"))];
   if (teacher.institution_id && !teacher.current_division_id) return [text(contact.wa_id, t(lang, "need_division"))];
   const paper = await deps.repo.latestPaper(teacher.id, teacher.current_batch_id ?? null);
   if (!paper) return [text(contact.wa_id, t(lang, "need_paper"))];
@@ -365,8 +443,9 @@ export async function handleMessage(msg: InMsg, deps: EngineDeps): Promise<OutMs
   const { repo } = deps;
   const contact = await repo.getOrCreateContact(msg.from, msg.profileName);
   const lang = contact.ui_lang;
-  // A tapped WhatsApp command arrives as "/plans": the same as typing "plans".
-  const body = (msg.text ?? "").trim().replace(/^\/(?=[a-z])/i, "");
+  // A tapped menu row ("cmd:plans") or WhatsApp command ("/plans") works like the typed word.
+  const tapped = msg.replyId?.startsWith("cmd:") ? msg.replyId.slice(4) : null;
+  const body = (tapped ?? msg.text ?? "").trim().replace(/^\/(?=[a-z])/i, "");
   const lower = body.toLowerCase();
 
   // A parent join link can arrive at any point and always starts the parent flow.
@@ -407,13 +486,21 @@ export async function handleMessage(msg: InMsg, deps: EngineDeps): Promise<OutMs
       contact.state = "pick_role";
       return await startParentJoin(contact, pending, deps, ref);
     }
-    await repo.updateContact(contact.id, { state: "pick_role" });
+    const hint = contact.state_data.role_hint as string | undefined;
+    if (hint === "teacher") {
+      await repo.updateContact(contact.id, { role: "teacher", state: "t_name", state_data: {} });
+      return [text(contact.wa_id, t(l, "ask_teacher_name"))];
+    }
+    await repo.updateContact(contact.id, { state: "pick_role", state_data: {} });
+    if (hint === "parent") return [text(contact.wa_id, t(l, "parent_need_link"))];
+    if (hint === "school") return [text(contact.wa_id, t(l, "school_info"))];
     return [roleButtons(contact.wa_id, l)];
   }
 
   switch (contact.state) {
     case "new":
-      await repo.updateContact(contact.id, { state: "pick_ui_lang" });
+      // The first message may already say who they are ("Hi, I'm a parent" from the chat's starters).
+      await repo.updateContact(contact.id, { state: "pick_ui_lang", state_data: { role_hint: roleHint(lower) } });
       return [langList(contact.wa_id, lang, "ui_lang", "pick_lang")];
     case "pick_ui_lang":
       return [langList(contact.wa_id, lang, "ui_lang", "pick_lang")];
@@ -423,9 +510,10 @@ export async function handleMessage(msg: InMsg, deps: EngineDeps): Promise<OutMs
         return [text(contact.wa_id, t(lang, "ask_teacher_name"))];
       }
       if (msg.replyId === "role:parent") {
-        // Parents must join through their teacher's link so the child is linked to a batch.
-        return [text(contact.wa_id, t(lang, "unknown_code"))];
+        // Parents join through their class's link (or sign up on the website) so the child is linked to a class.
+        return [text(contact.wa_id, t(lang, "parent_need_link"))];
       }
+      if (msg.replyId === "role:school") return [text(contact.wa_id, t(lang, "school_info"))];
       return [roleButtons(contact.wa_id, lang)];
   }
 
@@ -442,6 +530,7 @@ function roleButtons(to: string, lang: Lang): OutMsg {
     buttons: [
       { id: "role:teacher", title: t(lang, "role_teacher") },
       { id: "role:parent", title: t(lang, "role_parent") },
+      { id: "role:school", title: t(lang, "role_school") },
     ],
   };
 }
@@ -494,7 +583,8 @@ async function teacherFlow(
         subjects: subs,
       });
       await repo.updateContact(contact.id, { state: "t_ready", state_data: {} });
-      return [text(to, readyText(contact, teacher.referral_code, teacher.consent_link_code, deps))];
+      const intro = readyText(contact, teacher.referral_code, teacher.consent_link_code, deps);
+      return [await teacherMenu(contact, teacher, deps, intro)];
     }
   }
 
@@ -628,7 +718,15 @@ async function teacherFlow(
     return [text(to, t(lang, open.type === "paper" ? "paper_started" : "key_added", { n: pages }))];
   }
 
-  if (lower === "help") return [text(to, t(lang, teacher.institution_id ? "help_staff" : "help_teacher"))];
+  if (isGreeting(lower)) {
+    // "Hi, I'm a parent" from a teacher's number: say why it can't, then the menu.
+    const intro = /\bparent\b|पालक|अभिभावक/.test(lower) ? t(lang, "teacher_not_parent") : hello(contact);
+    return [await teacherMenu(contact, teacher, deps, intro)];
+  }
+  if (lower === "commands") return [text(to, t(lang, teacher.institution_id ? "help_staff" : "help_teacher"))];
+  if (lower === "howto check") return [text(to, t(lang, "howto_check"))];
+  if (lower === "howto tests") return [text(to, t(lang, "howto_tests"))];
+  if (lower === "class") return [await classPicker(contact, teacher, deps)];
   const cls = lower.match(/^class\s+(.+)$/);
   if (cls && teacher.institution_id) {
     const divisions = await deps.accounts.listDivisions(teacher.institution_id);
@@ -742,7 +840,30 @@ async function teacherFlow(
     if (!fix) return [text(to, t(lang, "fix_bad"))];
     return await applyFix(contact, teacher, fix, deps);
   }
-  return [text(to, t(lang, teacher.institution_id ? "help_staff" : "help_teacher"))];
+  return [await teacherMenu(contact, teacher, deps, t(lang, "menu_unknown"))];
+}
+
+/** "Which class?": the school's classes or the tuition's batches as a tap list (WhatsApp lists hold 10). */
+async function classPicker(contact: Contact, teacher: Teacher, deps: EngineDeps): Promise<OutMsg> {
+  const lang = contact.ui_lang;
+  const names = teacher.institution_id
+    ? (await deps.accounts.listDivisions(teacher.institution_id)).map((d) => `${d.standard_label}${d.name}`)
+    : (await deps.repo.listBatches(teacher.class_owner_id ?? teacher.id)).map((b) => b.name);
+  if (names.length > 10 || names.length === 0) {
+    return text(
+      contact.wa_id,
+      t(lang, teacher.institution_id ? "division_unknown" : "batch_unknown", {
+        list: names.join(", "),
+      }),
+    );
+  }
+  return {
+    kind: "list",
+    to: contact.wa_id,
+    body: t(lang, "pick_class"),
+    button: t(lang, "pick_class_btn"),
+    rows: names.map((n) => ({ id: `cmd:class ${n}`, title: n.slice(0, 24) })),
+  };
 }
 
 /**
@@ -873,7 +994,7 @@ async function staffJoin(contact: Contact, staffCode: string, deps: EngineDeps):
   const lang = contact.ui_lang;
   const inst = await accounts.getInstitutionByStaffCode(staffCode);
   if (!inst) return [text(contact.wa_id, t(lang, "unknown_code"))];
-  if (contact.role === "parent") return [text(contact.wa_id, t(lang, "invalid"))];
+  if (contact.role === "parent") return [text(contact.wa_id, t(lang, "parent_not_staff"))];
   let teacher = await repo.getTeacherByContact(contact.id);
   if (!teacher) teacher = await repo.createTeacher(contact.id, { institution_id: inst.id });
   else await repo.updateTeacher(teacher.id, { institution_id: inst.id, current_division_id: null });
@@ -916,7 +1037,7 @@ async function startParentJoin(contact: Contact, code: string, deps: EngineDeps,
   const teacher = batch ? await repo.getTeacher(batch.teacher_id) : await repo.getTeacherByConsentCode(code);
   const division = teacher ? null : await accounts.getDivisionByJoinCode(code);
   if (!teacher && !division) return [text(contact.wa_id, t(contact.ui_lang, "unknown_code"))];
-  if (contact.role === "teacher") return [text(contact.wa_id, t(contact.ui_lang, "invalid"))];
+  if (contact.role === "teacher") return [text(contact.wa_id, t(contact.ui_lang, "teacher_not_parent"))];
   if (contact.state === "new" || contact.state === "pick_ui_lang") {
     // Ask for a language first, then come back here.
     await repo.updateContact(contact.id, {
@@ -953,10 +1074,11 @@ async function courseList(sd: JoinState, deps: EngineDeps): Promise<{ track: "sc
 }
 
 function subjectsPrompt(to: string, lang: Lang, track: "school" | "degree", course: string[]): OutMsg {
-  if (track === "degree") {
-    return text(to, t(lang, "ask_course_subjects", { list: course.map((c, i) => `${i + 1}. ${c}`).join("\n") }));
-  }
-  return text(to, t(lang, "ask_plan_subjects", { list: subjectListText(lang) }));
+  const body = track === "degree"
+    ? t(lang, "ask_course_subjects", { list: course.map((c, i) => `${i + 1}. ${c}`).join("\n") })
+    : t(lang, "ask_plan_subjects", { list: subjectListText(lang) });
+  // Most parents want every subject: one tap instead of typing *all*.
+  return { kind: "buttons", to, body, buttons: [{ id: "cmd:all", title: t(lang, "btn_all_subjects") }] };
 }
 
 /** Creates the student record and the consent link, then asks for subjects. */
@@ -1000,6 +1122,24 @@ async function finishChild(
   });
   await repo.updateContact(contact.id, { state: "p_subjects", state_data: { ...sd, student_id: student.id } });
   return [subjectsPrompt(contact.wa_id, contact.ui_lang, track, course)];
+}
+
+/** The end of joining: welcome with the menu (and the half-price offer for a second class of the same child). */
+async function parentJoined(
+  contact: Contact,
+  parentId: string,
+  studentId: string | undefined,
+  deps: EngineDeps,
+): Promise<OutMsg[]> {
+  const { repo, accounts } = deps;
+  await repo.updateContact(contact.id, { state: "p_ready", state_data: {} });
+  const subscribed = await accounts.parentHasPlan(parentId);
+  const added = (await repo.getParentLinks(parentId)).find((x) => x.student.id === studentId);
+  if (added?.child_ref && subscribed) {
+    // Same child, second class, while a plan is running: offer the half-price add-on.
+    await repo.enqueue("send_plans", { contact_id: contact.id, parent_id: parentId, student_id: added.student.id });
+  }
+  return [parentMenu(contact, subscribed, deps, t(contact.ui_lang, "parent_ready"))];
 }
 
 async function parentFlow(
@@ -1163,6 +1303,11 @@ async function parentFlow(
         }
         if (studentId) await repo.updateParentLink(parent.id, studentId, { subjects: subs });
       }
+      if (sd.change) {
+        // Changed from the menu: done, no more questions.
+        await repo.updateContact(contact.id, { state: "p_ready", state_data: {} });
+        return [text(to, t(lang, "subjects_saved"))];
+      }
       await repo.updateContact(contact.id, { state: "p_report_lang", state_data: { student_id: studentId } });
       return [langList(to, lang, "report_lang", "ask_report_lang")];
     }
@@ -1170,26 +1315,21 @@ async function parentFlow(
       const l = msg.replyId?.startsWith("report_lang:") ? (msg.replyId.split(":")[1] as Lang) : null;
       if (!l) return [langList(to, lang, "report_lang", "ask_report_lang")];
       const parent = await repo.getOrCreateParent(contact.id);
-      await repo.updateParent(parent.id, { report_lang: l });
-      await repo.updateContact(contact.id, { state: "p_voice_lang" });
-      return [langList(to, lang, "voice_lang", "ask_voice_lang")];
+      // One question for both: reports and voice notes in the same language (*language* changes it later).
+      await repo.updateParent(parent.id, { report_lang: l, voice_lang: l });
+      if (!sd.student_id) {
+        await repo.updateContact(contact.id, { state: "p_ready", state_data: {} });
+        return [text(to, t(lang, "lang_saved", { lang: LANG_NAMES[l] }))];
+      }
+      return await parentJoined(contact, parent.id, sd.student_id, deps);
     }
     case "p_voice_lang": {
+      // Older chats that were mid-way when the two language questions became one.
       const l = msg.replyId?.startsWith("voice_lang:") ? (msg.replyId.split(":")[1] as Lang) : null;
       if (!l) return [langList(to, lang, "voice_lang", "ask_voice_lang")];
       const parent = await repo.getOrCreateParent(contact.id);
       await repo.updateParent(parent.id, { voice_lang: l });
-      await repo.updateContact(contact.id, { state: "p_ready", state_data: {} });
-      const added = (await repo.getParentLinks(parent.id)).find((x) => x.student.id === sd.student_id);
-      if (added?.child_ref && (await accounts.parentHasPlan(parent.id))) {
-        // Same child, second class, while a plan is running: offer the half-price add-on.
-        await repo.enqueue("send_plans", {
-          contact_id: contact.id,
-          parent_id: parent.id,
-          student_id: added.student.id,
-        });
-      }
-      return [text(to, t(lang, "parent_ready"))];
+      return await parentJoined(contact, parent.id, sd.student_id, deps);
     }
   }
 
@@ -1263,7 +1403,7 @@ async function parentFlow(
       await repo.updateContact(contact.id, { state_data: { open: { id: copy.id, pages: 1 } } });
       return [text(to, t(lang, "copy_started", { roll: link.student.roll_no, n: 1 }))];
     }
-    if (!open) return [text(to, t(lang, "help_parent"))];
+    if (!open) return [text(to, t(lang, "need_caption_subject"))];
     const copy = await repo.getCopy(open.id);
     if (copy) await repo.updateCopy(copy.id, { page_paths: [...copy.page_paths, path] });
     await repo.updateContact(contact.id, { state_data: { open: { ...open, pages: open.pages + 1 } } });
@@ -1289,13 +1429,40 @@ async function parentFlow(
     await repo.enqueue("mark_copy", { copy_id: open.id });
     return [text(to, t(lang, "copy_done", { roll: "", pages: open.pages }))];
   }
-  if (lower === "help") return [text(to, t(lang, "help_parent"))];
+  if (isGreeting(lower)) return [parentMenu(contact, subscribed, deps, hello(contact))];
+  if (lower === "commands") return [text(to, t(lang, "help_parent"))];
+  if (lower === "howto ask") return [text(to, t(lang, "howto_ask"))];
+  if (lower === "howto send") return [text(to, t(lang, "howto_send"))];
+  if (lower === "account") return [text(to, t(lang, "account_info"))];
+  if (lower === "privacy") return [text(to, t(lang, "privacy_info"))];
+  if (lower === "howto free") {
+    return [{
+      kind: "buttons",
+      to,
+      body: t(lang, "howto_free"),
+      buttons: [{ id: "cmd:plans", title: t(lang, "btn_see_plans") }],
+    }];
+  }
+  if (lower === "howto practice") {
+    return [{
+      kind: "buttons",
+      to,
+      body: t(lang, "howto_practice"),
+      buttons: [
+        { id: "cmd:practice on", title: t(lang, "btn_practice_on") },
+        { id: "cmd:practice off", title: t(lang, "btn_practice_off") },
+      ],
+    }];
+  }
   if (lower === "language" || lower === "bhasha" || lower === "भाषा") {
-    await repo.updateContact(contact.id, { state: "p_report_lang" });
+    await repo.updateContact(contact.id, { state: "p_report_lang", state_data: {} });
     return [langList(to, lang, "report_lang", "ask_report_lang")];
   }
   if (lower === "subjects" || lower === "विषय") {
-    await repo.updateContact(contact.id, { state: "p_subjects", state_data: { student_id: link?.student.id } });
+    await repo.updateContact(contact.id, {
+      state: "p_subjects",
+      state_data: { student_id: link?.student.id, change: true },
+    });
     if (link?.student.track === "degree" && link.student.division_id) {
       const d = await accounts.getDivision(link.student.division_id);
       const course = d ? await accounts.courseSubjects(d.institution_id, d.standard_label) : [];
@@ -1385,7 +1552,7 @@ async function parentFlow(
     });
     return [];
   }
-  return [text(to, t(lang, "help_parent"))];
+  return [parentMenu(contact, subscribed, deps, t(lang, "menu_unknown"))];
 }
 
 // ---------- value between tests: parent and teacher commands ----------

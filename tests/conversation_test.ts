@@ -1,5 +1,5 @@
 import { deepStrictEqual as assertEquals, ok as assert } from "node:assert";
-import { handleMessage, parentJoinLink } from "../supabase/functions/_shared/conversation.ts";
+import { handleMessage, isGreeting, parentJoinLink } from "../supabase/functions/_shared/conversation.ts";
 import type { InMsg, OutMsg } from "../supabase/functions/_shared/types.ts";
 import { MemoryAccounts } from "./memory_accounts.ts";
 import { MemoryMedia, MemoryRepo } from "./memory_repo.ts";
@@ -131,7 +131,7 @@ Deno.test("parent joins through the link, consents and picks languages", async (
   let out = await env.send(p, { text: `JOIN ${teacher.consent_link_code}` });
   assertEquals(out[0].kind, "list"); // language first
   out = await env.send(p, { type: "interactive", replyId: "ui_lang:hi" });
-  assert(bodyOf(out).includes("गोपनीयता")); // Hindi privacy notice
+  assert(bodyOf(out).includes("सहमति")); // Hindi privacy notice
   await env.send(p, { type: "interactive", replyId: "consent:yes" });
   await env.send(p, { text: "12" });
   await env.send(p, { text: "Aarav" });
@@ -140,13 +140,14 @@ Deno.test("parent joins through the link, consents and picks languages", async (
   out = await env.send(p, { text: "1,5,6" });
   assert(bodyOf(out).includes("4")); // exactly 4 subjects, or all
   await env.send(p, { text: "1,5,6,7" });
-  await env.send(p, { type: "interactive", replyId: "report_lang:en" });
-  out = await env.send(p, { type: "interactive", replyId: "voice_lang:mr" });
-  assert(bodyOf(out).includes("plans"));
+  // One question for reports and voice notes; joining ends with the menu (plans first for a new parent).
+  out = await env.send(p, { type: "interactive", replyId: "report_lang:en" });
+  assertEquals(out[0].kind, "list");
+  assert(out[0].kind === "list" && out[0].rows[0].id === "cmd:plans");
 
   const parent = [...env.repo.parents.values()][0];
   assertEquals(parent.report_lang, "en");
-  assertEquals(parent.voice_lang, "mr");
+  assertEquals(parent.voice_lang, "en");
   const link = env.repo.links[0];
   assertEquals(link.subjects, ["english", "science", "maths", "history"]);
   assertEquals(link.consent_at, "2026-12-07T10:00:00.000Z");
@@ -495,4 +496,111 @@ Deno.test("a tapped WhatsApp command (/help) works like the typed word", async (
   const tapped = bodyOf(await env.send("919800000001", { text: "/help" }));
   assert(typed.length > 0);
   assertEquals(tapped, typed);
+});
+
+Deno.test("greetings, help and unknown messages get a short tap menu, never a wall of commands", async () => {
+  const env = setup();
+  const wa = "919800000001";
+  await signUpTeacher(env);
+  for (const words of ["Hi", "hello!", "help", "menu", "what is this", "Hi, I'm a parent"]) {
+    const out = await env.send(wa, { text: words });
+    assertEquals(out.length, 1);
+    const m = out[0];
+    assert(m.kind === "list", words);
+    if (m.kind !== "list") continue;
+    assert(m.rows.length >= 4 && m.rows.length <= 10);
+    assert(m.body.length < 200, `${words}: ${m.body}`);
+    assert(m.rows.every((r) => r.title.length <= 24 && (r.description ?? "").length <= 72));
+  }
+  // A teacher's number saying it's a parent is told why it can't join as one.
+  const parentWords = await env.send(wa, { text: "Hi, I'm a parent" });
+  assert(parentWords[0].body.includes("शिक्षक म्हणून")); // (signed up in Marathi)
+  // Tapping a row works like typing it; the full list is still there under "All commands".
+  let out = await env.send(wa, { type: "interactive", replyId: "cmd:howto check" });
+  assert(out[0].body.includes("3 पायऱ्यांत"));
+  out = await env.send(wa, { type: "interactive", replyId: "cmd:commands" });
+  assert(out[0].body.includes("*sheet*"));
+  out = await env.send(wa, { type: "interactive", replyId: "cmd:sheet" });
+  assert(bodyOf(out).includes("paper") || out.length === 0); // asks for a paper first (no test yet)
+});
+
+Deno.test("first message says who they are: parents get the link explained, schools the staff code", async () => {
+  const env = setup();
+  let out = await env.send("919811111111", { text: "Hi, I'm a parent" });
+  assertEquals(out[0].kind, "list"); // language first
+  out = await env.send("919811111111", { type: "interactive", replyId: "ui_lang:en" });
+  assert(bodyOf(out).includes("JOIN") && !bodyOf(out).includes("not valid"));
+
+  out = await env.send("919822222222", { text: "Hi, I'm from a school or college" });
+  out = await env.send("919822222222", { type: "interactive", replyId: "ui_lang:mr" });
+  assert(bodyOf(out).includes("staff AB12CD"));
+
+  // No hint: three choices, and "Parent" explains how to join instead of "link not valid".
+  await env.send("919833333333", { text: "Hello" });
+  out = await env.send("919833333333", { type: "interactive", replyId: "ui_lang:en" });
+  assert(out[0].kind === "buttons" && out[0].buttons.length === 3);
+  out = await env.send("919833333333", { type: "interactive", replyId: "role:parent" });
+  assert(bodyOf(out).includes("flairbary.in/login.html"));
+  out = await env.send("919833333333", { type: "interactive", replyId: "role:school" });
+  assert(bodyOf(out).includes("*staff*"));
+
+  // "Hi, I'm a teacher": straight to the name question.
+  await env.send("919844444444", { text: "Hi, I'm a teacher or run a tuition class" });
+  out = await env.send("919844444444", { type: "interactive", replyId: "ui_lang:en" });
+  assert(bodyOf(out).includes("name"));
+});
+
+Deno.test("a teacher's number using a parent link is told why, not 'didn't understand'", async () => {
+  const env = setup();
+  await signUpTeacher(env);
+  const teacher = [...env.repo.teachers.values()][0];
+  const out = await env.send("919800000001", { text: `JOIN ${teacher.consent_link_code}` });
+  assert(bodyOf(out).includes("दुसरा नंबर")); // Marathi teacher
+});
+
+Deno.test("greeting detection", () => {
+  for (const g of ["hi", "hii", "hello!", "namaste", "नमस्ते", "नमस्कार", "good morning", "hi, i'm a parent", "menu"]) {
+    assert(isGreeting(g), g);
+  }
+  for (
+    const q of [
+      "hi, what is photosynthesis?",
+      "how do i teach fractions",
+      "high marks",
+      "hi i want to know about the chapter on light and shadows",
+    ]
+  ) {
+    assert(!isGreeting(q), q);
+  }
+});
+
+Deno.test("a joined parent changes subjects or language from the menu with one short reply", async () => {
+  const env = setup();
+  await signUpTeacher(env);
+  const teacher = [...env.repo.teachers.values()][0];
+  const p = "919800000098";
+  await env.send(p, { text: `JOIN ${teacher.consent_link_code}` });
+  await env.send(p, { type: "interactive", replyId: "ui_lang:en" });
+  await env.send(p, { type: "interactive", replyId: "consent:yes" });
+  await env.send(p, { text: "12" });
+  await env.send(p, { text: "Aarav" });
+  await env.send(p, { type: "interactive", replyId: "board:CBSE" });
+  await env.send(p, { text: "9" });
+  let out = await env.send(p, { type: "interactive", replyId: "cmd:all" }); // "All subjects" button
+  assertEquals(out[0].kind, "list"); // one language question
+  out = await env.send(p, { type: "interactive", replyId: "report_lang:en" });
+  assert(out[0].kind === "list" && out[0].body.includes("All set"));
+
+  out = await env.send(p, { type: "interactive", replyId: "cmd:subjects" });
+  assert(out[0].kind === "buttons" && out[0].buttons[0].id === "cmd:all");
+  out = await env.send(p, { text: "1,5,6,7" });
+  assertEquals(bodyOf(out), "Done ✅ Subjects saved.");
+
+  await env.send(p, { type: "interactive", replyId: "cmd:language" });
+  out = await env.send(p, { type: "interactive", replyId: "report_lang:hi" });
+  assert(bodyOf(out).includes("✅"));
+  const parent = [...env.repo.parents.values()].find((x) => x.voice_lang === "hi");
+  assert(parent && parent.report_lang === "hi");
+  out = await env.send(p, { text: "Hi" });
+  assert(out[0].kind === "list" && out[0].rows.some((r) => r.id === "cmd:plans"));
 });
