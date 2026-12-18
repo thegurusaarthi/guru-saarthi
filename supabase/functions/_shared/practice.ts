@@ -738,26 +738,32 @@ export function nightlyText(lang: Lang, children: ChildNight[], sunday: boolean)
   return `${parts.join("\n\n———\n\n")}\n\n${t(lang, "nightly_off_hint")}`;
 }
 
+/** Most children given a line each in the template (nightly_practice_2, _3); more than that share one line. */
+export const TEMPLATE_CHILDREN_MAX = 3;
+
 /**
- * The same content as four one-line template parameters (WhatsApp template parameters can't hold line
- * breaks): {{1}} children, {{2}} parent's question, {{3}} practice questions, {{4}} countdown, homework
- * and the Sunday lines.
+ * The same content as one-line template parameters (WhatsApp template parameters can't hold line breaks).
+ * One child (template nightly_practice): {{1}} child, {{2}} parent's question, {{3}} practice questions, {{4}}
+ * countdown, homework and the Sunday lines. Two or three children (nightly_practice_2, _3): {{1}} children, then
+ * one parent's question per child, then one practice line per child, each on its own line of the template, and last
+ * the countdown and other lines. Four or more: the one-child shape, children joined with " | ".
  */
 export function nightlyParams(lang: Lang, children: ChildNight[], sunday: boolean): string[] {
   const kids = children.filter(hasContent);
   const one = (s: string) => s.replace(/\s*\n+\s*/g, " · ").replace(/\s{4,}/g, "   ").trim() || "–";
   const p1 = kids.map((c) => c.child).join(", ");
-  const p2 = kids.filter((c) => c.parentAsk).map((c) =>
-    `${c.child} (${c.parentAsk!.subject}): ${c.parentAsk!.question}` +
-    (c.parentAsk!.key_points.length
-      ? ` – ${t(lang, "nightly_good", { points: c.parentAsk!.key_points.join("; ") })}`
-      : "")
-  ).join(" | ");
+  const ask = (c: ChildNight) =>
+    c.parentAsk
+      ? `${c.child} (${c.parentAsk.subject}): ${c.parentAsk.question}` +
+        (c.parentAsk.key_points.length
+          ? ` – ${t(lang, "nightly_good", { points: c.parentAsk.key_points.join("; ") })}`
+          : "")
+      : "";
   let n = 0;
-  const p3 = kids.filter((c) => c.practice.length).map((c) =>
-    (kids.length > 1 ? `${c.child}: ` : "") +
-    c.practice.map((p) => `${++n}. ${p.subject}: ${p.question}`).join(" ")
-  ).join(" | ");
+  const fix = (c: ChildNight, named: boolean) =>
+    c.practice.length
+      ? (named ? `${c.child}: ` : "") + c.practice.map((p) => `${++n}. ${p.subject}: ${p.question}`).join(" ")
+      : "";
   const extra: string[] = [];
   for (const c of kids) {
     if (c.countdown) extra.push(t(lang, "nightly_countdown", c.countdown));
@@ -770,7 +776,23 @@ export function nightlyParams(lang: Lang, children: ChildNight[], sunday: boolea
     if (sunday && c.miniTestReady) extra.push(t(lang, "nightly_minitest", { child: c.child }));
   }
   if (kids.some((c) => c.homework)) extra.push(t(lang, "nightly_homework"));
-  return [one(p1), one(p2), one(p3), one(extra.join(" "))].map((s) => s.slice(0, 900));
+  const last = one(extra.join(" ")).slice(0, 900);
+  if (kids.length >= 2 && kids.length <= TEMPLATE_CHILDREN_MAX) {
+    // A line for each child; a child with nothing in that part says so.
+    const none = (c: ChildNight) => t(lang, "nightly_none", { child: c.child });
+    const asks = kids.map((c) => one(ask(c) || none(c)).slice(0, 700));
+    const fixes = kids.map((c) => one(fix(c, true) || none(c)).slice(0, 700));
+    return [one(p1), ...asks, ...fixes, last];
+  }
+  const p2 = kids.map(ask).filter(Boolean).join(" | ");
+  const p3 = kids.filter((c) => c.practice.length).map((c) => fix(c, kids.length > 1)).join(" | ");
+  return [one(p1).slice(0, 900), one(p2).slice(0, 900), one(p3).slice(0, 900), last];
+}
+
+/** The template for these parameters: nightly_practice, or nightly_practice_2 / _3 with a line per child. */
+export function nightlyTemplateName(base: string, params: string[]): string {
+  const kids = (params.length - 2) / 2;
+  return kids >= 2 ? `${base}_${kids}` : base;
 }
 
 /** Changed from the Admin page (Prices, limits and switches). */

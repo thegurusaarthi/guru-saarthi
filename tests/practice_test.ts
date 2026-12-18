@@ -10,6 +10,7 @@ import {
   chooseTopic,
   looksLikeAnswers,
   nightlyParams,
+  nightlyTemplateName,
   parseDay,
   pickSubjects,
   planSubjects,
@@ -385,6 +386,34 @@ Deno.test("Sunday message adds what improved and the mini-test; countdown before
   }], false);
   assertEquals(params.length, 4);
   assert(params.every((p) => !p.includes("\n")));
+  assertEquals(nightlyTemplateName("nightly_practice", params), "nightly_practice");
+
+  // Two or three children: a line each (nightly_practice_2 / _3); a child with nothing there says so.
+  const kid = (child: string, ask: boolean) => ({
+    child,
+    parentAsk: ask ? { subject: "Maths", question: `Q for ${child}`, key_points: [], shows: "" } : null,
+    practice: [{ subject: "Science", topic: "L", question: `P for ${child}` }],
+    countdown: null,
+    homework: false,
+    week: null,
+    miniTestReady: false,
+  });
+  const two = nightlyParams("en", [kid("Riya", true), kid("Aarav", false)], false);
+  assertEquals(two, [
+    "Riya, Aarav",
+    "Riya (Maths): Q for Riya",
+    "Aarav: nothing new tonight.",
+    "Riya: 1. Science: P for Riya",
+    "Aarav: 2. Science: P for Aarav",
+    "–",
+  ]);
+  assertEquals(nightlyTemplateName("nightly_practice", two), "nightly_practice_2");
+  const three = nightlyParams("mr", [kid("Riya", true), kid("Aarav", true), kid("Sia", true)], false);
+  assertEquals([three.length, nightlyTemplateName("nightly_practice", three)], [8, "nightly_practice_3"]);
+  // Five children share the one-line shape.
+  const five = nightlyParams("en", ["A", "B", "C", "D", "E"].map((c) => kid(c, true)), false);
+  assertEquals([five.length, nightlyTemplateName("nightly_practice", five)], [4, "nightly_practice"]);
+  assert(five[1].includes(" | "));
 });
 
 Deno.test("weekly mini-test: one a week, made from taught topics, photos become the mini-test copy", async () => {

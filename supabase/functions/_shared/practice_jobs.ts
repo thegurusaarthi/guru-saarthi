@@ -23,6 +23,7 @@ import {
   miniTestSpecFor,
   type NightlyAsk,
   nightlyParams,
+  nightlyTemplateName,
   nightlyText,
   paperLanguage,
   pickSubjects,
@@ -159,7 +160,7 @@ async function deliver(
       await deps.sender.send({
         kind: "template",
         to: wa,
-        name: template,
+        name: nightlyTemplateName(template, params),
         lang: ["en", "mr", "hi"].includes(lang) ? lang : "en",
         params,
         body,

@@ -1,5 +1,6 @@
 name: WhatsApp templates
-# Submits the 9 pm practice template (nightly_practice: Utility, English, Marathi, Hindi) to Meta for approval, or
+# Submits the 9 pm practice templates to Meta for approval (Utility; English, Marathi, Hindi): nightly_practice for
+# one child, nightly_practice_2 and nightly_practice_3 with a line per child. Or
 # shows the status of the ones already submitted. Run by hand: Actions → WhatsApp templates → Run workflow.
 # Uses the WHATSAPP_TOKEN secret and the WhatsApp Business Account ID (variable WHATSAPP_WABA_ID).
 # When all three are APPROVED: add the variable WA_TEMPLATE_NIGHTLY = nightly_practice and run "Deploy to Supabase".
@@ -37,37 +38,57 @@ jobs:
               except urllib.error.HTTPError as e:
                   return e.code, json.load(e)
 
-          # The body must not start or end with a {{n}}; the four values come from nightlyParams (practice.ts).
-          BODIES = {
-              "en": ("Today's practice for {{1}}, from papers checked so far.\n\nAsk tonight: {{2}}\n\n"
-                     "2-minute fix (reply with the answers): {{3}}\n\n{{4}}\n\nReply PRACTICE OFF to stop these messages.",
-                     ["Riya", "Riya (Maths): Why is 3/4 bigger than 2/3?", "1. Maths: Which is bigger, 0.5 or 0.45? Why?",
-                      "Stuck on homework? Send a photo or a voice note and ask."]),
-              "mr": ("आतापर्यंत तपासलेल्या पेपरमधून {{1}} साठी आजचा सराव.\n\nआज रात्री विचारा: {{2}}\n\n"
-                     "2 मिनिटांचा सराव (उत्तरे पाठवा): {{3}}\n\n{{4}}\n\nहे मेसेज थांबवण्यासाठी PRACTICE OFF असे पाठवा.",
-                     ["रिया", "रिया (गणित): 3/4 हे 2/3 पेक्षा मोठे का आहे?", "1. गणित: 0.5 आणि 0.45 यांपैकी मोठी संख्या कोणती? का?",
-                      "गृहपाठात अडलात? फोटो किंवा व्हॉइस नोट पाठवून विचारा."]),
-              "hi": ("अब तक जाँचे गए पेपरों से {{1}} के लिए आज का अभ्यास।\n\nआज रात पूछें: {{2}}\n\n"
-                     "2 मिनट का अभ्यास (जवाब भेजें): {{3}}\n\n{{4}}\n\nये मैसेज बंद करने के लिए PRACTICE OFF भेजें।",
-                     ["रिया", "रिया (गणित): 3/4, 2/3 से बड़ा क्यों है?", "1. गणित: 0.5 और 0.45 में कौन बड़ा है? क्यों?",
-                      "होमवर्क में अटके हैं? फोटो या वॉइस नोट भेजकर पूछें।"]),
+          # nightly_practice (one child), nightly_practice_2 and _3 (a line per child). The body must not start or end
+          # with a {{n}}; the values come from nightlyParams (practice.ts).
+          TEXT = {
+              "en": {"head": "Today's practice for {{1}}, from papers checked so far.", "ask": "Ask tonight:",
+                     "fix": "2-minute fix (reply with the answers):", "off": "Reply PRACTICE OFF to stop these messages.",
+                     "names": ["Riya", "Aarav", "Sia"], "q": "{c} (Maths): Why is 3/4 bigger than 2/3?",
+                     "p": "{c}: {n}. Maths: Which is bigger, 0.5 or 0.45? Why?",
+                     "x": "Stuck on homework? Send a photo or a voice note and ask."},
+              "mr": {"head": "आतापर्यंत तपासलेल्या पेपरमधून {{1}} साठी आजचा सराव.", "ask": "आज रात्री विचारा:",
+                     "fix": "2 मिनिटांचा सराव (उत्तरे पाठवा):", "off": "हे मेसेज थांबवण्यासाठी PRACTICE OFF असे पाठवा.",
+                     "names": ["रिया", "आरव", "सिया"], "q": "{c} (गणित): 3/4 हे 2/3 पेक्षा मोठे का आहे?",
+                     "p": "{c}: {n}. गणित: 0.5 आणि 0.45 यांपैकी मोठी संख्या कोणती? का?",
+                     "x": "गृहपाठात अडलात? फोटो किंवा व्हॉइस नोट पाठवून विचारा."},
+              "hi": {"head": "अब तक जाँचे गए पेपरों से {{1}} के लिए आज का अभ्यास।", "ask": "आज रात पूछें:",
+                     "fix": "2 मिनट का अभ्यास (जवाब भेजें):", "off": "ये मैसेज बंद करने के लिए PRACTICE OFF भेजें।",
+                     "names": ["रिया", "आरव", "सिया"], "q": "{c} (गणित): 3/4, 2/3 से बड़ा क्यों है?",
+                     "p": "{c}: {n}. गणित: 0.5 और 0.45 में कौन बड़ा है? क्यों?",
+                     "x": "होमवर्क में अटके हैं? फोटो या वॉइस नोट भेजकर पूछें।"},
           }
+
+          def template(lang, kids):
+              t = TEXT[lang]
+              if kids == 1:
+                  body = (f"{t['head']}\n\n{t['ask']} {{{{2}}}}\n\n{t['fix']} {{{{3}}}}\n\n{{{{4}}}}\n\n{t['off']}")
+                  c = t["names"][0]
+                  return "nightly_practice", body, [c, t["q"].format(c=c), t["p"].format(c=c, n=1).split(": ", 1)[1], t["x"]]
+              asks = "\n".join(f"{{{{{2 + i}}}}}" for i in range(kids))
+              fixes = "\n".join(f"{{{{{2 + kids + i}}}}}" for i in range(kids))
+              body = (f"{t['head']}\n\n{t['ask']}\n{asks}\n\n{t['fix']}\n{fixes}\n\n{{{{{2 + 2 * kids}}}}}\n\n{t['off']}")
+              names = t["names"][:kids]
+              sample = [", ".join(names)] + [t["q"].format(c=c) for c in names] + \
+                       [t["p"].format(c=c, n=i + 1) for i, c in enumerate(names)] + [t["x"]]
+              return f"nightly_practice_{kids}", body, sample
 
           if action == "submit":
               failed = False
-              for lang, (body, sample) in BODIES.items():
-                  code, out = call(g, {"name": "nightly_practice", "language": lang, "category": "UTILITY",
-                                       "components": [{"type": "BODY", "text": body, "example": {"body_text": [sample]}}]})
-                  if code < 300:
-                      print(f"{lang}: submitted, status {out.get('status')} (id {out.get('id')})")
-                  else:
-                      e = out.get("error", {})
-                      print(f"::error::{lang}: Meta refused it (HTTP {code}): {e.get('error_user_msg') or e.get('message')} {e.get('code')}")
-                      failed = True
+              for kids in (1, 2, 3):
+                  for lang in TEXT:
+                      name, body, sample = template(lang, kids)
+                      code, out = call(g, {"name": name, "language": lang, "category": "UTILITY",
+                                           "components": [{"type": "BODY", "text": body, "example": {"body_text": [sample]}}]})
+                      if code < 300:
+                          print(f"{name} {lang}: submitted, status {out.get('status')} (id {out.get('id')})")
+                      else:
+                          e = out.get("error", {})
+                          print(f"::error::{name} {lang}: Meta refused it (HTTP {code}): {e.get('error_user_msg') or e.get('message')} {e.get('code')}")
+                          failed = True
               if failed:
                   sys.exit(1)
 
-          code, out = call(f"{g}?name=nightly_practice&fields=name,language,status,category,rejected_reason")
+          code, out = call(f"{g}?name=nightly_practice&fields=name,language,status,category,rejected_reason&limit=50")
           if code >= 300:
               e = out.get("error", {})
               sys.exit(f"::error::Could not read the templates (HTTP {code}): {e.get('message')} {e.get('code')}")
@@ -76,4 +97,4 @@ jobs:
               print("No nightly_practice template yet. Run this workflow with action = submit.")
           for t in rows:
               reason = t.get("rejected_reason")
-              print(f"{t['language']}: {t['status']} · {t.get('category')}" + (f" · rejected: {reason}" if reason and reason != "NONE" else ""))
+              print(f"{t['name']} {t['language']}: {t['status']} · {t.get('category')}" + (f" · rejected: {reason}" if reason and reason != "NONE" else ""))
