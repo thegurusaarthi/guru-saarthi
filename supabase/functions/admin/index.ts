@@ -50,7 +50,7 @@ Deno.serve(async (req) => {
   } catch (e) {
     if (
       e instanceof AdminError || e instanceof AuthError || e instanceof SiteError || e instanceof ConfigError ||
-      e instanceof MessagesError
+      e instanceof MessagesError || e instanceof DataError || e instanceof OpsError
     ) {
       return new Response(JSON.stringify({ error: e.message }), { status: e.status, headers: h });
     }
