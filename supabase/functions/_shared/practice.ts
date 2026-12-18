@@ -775,8 +775,8 @@ export function nightlyParams(lang: Lang, children: ChildNight[], sunday: boolea
     }
     if (sunday && c.miniTestReady) extra.push(t(lang, "nightly_minitest", { child: c.child }));
   }
-  if (kids.some((c) => c.homework)) extra.push(t(lang, "nightly_homework"));
-  const last = one(extra.join(" ")).slice(0, 900);
+  // No homework-help nudge here: the template must stay a plain account update (Meta's Utility category).
+  const last = (extra.length ? one(extra.join(" ")) : t(lang, "nightly_no_notes")).slice(0, 900);
   if (kids.length >= 2 && kids.length <= TEMPLATE_CHILDREN_MAX) {
     // A line for each child; a child with nothing in that part says so.
     const none = (c: ChildNight) => t(lang, "nightly_none", { child: c.child });

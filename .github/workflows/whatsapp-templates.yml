@@ -1,9 +1,9 @@
 name: WhatsApp templates
-# Submits the 9 pm practice templates to Meta for approval (Utility; English, Marathi, Hindi): nightly_practice for
-# one child, nightly_practice_2 and nightly_practice_3 with a line per child. Or
+# Submits the 9 pm practice templates to Meta for approval (Utility; English, Marathi, Hindi): practice_update for
+# one child, practice_update_2 and practice_update_3 with a line per child. Or
 # shows the status of the ones already submitted. Run by hand: Actions → WhatsApp templates → Run workflow.
 # Uses the WHATSAPP_TOKEN secret and the WhatsApp Business Account ID (variable WHATSAPP_WABA_ID).
-# When all three are APPROVED: add the variable WA_TEMPLATE_NIGHTLY = nightly_practice and run "Deploy to Supabase".
+# When all three are APPROVED: add the variable WA_TEMPLATE_NIGHTLY = practice_update and run "Deploy to Supabase".
 on:
   workflow_dispatch:
     inputs:
@@ -38,39 +38,44 @@ jobs:
               except urllib.error.HTTPError as e:
                   return e.code, json.load(e)
 
-          # nightly_practice (one child), nightly_practice_2 and _3 (a line per child). The body must not start or end
+          # practice_update (one child), practice_update_2 and _3 (a line per child). The body must not start or end
           # with a {{n}}; the values come from nightlyParams (practice.ts).
+          # Utility (Meta): a plain update from the parent's own plan, no promotion. The last line has a fixed label.
+          BASE = "practice_update"
           TEXT = {
-              "en": {"head": "Today's practice for {{1}}, from papers checked so far.", "ask": "Ask tonight:",
-                     "fix": "2-minute fix (reply with the answers):", "off": "Reply PRACTICE OFF to stop these messages.",
+              "en": {"head": "As part of your Flairbary plan, here is tonight's practice for {{1}}, from the papers checked so far.",
+                     "ask": "Ask tonight:", "fix": "2-minute fix (reply with the answers):", "notes": "Notes:",
+                     "off": "Reply PRACTICE OFF to stop these practice messages.",
                      "names": ["Riya", "Aarav", "Sia"], "q": "{c} (Maths): Why is 3/4 bigger than 2/3?",
                      "p": "{c}: {n}. Maths: Which is bigger, 0.5 or 0.45? Why?",
-                     "x": "Stuck on homework? Send a photo or a voice note and ask."},
-              "mr": {"head": "आतापर्यंत तपासलेल्या पेपरमधून {{1}} साठी आजचा सराव.", "ask": "आज रात्री विचारा:",
-                     "fix": "2 मिनिटांचा सराव (उत्तरे पाठवा):", "off": "हे मेसेज थांबवण्यासाठी PRACTICE OFF असे पाठवा.",
+                     "x": "Maths test on Tue, 22 Dec: tonight, revise Fractions."},
+              "mr": {"head": "तुमच्या Flairbary प्लॅननुसार, आतापर्यंत तपासलेल्या पेपरमधून {{1}} साठी आजचा सराव.",
+                     "ask": "आज रात्री विचारा:", "fix": "2 मिनिटांचा सराव (उत्तरे पाठवा):", "notes": "नोंद:",
+                     "off": "हा सराव थांबवण्यासाठी PRACTICE OFF असे पाठवा.",
                      "names": ["रिया", "आरव", "सिया"], "q": "{c} (गणित): 3/4 हे 2/3 पेक्षा मोठे का आहे?",
                      "p": "{c}: {n}. गणित: 0.5 आणि 0.45 यांपैकी मोठी संख्या कोणती? का?",
-                     "x": "गृहपाठात अडलात? फोटो किंवा व्हॉइस नोट पाठवून विचारा."},
-              "hi": {"head": "अब तक जाँचे गए पेपरों से {{1}} के लिए आज का अभ्यास।", "ask": "आज रात पूछें:",
-                     "fix": "2 मिनट का अभ्यास (जवाब भेजें):", "off": "ये मैसेज बंद करने के लिए PRACTICE OFF भेजें।",
+                     "x": "22 डिसेंबर रोजी गणिताची चाचणी: आज रात्री अपूर्णांकांची उजळणी करा."},
+              "hi": {"head": "आपके Flairbary प्लान के अनुसार, अब तक जाँचे गए पेपरों से {{1}} के लिए आज का अभ्यास।",
+                     "ask": "आज रात पूछें:", "fix": "2 मिनट का अभ्यास (जवाब भेजें):", "notes": "नोट:",
+                     "off": "यह अभ्यास बंद करने के लिए PRACTICE OFF भेजें।",
                      "names": ["रिया", "आरव", "सिया"], "q": "{c} (गणित): 3/4, 2/3 से बड़ा क्यों है?",
                      "p": "{c}: {n}. गणित: 0.5 और 0.45 में कौन बड़ा है? क्यों?",
-                     "x": "होमवर्क में अटके हैं? फोटो या वॉइस नोट भेजकर पूछें।"},
+                     "x": "22 दिसंबर को गणित का टेस्ट: आज रात भिन्न दोहराएँ।"},
           }
 
           def template(lang, kids):
               t = TEXT[lang]
               if kids == 1:
-                  body = (f"{t['head']}\n\n{t['ask']} {{{{2}}}}\n\n{t['fix']} {{{{3}}}}\n\n{{{{4}}}}\n\n{t['off']}")
+                  body = (f"{t['head']}\n\n{t['ask']} {{{{2}}}}\n\n{t['fix']} {{{{3}}}}\n\n{t['notes']} {{{{4}}}}\n\n{t['off']}")
                   c = t["names"][0]
-                  return "nightly_practice", body, [c, t["q"].format(c=c), t["p"].format(c=c, n=1).split(": ", 1)[1], t["x"]]
+                  return BASE, body, [c, t["q"].format(c=c), t["p"].format(c=c, n=1).split(": ", 1)[1], t["x"]]
               asks = "\n".join(f"{{{{{2 + i}}}}}" for i in range(kids))
               fixes = "\n".join(f"{{{{{2 + kids + i}}}}}" for i in range(kids))
-              body = (f"{t['head']}\n\n{t['ask']}\n{asks}\n\n{t['fix']}\n{fixes}\n\n{{{{{2 + 2 * kids}}}}}\n\n{t['off']}")
+              body = (f"{t['head']}\n\n{t['ask']}\n{asks}\n\n{t['fix']}\n{fixes}\n\n{t['notes']} {{{{{2 + 2 * kids}}}}}\n\n{t['off']}")
               names = t["names"][:kids]
               sample = [", ".join(names)] + [t["q"].format(c=c) for c in names] + \
                        [t["p"].format(c=c, n=i + 1) for i, c in enumerate(names)] + [t["x"]]
-              return f"nightly_practice_{kids}", body, sample
+              return f"{BASE}_{kids}", body, sample
 
           if action == "submit":
               failed = False
@@ -88,13 +93,13 @@ jobs:
               if failed:
                   sys.exit(1)
 
-          code, out = call(f"{g}?name=nightly_practice&fields=name,language,status,category,rejected_reason&limit=50")
+          code, out = call(f"{g}?name={BASE}&fields=name,language,status,category,rejected_reason&limit=50")
           if code >= 300:
               e = out.get("error", {})
               sys.exit(f"::error::Could not read the templates (HTTP {code}): {e.get('message')} {e.get('code')}")
           rows = out.get("data", [])
           if not rows:
-              print("No nightly_practice template yet. Run this workflow with action = submit.")
+              print(f"No {BASE} template yet. Run this workflow with action = submit.")
           for t in rows:
               reason = t.get("rejected_reason")
               print(f"{t['name']} {t['language']}: {t['status']} · {t.get('category')}" + (f" · rejected: {reason}" if reason and reason != "NONE" else ""))

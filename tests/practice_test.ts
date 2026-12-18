@@ -387,6 +387,8 @@ Deno.test("Sunday message adds what improved and the mini-test; countdown before
   assertEquals(params.length, 4);
   assert(params.every((p) => !p.includes("\n")));
   assertEquals(nightlyTemplateName("nightly_practice", params), "nightly_practice");
+  // The homework nudge stays out of the template (it would make Meta call it Marketing).
+  assertEquals(params[3], "Nothing else today.");
 
   // Two or three children: a line each (nightly_practice_2 / _3); a child with nothing there says so.
   const kid = (child: string, ask: boolean) => ({
@@ -405,7 +407,7 @@ Deno.test("Sunday message adds what improved and the mini-test; countdown before
     "Aarav: nothing new tonight.",
     "Riya: 1. Science: P for Riya",
     "Aarav: 2. Science: P for Aarav",
-    "–",
+    "Nothing else today.",
   ]);
   assertEquals(nightlyTemplateName("nightly_practice", two), "nightly_practice_2");
   const three = nightlyParams("mr", [kid("Riya", true), kid("Aarav", true), kid("Sia", true)], false);
