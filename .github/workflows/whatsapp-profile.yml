@@ -3,15 +3,16 @@ name: WhatsApp profile
 # and the chat's conversation starters and / commands, or shows what is set now.
 # Run by hand: Actions → WhatsApp profile → Run workflow. Uses the WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID secrets.
 # The picture is .github/whatsapp/profile.png (the website logo, 640×640). The display name "Flairbary" is changed
-# only in WhatsApp Manager, because Meta reviews it.
+# only in WhatsApp Manager, because Meta reviews it. "details" sets Business details (India: legal name, type,
+# customer care and grievance officer), shown in WhatsApp to +91 numbers.
 on:
   workflow_dispatch:
     inputs:
       action:
-        description: "show (what is set now) or apply (set everything below)"
+        description: "show (what is set now), apply (profile, picture, starters, commands) or details (Business details)"
         default: show
         type: choice
-        options: [show, apply]
+        options: [show, apply, details]
 jobs:
   profile:
     runs-on: ubuntu-latest
@@ -70,6 +71,14 @@ jobs:
               ("dashboard", "Teachers: open your class dashboard"),
           ]
 
+          # Business details (India compliance info). Empty values are left out.
+          DETAILS = {
+              "entity_name": "Flairbary Industries Pvt. Ltd.",
+              "entity_type": "PRIVATE_COMPANY",
+              "customer_care_details": {"email": "help@flairbary.in", "mobile_number": "+918850995961"},
+              "grievance_officer_details": {"name": "Amit Pawar", "mobile_number": "+919820543299"},
+          }
+
           def show():
               code, out = call(f"{G}/{phone}?fields=verified_name,name_status,display_phone_number,quality_rating")
               print("Number:", out if code >= 300 else
@@ -82,10 +91,19 @@ jobs:
                       print(f"{k}: {v}")
               code, out = call(f"{G}/{phone}?fields=conversational_automation")
               print("Starters and commands:", json.dumps(out.get("conversational_automation", out), ensure_ascii=False))
+              code, out = call(f"{G}/{phone}/business_compliance_info")
+              print("Business details:", json.dumps(out.get("data", out), ensure_ascii=False))
 
           if action == "show":
               show()
               sys.exit(0)
+
+          if action == "details":
+              code, out = call(f"{G}/{phone}/business_compliance_info", {"messaging_product": "whatsapp", **DETAILS})
+              print("Business details set." if code < 300 else f"::error::Meta refused the business details: {err(out)}")
+              print()
+              show()
+              sys.exit(0 if code < 300 else 1)
 
           failed = False
           # 1. Upload the picture (Meta's resumable upload needs the app's id, read from the token if not given).
