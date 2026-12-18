@@ -1,6 +1,7 @@
 // Account API for website/login.html and website/app.html (through flairbary.in/api/account):
 // POST {s: session token, action, ...}. See _shared/account_api.ts.
 
+import { liveBundle } from "../_shared/site_edit.ts";
 import { accountAction, loginLinkFor } from "../_shared/account_api.ts";
 import { services } from "../_shared/env.ts";
 import { outlineFn } from "../_shared/lessonplan.ts";
@@ -61,6 +62,7 @@ Deno.serve(async (req) => {
       siteUrl: s.siteUrl,
       apiBase: s.apiBase,
       fileLink: s.fileLink,
+      siteLive: () => liveBundle(s.db),
       syllabus: async (board, standard, subject) => {
         const cached = await papers.cachedTopics(board, standard, subject);
         if (cached) return cached;

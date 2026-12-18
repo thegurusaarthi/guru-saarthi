@@ -2,7 +2,7 @@
 // (trials, dashboard_tokens kind 'class', and reads of the trial teacher's students, papers, copies and scans).
 
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
-import type { AdminStore, AdminUser } from "./admin_auth.ts";
+import type { AdminStore, AdminUser, SessionLevel } from "./admin_auth.ts";
 import type { ScanSession } from "./scan.ts";
 import type { ClassScope, CopyRow, PaperRow, Trial, TrialStore } from "./trials.ts";
 
@@ -11,7 +11,8 @@ function must<T>(r: { data: T; error: { message: string } | null }): T {
   return r.data;
 }
 
-const ADMIN_COLS = "id, email, name, password_hash, disabled, failed_count, locked_until, last_login_at, created_at";
+const ADMIN_COLS =
+  "id, email, name, password_hash, disabled, failed_count, locked_until, last_login_at, created_at, totp_secret, totp_pending, totp_enabled_at, totp_last_step, recovery_hashes";
 
 export class SupabaseAdmins implements AdminStore {
   constructor(private db: SupabaseClient) {}
@@ -33,15 +34,34 @@ export class SupabaseAdmins implements AdminStore {
   async update(id: string, patch: Partial<AdminUser>) {
     must(await this.db.from("admin_users").update(patch).eq("id", id));
   }
-  async saveSession(tokenHash: string, adminId: string, expiresAt: string) {
+  async saveSession(tokenHash: string, adminId: string, expiresAt: string, level: SessionLevel = "full") {
     must(
-      await this.db.from("admin_sessions").insert({ token_hash: tokenHash, admin_id: adminId, expires_at: expiresAt }),
+      await this.db.from("admin_sessions").insert({
+        token_hash: tokenHash,
+        admin_id: adminId,
+        expires_at: expiresAt,
+        level,
+      }),
     );
   }
   async findSession(tokenHash: string) {
     return must(
-      await this.db.from("admin_sessions").select("admin_id, expires_at").eq("token_hash", tokenHash).maybeSingle(),
+      await this.db.from("admin_sessions").select("admin_id, expires_at, level").eq("token_hash", tokenHash)
+        .maybeSingle(),
+    ) as { admin_id: string; expires_at: string; level: SessionLevel } | null;
+  }
+  async saveDevice(tokenHash: string, adminId: string, expiresAt: string) {
+    must(
+      await this.db.from("admin_devices").insert({ token_hash: tokenHash, admin_id: adminId, expires_at: expiresAt }),
+    );
+  }
+  async findDevice(tokenHash: string) {
+    return must(
+      await this.db.from("admin_devices").select("admin_id, expires_at").eq("token_hash", tokenHash).maybeSingle(),
     ) as { admin_id: string; expires_at: string } | null;
+  }
+  async dropDevicesOf(adminId: string) {
+    must(await this.db.from("admin_devices").delete().eq("admin_id", adminId));
   }
   async dropSession(tokenHash: string) {
     must(await this.db.from("admin_sessions").delete().eq("token_hash", tokenHash));

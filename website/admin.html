@@ -74,6 +74,27 @@
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--sea); color: #fff; padding: 9px 18px; border-radius: 999px; font-weight: 600; z-index: 9; }
   .toast.bad { background: #a32121; }
   code { background: var(--foam); padding: 1px 6px; border-radius: 6px; }
+  /* ---------- sections and side menu ---------- */
+  .shell { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 22px; align-items: start; }
+  .side { position: sticky; top: 14px; display: grid; gap: 2px; background: #fff; border-radius: 18px; padding: 10px; box-shadow: 0 14px 30px -26px rgba(8,49,63,.6); }
+  .side a { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 10px; color: var(--sea); text-decoration: none; font-weight: 600; font-size: 15px; }
+  .side a:hover { background: var(--foam); }
+  .side a[aria-current="page"] { background: var(--sea); color: #fff; }
+  .side .grp { font-size: 12px; color: var(--muted); padding: 10px 12px 2px; font-weight: 700; }
+  .side .count { margin-left: auto; background: var(--redpen); color: #fff; border-radius: 999px; font-size: 12px; padding: 0 7px; }
+  .sec > h1 { font: 800 28px var(--display); margin: 0 0 4px; }
+  .sec > .lead, .lead { color: var(--muted); margin: 0 0 16px; max-width: 760px; }
+  @media (max-width: 900px) { .shell { grid-template-columns: 1fr; } .side { position: static; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } .side .grp { grid-column: 1 / -1; } }
+  /* ---------- sign-in steps ---------- */
+  .qr { width: 220px; height: 220px; margin: 0 auto; background: #fff; padding: 8px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--line); }
+  .qr svg { width: 100%; height: 100%; display: block; }
+  .code-in { font: 700 28px/1 var(--display) !important; letter-spacing: .3em; text-align: center; }
+  .secret { font: 600 15px ui-monospace, monospace; word-break: break-all; background: var(--foam); padding: 8px 10px; border-radius: 10px; }
+  .codes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; font: 600 16px ui-monospace, monospace; background: #fff6df; padding: 14px; border-radius: 14px; }
+  .check { display: flex !important; gap: 8px; align-items: center; font-weight: 400 !important; }
+  .pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--foam); }
+  input[type=color] { width: 52px; height: 36px; padding: 2px 4px; cursor: pointer; }
+  pre.json { white-space: pre-wrap; word-break: break-word; font-size: 12.5px; background: var(--foam); padding: 8px 10px; border-radius: 10px; max-height: 260px; overflow: auto; margin: 6px 0 0; }
 </style>
 </head>
 <body>
@@ -91,10 +112,70 @@
     <button class="btn" type="submit">Sign in</button>
     <p id="loginText" class="muted" role="status"></p>
   </form>
+  <form id="codeForm" class="loginForm" hidden autocomplete="off">
+    <label>6-digit code from your authenticator app<input name="code" class="code-in" inputmode="numeric" autocomplete="one-time-code" maxlength="16" required></label>
+    <label class="check"><input type="checkbox" name="trust"> Don't ask on this device for 30 days</label>
+    <button class="btn" type="submit">Continue</button>
+    <p class="muted" style="margin:0;font-size:14px">Lost your phone? Type one of your recovery codes instead.</p>
+    <p id="codeText" class="muted" role="status"></p>
+  </form>
+  <div id="setupBox" class="loginForm" hidden></div>
 </section>
 
 <main class="wrap" id="app" hidden>
-  <div class="card"><h2>Overview</h2><div class="stats" id="stats"></div></div>
+<div class="shell">
+  <nav class="side" id="side" aria-label="Admin sections">
+    <a href="#/home" data-sec="home">Home</a>
+    <div class="grp">People</div>
+    <a href="#/people" data-sec="people">Find and change anyone</a>
+    <a href="#/trials" data-sec="trials">Free trials</a>
+    <a href="#/parents" data-sec="parents">Parents' requests</a>
+    <a href="#/staff" data-sec="staff">Staff and tickets</a>
+    <a href="#/practice" data-sec="practice">Practice papers</a>
+    <a href="#/view" data-sec="view">Open as a user</a>
+    <div class="grp">Website and app</div>
+    <a href="#/website" data-sec="website">Edit the website</a>
+    <a href="#/look" data-sec="look">Look and banners</a>
+    <a href="#/words" data-sec="words">Words everywhere</a>
+    <div class="grp">Business</div>
+    <a href="#/settings" data-sec="settings">Prices, limits and switches</a>
+    <a href="#/messages" data-sec="messages">WhatsApp messages</a>
+    <div class="grp">Behind the scenes</div>
+    <a href="#/data" data-sec="data">All data</a>
+    <a href="#/ops" data-sec="ops">Jobs, copies and messages</a>
+    <a href="#/log" data-sec="log">Activity log</a>
+    <a href="#/security" data-sec="security">Admins and security</a>
+  </nav>
+  <div class="secs">
+    <section class="sec" data-sec="home" hidden>
+      <h1>Home</h1><p class="lead">Flairbary at a glance.</p>
+      <div class="card"><h2>Overview</h2><div class="stats" id="stats"></div></div>
+      <div class="card"><h2>Recent changes <a href="#/log" style="font:600 14px var(--body);margin-left:8px">See all</a></h2><div id="recent" class="muted"></div></div>
+    </section>
+    <section class="sec" data-sec="people" hidden>
+      <h1>Find and change anyone</h1><p class="lead">Teachers, parents, students, schools and colleges: their details, plans and links.</p>
+      <div class="grid">
+        <div>
+      <div class="card">
+        <h2>Find someone</h2>
+        <input class="search" id="q" type="search" placeholder="Phone number, name, child's name or school" autocomplete="off" aria-label="Search">
+        <div class="results" id="results"></div>
+      </div>
+      <div class="card">
+        <h2>Add a school or college</h2>
+        <div class="form" id="newInst">
+          <label>Kind<select name="kind"><option value="school">School</option><option value="jr_college">Junior college</option><option value="degree">Degree college</option></select></label>
+          <label>Name<input name="name" placeholder="Sunrise High School"></label>
+          <label>Town<input name="town" placeholder="Chembur"></label>
+          <label>Principal's WhatsApp<input name="admin_wa" placeholder="98XXXXXXXX" inputmode="tel"></label>
+          <button class="btn" data-do="add_institution">Add</button>
+        </div>
+      </div>
+        </div>
+        <div id="detail"><div class="card muted">Search for a teacher, parent or school to see and change their details.</div></div>
+      </div>
+    </section>
+    <section class="sec" data-sec="trials" hidden>
   <div class="card" id="trials">
     <h2>Free trials</h2>
     <p class="muted">Everything is switched on for the trial, at no charge: a class gets Teacher Pro, Paper Maker, the Lesson planner, staff access and a private class page link; a school or college gets every feature for all its standards and staff access; a parent gets the Complete plan for each child. Every family of a trial class or school also gets the Complete plan until the trial ends (families who join during the trial too). Copies are checked straight away.</p>
@@ -117,40 +198,48 @@
     <div id="trialNew"></div>
     <div id="trialList" class="muted" style="margin-top:14px"></div>
   </div>
-  <div class="card" id="practiceCard">
-    <h2>Practice papers to check</h2>
-    <p class="muted">A new practice paper reaches families only after an admin checks its questions and answer key. Families who asked for it get it the moment you approve. Fix any mark or point first; one wrong key would repeat for every family.</p>
-    <div id="practiceBox" class="muted">Loading…</div>
-  </div>
-  <div class="card" id="staffCard">
-    <h2>Staff access and tickets</h2>
-    <p class="muted">Schools and classes pay ₹49 a year for each staff member. Activate after payment. Subject changes come in as tickets.</p>
-    <div id="staffBox" class="muted">Loading…</div>
-  </div>
+    </section>
+    <section class="sec" data-sec="parents" hidden>
   <div class="card" id="parentsCard">
     <h2>Parents on the website</h2>
     <p class="muted">Parents who signed up themselves. Check link requests with the class before approving: the parent's plan then covers that class's copies, and no commission goes to the class for it.</p>
     <div id="parentsBox" class="muted">Loading…</div>
   </div>
-  <div class="grid">
-    <div>
-      <div class="card">
-        <h2>Find someone</h2>
-        <input class="search" id="q" type="search" placeholder="Phone number, name, child's name or school" autocomplete="off" aria-label="Search">
-        <div class="results" id="results"></div>
-      </div>
-      <div class="card" id="drive"></div>
-      <div class="card">
-        <h2>Add a school or college</h2>
-        <div class="form" id="newInst">
-          <label>Kind<select name="kind"><option value="school">School</option><option value="jr_college">Junior college</option><option value="degree">Degree college</option></select></label>
-          <label>Name<input name="name" placeholder="Sunrise High School"></label>
-          <label>Town<input name="town" placeholder="Chembur"></label>
-          <label>Principal's WhatsApp<input name="admin_wa" placeholder="98XXXXXXXX" inputmode="tel"></label>
-          <button class="btn" data-do="add_institution">Add</button>
-        </div>
-      </div>
-      <div class="card" id="admins"><h2>Admins</h2><div id="adminList" class="muted"></div>
+    </section>
+    <section class="sec" data-sec="staff" hidden>
+  <div class="card" id="staffCard">
+    <h2>Staff access and tickets</h2>
+    <p class="muted">Schools and classes pay ₹49 a year for each staff member. Activate after payment. Subject changes come in as tickets.</p>
+    <div id="staffBox" class="muted">Loading…</div>
+  </div>
+    </section>
+    <section class="sec" data-sec="practice" hidden>
+  <div class="card" id="practiceCard">
+    <h2>Practice papers to check</h2>
+    <p class="muted">A new practice paper reaches families only after an admin checks its questions and answer key. Families who asked for it get it the moment you approve. Fix any mark or point first; one wrong key would repeat for every family.</p>
+    <div id="practiceBox" class="muted">Loading…</div>
+  </div>
+    </section>
+    <section class="sec" data-sec="view" hidden><div id="sec-view"></div></section>
+    <section class="sec" data-sec="website" hidden><div id="sec-website"></div></section>
+    <section class="sec" data-sec="look" hidden><div id="sec-look"></div></section>
+    <section class="sec" data-sec="words" hidden><div id="sec-words"></div></section>
+    <section class="sec" data-sec="settings" hidden><div id="sec-settings"></div></section>
+    <section class="sec" data-sec="messages" hidden><div id="sec-messages"></div></section>
+    <section class="sec" data-sec="data" hidden><div id="sec-data"></div></section>
+    <section class="sec" data-sec="ops" hidden><div id="sec-ops"></div></section>
+    <section class="sec" data-sec="log" hidden>
+      <h1>Activity log</h1><p class="lead">Everything every admin did, newest first: sign-ins, edits (with what was there before), plans, trials and publishing.</p>
+      <div class="card"><div class="row" id="logFilters">
+        <input type="search" name="q" placeholder="Action or target, e.g. grant_plan or teacher:" aria-label="Filter" style="flex:1 1 260px">
+        <select name="admin" aria-label="Admin"><option value="">Every admin</option></select>
+        <button class="btn alt" data-log="go">Show</button></div>
+        <div id="logBox" class="muted" style="margin-top:12px">Loading…</div></div>
+    </section>
+    <section class="sec" data-sec="security" hidden>
+      <h1>Admins and security</h1><p class="lead">Who can sign in here, your authenticator and recovery codes, and Google Drive.</p>
+      <div class="card" id="security"></div>
+  <div class="card" id="admins"><h2>Admins</h2><div id="adminList" class="muted"></div>
         <h3>Add an admin</h3>
         <div class="form" id="newAdmin">
           <label>Name<input name="name" maxlength="60"></label>
@@ -165,11 +254,12 @@
           <button class="btn alt" data-do="password">Change</button>
         </div>
       </div>
-      <div class="card"><h2>Recent changes</h2><div id="recent" class="muted"></div></div>
-    </div>
-    <div id="detail"><div class="card muted">Search for a teacher, parent or school to see and change their details.</div></div>
+      <div class="card" id="drive"></div>
+    </section>
   </div>
+</div>
 </main>
 <script src="admin.js"></script>
+<script src="admin-more.js"></script>
 </body>
 </html>

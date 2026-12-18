@@ -70,6 +70,8 @@ export interface AccountDeps extends TrialDeps {
   /** Network address of the person (for rate limits); empty when unknown. */
   ip: string;
   fileLink?: (fileId: string, name: string) => Promise<string>;
+  /** What admins published for the website (read by the Cloudflare worker). */
+  siteLive?: () => Promise<unknown>;
 }
 
 /** Class-page actions a signed-in teacher can use (the same as the trial class page). */
@@ -132,6 +134,9 @@ export async function accountAction(action: string, b: Record<string, unknown>, 
       return await forgotPassword(d.users, b, d.ip, d.now, d.sendMail, d.siteUrl);
     case "confirm_email":
       return await confirmEmail(d.users, String(b.c ?? ""), d.now);
+    // The website's published edits, look, banner and words (public: it's what every visitor sees anyway).
+    case "site_live":
+      return d.siteLive ? await d.siteLive() : { v: "0", pages: {} };
   }
 
   const token = String(b.s ?? "");

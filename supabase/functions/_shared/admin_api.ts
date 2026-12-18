@@ -11,11 +11,20 @@ import {
   changePassword,
   ensureBootstrapAdmin,
   login,
+  loginCode,
   logout,
+  newRecovery,
   resetAdminPassword,
+  resetAuthenticator,
   sessionAdmin,
+  sessionOf,
   setAdminDisabled,
+  signOutEverywhere,
+  totpConfirm,
+  totpStart,
 } from "./admin_auth.ts";
+import QRCode from "npm:qrcode@1.5.4";
+import { discardDrafts, publish, rollback, saveEdit, saveSetting, siteState } from "./site_edit.ts";
 import { PLANS, TESTS_ADDON } from "./billing.ts";
 import { activateSeats, cleanSubjects, seatState } from "./staff.ts";
 import { SupabaseStaff } from "./supabase_staff.ts";
@@ -76,6 +85,22 @@ async function withSeats<T extends { id: string }>(db: SupabaseClient, rows: T[]
   }));
 }
 
+interface LogRow {
+  id: number;
+  at: string;
+  action: string;
+  target: string | null;
+  details: unknown;
+  admin_user_id: string | null;
+}
+
+/** Changes the activity log can undo: the action name → how to put back what was there before. */
+type Undo = (details: Record<string, unknown>, d: AdminDeps, adminId: string) => Promise<void>;
+const UNDO: Record<string, Undo> = {};
+export const registerUndo = (action: string, fn: Undo) => {
+  UNDO[action] = fn;
+};
+
 async function log(db: SupabaseClient, adminId: string, action: string, target: string, details: unknown) {
   await db.from("admin_log").insert({ admin_user_id: adminId, action, target, details });
 }
@@ -85,8 +110,40 @@ export async function adminAction(token: string, action: string, b: Record<strin
 
   if (action === "login") {
     await ensureBootstrapAdmin(admins, d.bootstrap?.email, d.bootstrap?.password);
-    const out = await login(admins, b.email, b.password, now);
-    await log(db, out.admin.id, "login", `admin:${out.admin.id}`, null);
+    const out = await login(admins, b.email, b.password, now, b.device);
+    await log(
+      db,
+      out.admin.id,
+      "need_code" in out || "need_setup" in out ? "password_ok" : "login",
+      `admin:${out.admin.id}`,
+      {
+        device: !("need_code" in out) && !("need_setup" in out),
+      },
+    );
+    return out;
+  }
+  // The second step of signing in, and setting up the authenticator (the first time, or a new phone).
+  if (action === "login_code") {
+    const out = await loginCode(admins, token, b.code, b.trust, now);
+    await log(db, out.admin.id, "login", `admin:${out.admin.id}`, { trusted_device: Boolean(out.device) });
+    return out;
+  }
+  if (action === "totp_start" || action === "totp_confirm") {
+    const { user, level } = await sessionOf(admins, token, now);
+    if (level === "code") throw new AdminError(401, "signed out");
+    if (action === "totp_start") {
+      const t = await totpStart(admins, user);
+      const svg = await QRCode.toString(t.uri, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
+      return { ...t, qr_svg: svg, first_time: level === "setup", email: user.email };
+    }
+    const out = await totpConfirm(admins, token, b.code, now);
+    await log(
+      db,
+      user.id,
+      level === "setup" ? "authenticator_set_up" : "authenticator_changed",
+      `admin:${user.id}`,
+      null,
+    );
     return out;
   }
   const me = await sessionAdmin(admins, token, now);
@@ -444,6 +501,44 @@ export async function adminAction(token: string, action: string, b: Record<strin
     case "admins": {
       return { admins: (await admins.list()).map(adminView), me: me.id };
     }
+
+    // ---------- the activity log ----------
+    case "log_list": {
+      let q = db.from("admin_log").select("id, at, action, target, details, admin_user_id").order("id", {
+        ascending: false,
+      }).limit(100);
+      const f = text(b.q, 60)?.replace(/[%,()]/g, "");
+      if (f) q = q.or(`action.ilike.%${f}%,target.ilike.%${f}%`);
+      if (b.admin) q = q.eq("admin_user_id", id(b.admin, "admin"));
+      if (b.before && /^\d+$/.test(String(b.before))) q = q.lt("id", Number(b.before));
+      const rows = must(await q) as LogRow[];
+      const list = await admins.list();
+      const name = new Map(list.map((a) => [a.id, a.name || a.email]));
+      return {
+        admins: list.map((a) => ({ id: a.id, name: a.name, email: a.email })),
+        rows: rows.map((r) => ({
+          ...r,
+          admin: r.admin_user_id ? name.get(r.admin_user_id) ?? "" : "",
+          undo: Boolean(UNDO[r.action] && r.details && !(r.details as { undone_at?: string }).undone_at),
+        })),
+      };
+    }
+    case "log_undo": {
+      const row = must(
+        await db.from("admin_log").select("id, at, action, target, details, admin_user_id").eq("id", Number(b.id))
+          .maybeSingle(),
+      ) as LogRow | null;
+      const undo = row && UNDO[row.action];
+      if (!row || !undo || !row.details) throw new AdminError(400, "This change can't be undone here.");
+      const det = row.details as Record<string, unknown>;
+      if (det.undone_at) throw new AdminError(409, "Already undone.");
+      await undo(det, d, me.id);
+      must(
+        await db.from("admin_log").update({ details: { ...det, undone_at: now.toISOString(), undone_by: me.id } })
+          .eq("id", row.id),
+      );
+      return await done("undo", row.target ?? "", { log_id: row.id, action: row.action });
+    }
     case "admin_add": {
       const a = await addAdmin(admins, me, b);
       await log(db, me.id, "admin_add", `admin:${a.id}`, { email: a.email });
@@ -454,6 +549,57 @@ export async function adminAction(token: string, action: string, b: Record<strin
       const a = await setAdminDisabled(admins, me, id(b.id), action === "admin_disable");
       await log(db, me.id, action, `admin:${a.id}`, { email: a.email });
       return a;
+    }
+    // ---------- editing the website ----------
+    case "site_state":
+      return await siteState(db);
+    case "site_edit_save":
+      return await saveEdit(db, me.id, b, now);
+    case "site_setting_save":
+      return await saveSetting(db, me.id, b.key, b.value, now);
+    case "site_discard": {
+      const out = await discardDrafts(db, b.page);
+      await log(db, me.id, "site_discard", `site:${b.page ?? "all"}`, out);
+      return out;
+    }
+    case "site_publish": {
+      const prev = must(await db.from("site_releases").select("id").order("id", { ascending: false }).limit(1)) as {
+        id: number;
+      }[];
+      const out = await publish(db, me.id, b.note, now);
+      await log(db, me.id, "site_publish", `release:${out.release}`, { ...out, previous: prev[0]?.id ?? 0 });
+      return out;
+    }
+    case "site_rollback": {
+      const out = await rollback(db, me.id, b.release, now);
+      await log(db, me.id, "site_rollback", `release:${out.release}`, { to: Number(b.release), ...out });
+      return out;
+    }
+    case "site_upload": {
+      const ext = ({ "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" } as Record<
+        string,
+        string
+      >)[String(b.type ?? "")];
+      if (!ext) throw new AdminError(400, "Use a PNG, JPEG, WebP or GIF picture.");
+      const name = `${crypto.randomUUID()}.${ext}`;
+      const up = must(await db.storage.from("site").createSignedUploadUrl(`media/${name}`)) as { signedUrl: string };
+      return { url: up.signedUrl, src: `/media/${name}` };
+    }
+
+    // ---------- this admin's sign-in safety ----------
+    case "recovery_new": {
+      const out = await newRecovery(admins, me);
+      await log(db, me.id, "recovery_codes_new", `admin:${me.id}`, null);
+      return out;
+    }
+    case "signout_everywhere": {
+      await signOutEverywhere(admins, me, token, now);
+      return await done("signout_everywhere", `admin:${me.id}`, null);
+    }
+    case "admin_totp_reset": {
+      const out = await resetAuthenticator(admins, me, id(b.id));
+      await log(db, me.id, "admin_authenticator_reset", `admin:${out.id}`, { email: out.email });
+      return out;
     }
     case "admin_reset_password": {
       const target = id(b.id);
@@ -792,3 +938,8 @@ export async function driveStatus(d: AdminDeps) {
     kept,
   };
 }
+
+// Undoing a publish (from the activity log) puts back the release before it.
+registerUndo("site_publish", async (det, d, adminId) => {
+  await rollback(d.db, adminId, det.previous ?? 0, d.now);
+});

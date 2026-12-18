@@ -5,6 +5,7 @@
 // use neither Supabase's data allowance nor any paid service.
 
 import { verifyFileToken } from "../supabase/functions/_shared/files.ts";
+import { serveMedia, serveSite } from "./site.ts";
 
 interface Env {
   ASSETS: { fetch(req: Request): Promise<Response> };
@@ -76,10 +77,19 @@ async function api(req: Request, url: URL, env: Env): Promise<Response> {
 }
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname.startsWith("/api/")) return await api(req, url, env);
-    if (!url.pathname.startsWith("/files/")) return env.ASSETS.fetch(req);
+    if (url.pathname.startsWith("/media/")) return await serveMedia(req, env, url, ctx);
+    // Pages: what admins published (edits, look, banner, words, redirects, maintenance). Never fails the page.
+    if (!url.pathname.startsWith("/files/")) {
+      try {
+        return await serveSite(req, env, url);
+      } catch (e) {
+        console.error("site", e);
+        return env.ASSETS.fetch(req);
+      }
+    }
     const claim = await verifyFileToken(env.FILES_SIGNING_KEY ?? "", url.pathname.slice(7), new Date());
     if (!claim) {
       return page(

@@ -9,14 +9,19 @@ async function assertRejects(fn: () => Promise<unknown>, _cls?: unknown, text?: 
 import {
   addAdmin,
   AdminError,
-  type AdminStore,
-  type AdminUser,
   changePassword,
   ensureBootstrapAdmin,
   login,
+  loginCode,
+  newRecovery,
+  resetAuthenticator,
   sessionAdmin,
   setAdminDisabled,
+  totpConfirm,
+  totpStart,
 } from "../supabase/functions/_shared/admin_auth.ts";
+import { codeNow, MemAdmins, signedIn } from "./memory_admins.ts";
+import { codeAt } from "../supabase/functions/_shared/totp.ts";
 import { hashPassword, passwordProblem, verifyPassword } from "../supabase/functions/_shared/passwords.ts";
 import {
   classAction,
@@ -35,57 +40,6 @@ import { MemTrials } from "./memory_trials.ts";
 import type { LessonPlan } from "../supabase/functions/_shared/lessonplan.ts";
 
 const NOW = new Date("2026-12-13T10:00:00Z");
-
-class MemAdmins implements AdminStore {
-  users = new Map<string, AdminUser>();
-  sessions = new Map<string, { admin_id: string; expires_at: string }>();
-  settings = new Map<string, string>();
-  async byEmail(e: string) {
-    return [...this.users.values()].find((u) => u.email === e.toLowerCase()) ?? null;
-  }
-  async byId(id: string) {
-    return this.users.get(id) ?? null;
-  }
-  async list() {
-    return [...this.users.values()];
-  }
-  async create(a: { email: string; name: string | null; password_hash: string; created_by: string | null }) {
-    const u: AdminUser = {
-      id: crypto.randomUUID(),
-      email: a.email,
-      name: a.name,
-      password_hash: a.password_hash,
-      disabled: false,
-      failed_count: 0,
-      locked_until: null,
-      last_login_at: null,
-      created_at: NOW.toISOString(),
-    };
-    this.users.set(u.id, u);
-    return u;
-  }
-  async update(id: string, p: Partial<AdminUser>) {
-    Object.assign(this.users.get(id)!, p);
-  }
-  async saveSession(h: string, admin_id: string, expires_at: string) {
-    this.sessions.set(h, { admin_id, expires_at });
-  }
-  async findSession(h: string) {
-    return this.sessions.get(h) ?? null;
-  }
-  async dropSession(h: string) {
-    this.sessions.delete(h);
-  }
-  async dropSessionsOf(id: string) {
-    for (const [k, v] of this.sessions) if (v.admin_id === id) this.sessions.delete(k);
-  }
-  async getSetting(k: string) {
-    return this.settings.get(k) ?? null;
-  }
-  async setSetting(k: string, v: string) {
-    this.settings.set(k, v);
-  }
-}
 
 Deno.test("passwords: hash, verify, rules", async () => {
   const h = await hashPassword("correct horse battery", 2000);
@@ -111,8 +65,12 @@ Deno.test("admin sign-in: bootstrap from secrets, wrong passwords lock, sessions
   const ok = await login(s, " OWNER@flairbary.in ", "Lagoon-Konkan-41", NOW);
   assertEquals(ok.admin.email, "owner@flairbary.in");
   assert(!("password_hash" in ok.admin));
-  const me = await sessionAdmin(s, ok.session, NOW);
-  await assertRejects(() => sessionAdmin(s, ok.session, new Date(NOW.getTime() + 13 * 3600e3)), AdminError);
+  // First sign-in: the authenticator must be set up before anything else.
+  assert(ok.need_setup);
+  await assertRejects(() => sessionAdmin(s, ok.session, NOW), AdminError);
+  const tok = await signedIn(s, "owner@flairbary.in", "Lagoon-Konkan-41", NOW);
+  const me = await sessionAdmin(s, tok, NOW);
+  await assertRejects(() => sessionAdmin(s, tok, new Date(NOW.getTime() + 13 * 3600e3)), AdminError);
 
   // Five wrong passwords lock the account for 15 minutes, even for the right password.
   for (let i = 0; i < 4; i++) await assertRejects(() => login(s, "owner@flairbary.in", "bad", NOW), AdminError);
@@ -129,14 +87,77 @@ Deno.test("admin sign-in: bootstrap from secrets, wrong passwords lock, sessions
   await assertRejects(() => login(s, "staff@flairbary.in", "Sea-Breeze-2026", NOW), AdminError, "Wrong");
 
   // Changing the password keeps this session and ends the others.
-  const second = await login(s, "owner@flairbary.in", "Lagoon-Konkan-41", later);
-  await changePassword(s, me, { current: "Lagoon-Konkan-41", password: "Mangrove-Tide-77" }, ok.session, later);
-  await sessionAdmin(s, ok.session, later);
-  await assertRejects(() => sessionAdmin(s, second.session, later), AdminError);
+  const second = await signedIn(s, "owner@flairbary.in", "Lagoon-Konkan-41", later);
+  await changePassword(s, me, { current: "Lagoon-Konkan-41", password: "Mangrove-Tide-77" }, tok, later);
+  await sessionAdmin(s, tok, later);
+  await assertRejects(() => sessionAdmin(s, second, later), AdminError);
 
-  // Changing ADMIN_PASSWORD in GitHub resets the owner's password.
+  // Changing ADMIN_PASSWORD in GitHub resets the owner's password and authenticator.
   await ensureBootstrapAdmin(s, "owner@flairbary.in", "New-Secret-Pass-9");
-  await login(s, "owner@flairbary.in", "New-Secret-Pass-9", later);
+  assert((await login(s, "owner@flairbary.in", "New-Secret-Pass-9", later)).need_setup);
+});
+
+Deno.test("admin sign-in: the 6-digit code, recovery codes, trusted devices, resets", async () => {
+  // RFC 6238's own example: the secret "12345678901234567890" at 59 seconds gives 287082.
+  assertEquals(await codeAt("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", 1), "287082");
+
+  const s = new MemAdmins();
+  await ensureBootstrapAdmin(s, "owner@flairbary.in", "Lagoon-Konkan-41");
+  const first = await login(s, "owner@flairbary.in", "Lagoon-Konkan-41", NOW);
+  const owner = (await s.byEmail("owner@flairbary.in"))!;
+  const { secret, uri } = await totpStart(s, owner);
+  assert(uri.startsWith("otpauth://totp/") && uri.includes(secret));
+  await assertRejects(() => totpConfirm(s, first.session, "000000", NOW), AdminError, "isn't right");
+  const done = await totpConfirm(s, first.session, await codeNow(secret, NOW), NOW) as {
+    session: string;
+    recovery: string[];
+  };
+  assertEquals(done.recovery.length, 10);
+  await sessionAdmin(s, done.session, NOW);
+  await assertRejects(() => sessionAdmin(s, first.session, NOW), AdminError); // the setup session is gone
+
+  // Next sign-in asks for the code; a code works once; a wrong one counts towards the lock.
+  const t1 = new Date(NOW.getTime() + 60e3);
+  const step1 = await login(s, "owner@flairbary.in", "Lagoon-Konkan-41", t1);
+  assert(step1.need_code);
+  await assertRejects(() => sessionAdmin(s, step1.session, t1), AdminError);
+  await assertRejects(() => loginCode(s, step1.session, "123456", false, t1), AdminError, "isn't right");
+  const code = await codeNow(secret, t1);
+  const in1 = await loginCode(s, step1.session, code, true, t1);
+  await sessionAdmin(s, in1.session, t1);
+  assert(in1.device);
+  const step2 = await login(s, "owner@flairbary.in", "Lagoon-Konkan-41", t1);
+  await assertRejects(() => loginCode(s, step2.session, code, false, t1), AdminError); // same code again
+
+  // A trusted device skips the code for 30 days.
+  const trusted = await login(s, "owner@flairbary.in", "Lagoon-Konkan-41", t1, in1.device);
+  assert(!trusted.need_code && !trusted.need_setup);
+  await sessionAdmin(s, trusted.session, t1);
+  const t31 = new Date(t1.getTime() + 31 * 864e5);
+  assert((await login(s, "owner@flairbary.in", "Lagoon-Konkan-41", t31, in1.device)).need_code);
+
+  // A recovery code works once, in place of the 6-digit code.
+  const step3 = await login(s, "owner@flairbary.in", "Lagoon-Konkan-41", t31);
+  const rec = await loginCode(s, step3.session, done.recovery[0].toUpperCase(), false, t31);
+  assertEquals(rec.admin.recovery_left, 9);
+  const step4 = await login(s, "owner@flairbary.in", "Lagoon-Konkan-41", t31);
+  await assertRejects(() => loginCode(s, step4.session, done.recovery[0], false, t31), AdminError);
+  const fresh = await newRecovery(s, (await s.byId(owner.id))!);
+  assertEquals((await s.byId(owner.id))!.recovery_hashes!.length, 10);
+  assert(!fresh.recovery.includes(done.recovery[1]));
+
+  // Another admin lost their phone: the owner clears their authenticator; they set it up again.
+  const me = await sessionAdmin(s, rec.session, t31);
+  const staff = await addAdmin(s, me, { email: "staff@flairbary.in", password: "Sea-Breeze-2026" });
+  await signedIn(s, "staff@flairbary.in", "Sea-Breeze-2026", t31);
+  assert((await s.byId(staff.id))!.totp_secret);
+  await resetAuthenticator(s, me, staff.id);
+  assert((await login(s, "staff@flairbary.in", "Sea-Breeze-2026", t31)).need_setup);
+  await assertRejects(() => resetAuthenticator(s, me, me.id), AdminError);
+
+  // An admin signed in before the authenticator existed is sent to set it up.
+  await s.update(owner.id, { totp_secret: null });
+  await assertRejects(() => sessionAdmin(s, rec.session, t31), AdminError);
 });
 
 Deno.test("roll lists: lines, names, ranges", () => {

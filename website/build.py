@@ -23,6 +23,7 @@ B = BUSINESS
 
 
 from pages import layout, pages  # noqa: E402
+from editable import tag_page  # noqa: E402
 
 
 def page(title: str, body: str, description: str, name: str = "") -> str:
@@ -316,10 +317,10 @@ PAGES = {
 
 built = []
 for name, (title, body, desc) in PAGES.items():
-    (OUT / name).write_text(layout(B, name, title, body, desc), encoding="utf-8")
+    (OUT / name).write_text(tag_page(layout(B, name, title, body, desc)), encoding="utf-8")
     built.append(name)
 for name, (title, body, desc, script) in pages(B).items():
-    (OUT / name).write_text(layout(B, name, title, body, desc, script), encoding="utf-8")
+    (OUT / name).write_text(tag_page(layout(B, name, title, body, desc, script)), encoding="utf-8")
     built.append(name)
 (OUT / "CNAME").write_text(B["domain"] + "\n")
 print("built", ", ".join(built))

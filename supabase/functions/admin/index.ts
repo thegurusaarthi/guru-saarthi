@@ -3,6 +3,7 @@
 import { adminAction, AdminError } from "../_shared/admin_api.ts";
 import { env, services } from "../_shared/env.ts";
 import { AuthError } from "../_shared/user_auth.ts";
+import { SiteError } from "../_shared/site_edit.ts";
 
 const ALLOWED = (Deno.env.get("DASHBOARD_ORIGINS") ?? "https://flairbary.in,https://www.flairbary.in").split(",");
 
@@ -41,7 +42,7 @@ Deno.serve(async (req) => {
     });
     return new Response(JSON.stringify(out), { headers: h });
   } catch (e) {
-    if (e instanceof AdminError || e instanceof AuthError) {
+    if (e instanceof AdminError || e instanceof AuthError || e instanceof SiteError) {
       return new Response(JSON.stringify({ error: e.message }), { status: e.status, headers: h });
     }
     console.error("admin", e);

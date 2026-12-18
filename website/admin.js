@@ -6,6 +6,7 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const day = (iso) => (iso ? String(iso).slice(0, 10) : "");
   const KEY = "fb_admin";
+  const DEVICE = "fb_admin_device"; // a trusted device: no code asked for 30 days
   const API = "/api";
   let S = null; // { token }
   try {
@@ -61,17 +62,31 @@
     $("#out").hidden = true;
     $("#me").textContent = "";
     $("#login").hidden = false;
+    step("password");
     $("#loginText").textContent = text || "";
     $("#loginForm [name=email]").focus();
   }
+  /** Which sign-in step shows: password, code, or setup (first time). */
+  function step(name) {
+    $("#loginForm").hidden = name !== "password";
+    $("#codeForm").hidden = name !== "code";
+    $("#setupBox").hidden = name !== "setup";
+  }
+  let pending = null; // the session between the password and the code (or setup)
+  const keep = (session) => {
+    S = { token: session };
+    sessionStorage.setItem(KEY, JSON.stringify(S));
+  };
   $("#out").addEventListener("click", () => signOut());
+  /** Helpers and section hooks for admin-more.js. */
+  const FBA = (window.FBA = { sections: {}, call: (...a) => call(...a), act: (...a) => act(...a), toast: (...a) => toast(...a), esc, day,
+    confirmInline: (...a) => confirmInline(...a), refresh: () => show(true) });
   const formData = (el) => Object.fromEntries([...el.querySelectorAll("[name]")].map((i) => [i.name, i.type === "checkbox" ? i.checked : i.value]));
   const opts = (list, cur) => list.map(([v, l]) => `<option value="${v}"${v === cur ? " selected" : ""}>${esc(l)}</option>`).join("");
 
   // ---------- overview ----------
   async function overview() {
     const o = await call("overview");
-    $("#me").textContent = `Signed in as ${o.me.name || o.me.email}`;
     const labels = {
       contacts: "people",
       teachers: "teachers",
@@ -483,10 +498,12 @@
     const r = await call("admins");
     $("#adminList").innerHTML = `<table>${r.admins.map((a) =>
       `<tr><td><b>${esc(a.name || a.email)}</b>${a.id === r.me ? ` <span class="tag">you</span>` : ""}${a.disabled ? ` <span class="tag off">off</span>` : ""}
+        ${a.authenticator ? "" : ` <span class="tag warn">no authenticator</span>`}
         <br><small class="muted">${esc(a.email)} · last sign-in ${esc(day(a.last_login_at) || "never")}</small></td>
         <td>${a.id === r.me ? "" : `<div class="row">
           <button class="btn alt" data-admin="${a.disabled ? "admin_enable" : "admin_disable"}" data-id="${a.id}">${a.disabled ? "Turn on" : "Turn off"}</button>
-          <button class="btn alt" data-admin="admin_reset_password" data-id="${a.id}">New password</button></div>`}</td></tr>`
+          <button class="btn alt" data-admin="admin_reset_password" data-id="${a.id}">New password</button>
+          ${a.authenticator ? `<button class="btn alt" data-admin="admin_totp_reset" data-id="${a.id}">Clear authenticator</button>` : ""}</div>`}</td></tr>`
     ).join("")}</table>`;
   }
   $("#admins").addEventListener("click", async (e) => {
@@ -503,6 +520,9 @@
         const password = prompt("New password for this admin (10+ characters). Tell them in person or by phone:");
         if (!password) return;
         await act("admin_reset_password", { id: b.dataset.id, password }, "Password set");
+      } else if (b.dataset.admin === "admin_totp_reset") {
+        if (!confirmInline(b, "They set it up again. Click again")) return;
+        await act("admin_totp_reset", { id: b.dataset.id }, "Cleared: they set up their authenticator at their next sign-in");
       } else if (b.dataset.admin) {
         await act(b.dataset.admin, { id: b.dataset.id }, "Saved");
       } else return;
@@ -518,16 +538,148 @@
     btn.disabled = true;
     $("#loginText").textContent = "Signing in…";
     try {
-      const r = await call("login", { email: f.email, password: f.password }, "");
-      S = { token: r.session };
-      sessionStorage.setItem(KEY, JSON.stringify(S));
+      let device = "";
+      try { device = localStorage.getItem(DEVICE) || ""; } catch { /* private mode */ }
+      const r = await call("login", { email: f.email, password: f.password, device }, "");
       e.target.reset();
       $("#loginText").textContent = "";
-      open();
+      if (r.need_code) {
+        pending = r.session;
+        step("code");
+        $("#codeForm [name=code]").focus();
+      } else if (r.need_setup) {
+        pending = r.session;
+        setup(pending, true);
+      } else {
+        keep(r.session);
+        open();
+      }
     } catch (err) {
       $("#loginText").textContent = err.message === "Failed to fetch" ? "Flairbary is not reachable. Check your internet and try again." : err.message;
     } finally {
       btn.disabled = false;
+    }
+  });
+
+  $("#codeForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = formData(e.target);
+    const btn = e.target.querySelector("button");
+    btn.disabled = true;
+    try {
+      const r = await call("login_code", { code: f.code.trim(), trust: f.trust }, pending);
+      if (r.device) try { localStorage.setItem(DEVICE, r.device); } catch { /* private mode */ }
+      e.target.reset();
+      $("#codeText").textContent = "";
+      pending = null;
+      keep(r.session);
+      if (r.admin && r.admin.recovery_left <= 2) toast(`Only ${r.admin.recovery_left} recovery codes left: make new ones in Admins and security.`, true);
+      open();
+    } catch (err) {
+      $("#codeText").textContent = err.message;
+      if (/sign in again|signed out|try again in/i.test(err.message)) setTimeout(() => signOut(err.message), 1800);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  /**
+   * Setting up the authenticator: scan the QR code, type the first code, save the recovery codes.
+   * `first`: right after the first password (the page is still the sign-in page); otherwise from Security.
+   */
+  async function setup(token, first, into = $("#setupBox")) {
+    if (first) step("setup");
+    into.innerHTML = `<p class="muted">Loading…</p>`;
+    let r;
+    try { r = await call("totp_start", {}, token); } catch (err) { into.innerHTML = `<p>${esc(err.message)}</p>`; return; }
+    into.innerHTML = `<h2 style="margin:0">${first ? "One more step: protect this account" : "Set up a new phone"}</h2>
+      <p class="muted" style="margin:0">Install a free authenticator app (Google Authenticator or Microsoft Authenticator), tap <b>+</b>, and scan this code. Each sign-in will then ask for the 6-digit code it shows.</p>
+      <div class="qr">${r.qr_svg}</div>
+      <details><summary class="muted" style="cursor:pointer">Can't scan? Type this key instead</summary><p class="secret">${esc(r.secret.replace(/(.{4})/g, "$1 ").trim())}</p><p class="muted" style="font-size:14px">Account: ${esc(r.email)} · time-based</p></details>
+      <label>The 6-digit code the app shows now<input class="code-in" data-k="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+      <button class="btn" data-k="go">Turn it on</button><p class="muted" data-k="msg" role="status"></p>`;
+    const go = async () => {
+      const code = $("[data-k=code]", into).value.trim();
+      try {
+        const out = await call("totp_confirm", { code }, token);
+        if (out.session) keep(out.session);
+        into.innerHTML = `<h2 style="margin:0">Save your recovery codes</h2>
+          <p class="muted" style="margin:0">If you lose your phone, each of these lets you sign in once in place of the 6-digit code. Write them down or print them and keep them somewhere safe. They are shown only now.</p>
+          <div class="codes">${out.recovery.map((c) => `<span>${esc(c)}</span>`).join("")}</div>
+          <div class="row"><button class="btn alt" data-k="copy">Copy</button><button class="btn alt" data-k="print">Print</button></div>
+          <button class="btn" data-k="done">I've saved them</button>`;
+        $("[data-k=copy]", into).onclick = () => navigator.clipboard.writeText(out.recovery.join("\n")).then(() => toast("Copied"));
+        $("[data-k=print]", into).onclick = () => { const w = window.open("", "_blank"); if (w) { w.document.write(`<pre style="font:18px monospace">Flairbary admin recovery codes\n${esc(r.email)}\n\n${out.recovery.join("\n")}</pre>`); w.print(); } };
+        $("[data-k=done]", into).onclick = () => {
+          if (first) { pending = null; into.innerHTML = ""; open(); } else { toast("Your new phone is set up"); security(); }
+        };
+      } catch (err) {
+        $("[data-k=msg]", into).textContent = err.message;
+      }
+    };
+    $("[data-k=go]", into).onclick = go;
+    $("[data-k=code]", into).addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+    $("[data-k=code]", into).focus();
+  }
+
+  // ---------- this admin's security ----------
+  async function security() {
+    const r = await call("admins");
+    const me = r.admins.find((a) => a.id === r.me) || {};
+    $("#security").innerHTML = `<h2>Your sign-in</h2>
+      <p>${me.authenticator ? `<span class="tag">authenticator on</span>` : `<span class="tag warn">no authenticator</span>`} <span class="muted">${me.recovery_left} recovery codes left · signed in as ${esc(me.email)}</span></p>
+      <div class="row"><button class="btn alt" data-sec-do="phone">Set up a new phone</button><button class="btn alt" data-sec-do="codes">New recovery codes</button>
+        <button class="btn warn" data-sec-do="everywhere">Sign out every other device</button></div><div id="secBox" style="margin-top:12px"></div>`;
+  }
+  $("#security").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-sec-do]");
+    if (!b) return;
+    const box = $("#secBox");
+    if (b.dataset.secDo === "phone") {
+      box.className = "loginForm";
+      setup(S.token, false, box);
+    } else if (b.dataset.secDo === "codes") {
+      if (!confirmInline(b, "Old codes stop working. Click again")) return;
+      const out = await act("recovery_new", {}, "New recovery codes made");
+      box.className = "";
+      box.innerHTML = `<p class="muted">Save these; the old ones no longer work. They are shown only now.</p><div class="codes">${out.recovery.map((c) => `<span>${esc(c)}</span>`).join("")}</div>`;
+    } else if (b.dataset.secDo === "everywhere") {
+      if (!confirmInline(b, "Click again to sign out the others")) return;
+      await act("signout_everywhere", {}, "Every other device is signed out, and trusted devices are forgotten");
+      try { localStorage.removeItem(DEVICE); } catch { /* none */ }
+    }
+  });
+
+  // ---------- activity log ----------
+  let logAdmins = false;
+  async function activity(more = false) {
+    const f = formData($("#logFilters"));
+    const box = $("#logBox");
+    const before = more ? box.dataset.before : "";
+    const r = await call("log_list", { q: f.q, admin: f.admin, before });
+    if (!logAdmins) {
+      $("#logFilters [name=admin]").innerHTML += r.admins.map((a) => `<option value="${a.id}">${esc(a.name || a.email)}</option>`).join("");
+      logAdmins = true;
+    }
+    const rows = r.rows.map((x) => `<tr><td>${esc(String(x.at).slice(0, 16).replace("T", " "))}</td><td><b>${esc(x.action)}</b><br><small class="muted">${esc(x.admin || "")}</small></td>
+      <td>${esc(x.target || "")}${x.details ? `<details><summary class="muted" style="cursor:pointer">details</summary><pre class="json">${esc(JSON.stringify(x.details, null, 2))}</pre></details>` : ""}</td>
+      <td>${x.undo ? `<button class="btn alt" data-undo="${x.id}">Undo</button>` : ""}</td></tr>`).join("");
+    box.dataset.before = r.rows.length ? r.rows[r.rows.length - 1].id : "";
+    const table = `<table><thead><tr><th>When (UTC)</th><th>What</th><th>On</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+    if (more) $("tbody", box).insertAdjacentHTML("beforeend", rows);
+    else box.innerHTML = r.rows.length ? table : "Nothing matches.";
+    const btn = $("#logMore");
+    if (btn) btn.remove();
+    if (r.rows.length === 100) box.insertAdjacentHTML("beforeend", `<p><button class="btn alt" id="logMore">Older</button></p>`);
+  }
+  $("#logFilters").addEventListener("click", (e) => { if (e.target.closest("[data-log]")) activity(); });
+  $("#logFilters [name=q]").addEventListener("keydown", (e) => { if (e.key === "Enter") activity(); });
+  $("#logBox").addEventListener("click", async (e) => {
+    if (e.target.closest("#logMore")) return activity(true);
+    const u = e.target.closest("[data-undo]");
+    if (u && confirmInline(u, "Undo it? Click again")) {
+      await act("log_undo", { id: u.dataset.undo }, "Undone");
+      activity();
     }
   });
 
@@ -698,22 +850,53 @@
     };
   }
 
+  // ---------- sections ----------
+  // Each section loads the first time it's opened (and again when "fresh" is asked for).
+  const SECTIONS = {
+    home: overview,
+    people: () => {},
+    trials,
+    parents: parentsBox,
+    staff: staffBox,
+    practice: practiceBox,
+    log: () => activity(),
+    security: async () => { await Promise.all([security(), admins(), overview()]); },
+  };
+  const loaded = new Set();
+  async function show(fresh = false) {
+    const name = (location.hash.match(/^#\/([a-z]+)/) || [])[1] || "home";
+    const sec = document.querySelector(`.sec[data-sec="${name}"]`) ? name : "home";
+    document.querySelectorAll(".sec").forEach((x) => (x.hidden = x.dataset.sec !== sec));
+    document.querySelectorAll("#side a").forEach((a) => a.setAttribute("aria-current", a.dataset.sec === sec ? "page" : "false"));
+    const fn = SECTIONS[sec] || (FBA.sections[sec] && FBA.sections[sec].open);
+    if (!fn || (loaded.has(sec) && !fresh)) return;
+    loaded.add(sec);
+    try { await fn(); } catch (e) { loaded.delete(sec); if (e.message !== "signed out") toast(e.message, true); }
+  }
+  window.addEventListener("hashchange", () => { if (S && S.token) show(); });
+
   async function open() {
     $("#login").hidden = true;
     $("#app").hidden = false;
     $("#out").hidden = false;
+    loaded.clear();
     try {
-      await overview();
-      await Promise.all([trials(), admins(), parentsBox(), staffBox(), practiceBox()]);
+      const o = await call("overview");
+      $("#me").textContent = `Signed in as ${o.me.name || o.me.email}`;
     } catch (e) {
       if (e.message !== "signed out") toast(e.message, true);
+      return;
     }
+    // Sections still being built stay out of the menu.
+    document.querySelectorAll("#side a").forEach((a) => (a.hidden = !(SECTIONS[a.dataset.sec] || FBA.sections[a.dataset.sec])));
+    if (!location.hash.startsWith("#/")) history.replaceState(null, "", "#/home");
+    show();
   }
 
   function start() {
     const h = new URLSearchParams(location.hash.slice(1));
     const drv = h.get("drive");
-    if (location.hash) history.replaceState(null, "", location.pathname);
+    if (drv) history.replaceState(null, "", `${location.pathname}#/security`);
     if (!S || !S.token) return signOut();
     if (drv) {
       const m = {
