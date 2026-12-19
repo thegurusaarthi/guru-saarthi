@@ -13,6 +13,7 @@ import {
   type PaperQuestion,
   type PaperSpec,
   type Pattern,
+  planHolder,
   REGENERATIONS_PER_PAPER,
   rewriteQuestion,
   syllabusTopics,
@@ -46,6 +47,7 @@ export interface PaperStore {
   saveTopics(board: Board | null, standard: string, subject: string, topics: string[]): Promise<void>;
   patterns(board: Board | null, standard: number | null, subject: string): Promise<Pattern[]>;
   storedQuestions(standard: number | null, subject: string, limit: number): Promise<string[]>;
+  /** Papers made by this teacher and their class's staff (the class shares its 30 a month). */
   countTeacherDrafts(teacherId: string, sinceIso: string): Promise<number>;
   countInstitutionDrafts(institutionId: string, standard: string, sinceIso: string): Promise<number>;
   /** Standards (with board) of a school or college that have Paper Maker this academic year. */
@@ -181,7 +183,15 @@ function stdNumber(standard: string): number | null {
   return n >= 5 && n <= 12 && /^\d+$/.test(standard.trim()) ? n : null;
 }
 
-async function access(teacherId: string, standard: string | null, d: ApiDeps): Promise<Access> {
+/** Can this teacher make papers now (and why not)? Used by the page itself, the website app and WhatsApp. */
+export async function paperMakerAccess(
+  teacherId: string,
+  d: Pick<ApiDeps, "repo" | "store" | "now">,
+): Promise<Access> {
+  return await access(teacherId, null, d);
+}
+
+async function access(teacherId: string, standard: string | null, d: Pick<ApiDeps, "repo" | "store" | "now">) {
   const teacher = await d.repo.getTeacher(teacherId);
   if (!teacher) throw new ApiError(404, "teacher not found");
   const since = monthStartIST(d.now);
@@ -191,7 +201,9 @@ async function access(teacherId: string, standard: string | null, d: ApiDeps): P
     const used = standard ? await d.store.countInstitutionDrafts(teacher.institution_id, standard, since) : 0;
     return institutionAccess(ok, used);
   }
-  return tuitionAccess(teacher, await d.store.countTeacherDrafts(teacherId, since), d.now);
+  // A tuition class's staff use the class owner's plan and add-on; the 30 papers a month are the class's.
+  const holder = await planHolder(teacher, (id) => d.repo.getTeacher(id));
+  return tuitionAccess(holder, await d.store.countTeacherDrafts(holder.id, since), d.now);
 }
 
 function cleanQuestions(input: unknown, current: PaperQuestion[]): PaperQuestion[] {

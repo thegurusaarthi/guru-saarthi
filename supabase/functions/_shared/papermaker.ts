@@ -86,11 +86,21 @@ export interface Access {
 
 /** Tuition: Teacher Pro plus the ₹99 add-on, 30 papers a month. Schools and colleges: standards with Paper Maker
  *  (₹999 per standard per year), fair use 30 papers per standard a month. */
+/** Whose plan counts for Paper Maker: the class owner's for a tuition class's staff, otherwise the teacher's own. */
+export async function planHolder(
+  teacher: Teacher,
+  getTeacher: (id: string) => Promise<Teacher | null>,
+): Promise<Teacher> {
+  return teacher.class_owner_id ? (await getTeacher(teacher.class_owner_id)) ?? teacher : teacher;
+}
+
+/** Tuition: Teacher Pro with the Paper Maker add-on, or a free trial (which includes it, as the plan page says). */
 export function tuitionAccess(teacher: Teacher, usedThisMonth: number, now: Date): Access {
+  const trial = Boolean(teacher.trial_until && new Date(teacher.trial_until) > now);
   const pro = teacher.plan === "pro" && (!teacher.plan_until || new Date(teacher.plan_until) > now);
-  if (!pro) return { allowed: false, reason: "need_pro", used: usedThisMonth, limit: PAPERS_PER_MONTH };
+  if (!pro && !trial) return { allowed: false, reason: "need_pro", used: usedThisMonth, limit: PAPERS_PER_MONTH };
   const t = teacher as Teacher & { paper_maker_until?: string | null };
-  if (!t.paper_maker_until || new Date(t.paper_maker_until) <= now) {
+  if (!trial && (!t.paper_maker_until || new Date(t.paper_maker_until) <= now)) {
     return { allowed: false, reason: "need_addon", used: usedThisMonth, limit: PAPERS_PER_MONTH };
   }
   if (usedThisMonth >= PAPERS_PER_MONTH) {

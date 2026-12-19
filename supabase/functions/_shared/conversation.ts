@@ -2,6 +2,7 @@
 // Pure logic over the Repo and MediaStore interfaces; returns the messages to send.
 
 import { OFF, on } from "./live_values.ts";
+import { planHolder, tuitionAccess } from "./papermaker.ts";
 import { CORRECTED_REPORT_DELAY_S, correctedReportDue } from "./report_again.ts";
 import { chooseSubjects, seatState, type StaffStore } from "./staff.ts";
 import { AuthError } from "./user_auth.ts";
@@ -357,11 +358,11 @@ async function paperMakerCommand(contact: Contact, teacher: Teacher, deps: Engin
   const lang = contact.ui_lang;
   const now = (deps.now ?? (() => new Date()))();
   if (!teacher.institution_id) {
-    if (!teacherIsPro(teacher.plan, teacher.plan_until ?? null, now)) {
-      return [text(contact.wa_id, t(lang, "paper_maker_need_pro"))];
-    }
-    const until = (teacher as Teacher & { paper_maker_until?: string | null }).paper_maker_until;
-    if (!until || new Date(until) <= now) return [text(contact.wa_id, t(lang, "paper_maker_offer"))];
+    // Same rules as the Paper Maker page: the class owner's plan for their staff, and free trials include it.
+    const a = tuitionAccess(await planHolder(teacher, (id) => deps.repo.getTeacher(id)), 0, now);
+    if (!a.allowed && teacher.class_owner_id) return [text(contact.wa_id, t(lang, "paper_maker_ask_owner"))];
+    if (a.reason === "need_pro") return [text(contact.wa_id, t(lang, "paper_maker_need_pro"))];
+    if (a.reason === "need_addon") return [text(contact.wa_id, t(lang, "paper_maker_offer"))];
   }
   const token = await deps.accounts.createDashboardToken(
     "teacher",

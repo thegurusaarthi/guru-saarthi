@@ -4,6 +4,7 @@ import { type PaperSpec, specTotal, tooSimilar, validateSpec } from "../supabase
 import {
   ApiError,
   type Draft,
+  paperMakerAccess,
   paperMakerAction,
   type PaperStore,
 } from "../supabase/functions/_shared/papermaker_api.ts";
@@ -55,8 +56,10 @@ class MemoryPapers implements PaperStore {
   async storedQuestions() {
     return this.stored;
   }
+  staffOf = new Map<string, string[]>(); // class owner → staff teacher ids
   async countTeacherDrafts(teacherId: string) {
-    return [...this.drafts.values()].filter((d) => d.teacher_id === teacherId).length;
+    const ids = [teacherId, ...(this.staffOf.get(teacherId) ?? [])];
+    return [...this.drafts.values()].filter((d) => ids.includes(d.teacher_id)).length;
   }
   async countInstitutionDrafts(institutionId: string, standard: string) {
     return [...this.drafts.values()].filter((d) => d.institution_id === institutionId && d.standard === standard)
@@ -197,4 +200,27 @@ Deno.test("Paper Maker access: needs Pro and the add-on; 30 papers a month; scho
   w.store.enabled = [{ standard: "7", board: null }];
   const d = await paperMakerAction(staff.id, "generate", { spec }, w.deps) as Draft;
   assertEquals(d.institution_id, inst.id);
+});
+
+Deno.test("Paper Maker access: class staff use the owner's plan and share the 30; a free trial includes it", async () => {
+  const w = await setup();
+  // The owner has Teacher Pro and the add-on (setup); their staff member has no plan of their own.
+  const c2 = await w.repo.getOrCreateContact("95T");
+  const staff = await w.repo.createTeacher(c2.id, { class_owner_id: w.teacher.id } as never);
+  w.store.staffOf.set(w.teacher.id, [staff.id]);
+  const a = await paperMakerAccess(staff.id, w.deps);
+  assert(a.allowed);
+  for (let i = 0; i < 20; i++) await w.call("generate", { spec });
+  for (let i = 0; i < 10; i++) await paperMakerAction(staff.id, "generate", { spec }, w.deps);
+  await rejects(() => paperMakerAction(staff.id, "generate", { spec }, w.deps), (e: ApiError) => e.message === "limit");
+  // Owner without the add-on: staff are refused too.
+  w.teacher.paper_maker_until = null;
+  assertEquals((await paperMakerAccess(staff.id, w.deps)).reason, "need_addon");
+
+  // A teacher on the free trial (no Pro, no add-on) can make papers.
+  const c3 = await w.repo.getOrCreateContact("96T");
+  const trial = await w.repo.createTeacher(c3.id, { trial_until: "2026-12-20T00:00:00Z" } as never);
+  assert((await paperMakerAccess(trial.id, w.deps)).allowed);
+  w.repo.teachers.get(trial.id)!.trial_until = "2026-12-01T00:00:00Z";
+  assertEquals((await paperMakerAccess(trial.id, w.deps)).reason, "need_pro");
 });

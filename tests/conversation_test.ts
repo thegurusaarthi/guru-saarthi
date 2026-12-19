@@ -621,3 +621,14 @@ Deno.test("a teacher's 'delete' explains what goes and asks first", async () => 
   await env.send("919800000001", { type: "interactive", replyId: "cmd:delete yes" });
   assertEquals(env.repo.jobs.at(-1)?.kind, "delete_request");
 });
+
+Deno.test("paper maker on WhatsApp: a free trial includes it (as the plan page says)", async () => {
+  const env = setup();
+  await signUpTeacher(env);
+  let out = await env.send("919800000001", { text: "paper maker" });
+  assert(!bodyOf(out).includes("paper-maker.html")); // free plan: not yet
+  const teacher = [...env.repo.teachers.values()][0];
+  (teacher as { trial_until?: string }).trial_until = "2099-01-01T00:00:00Z";
+  out = await env.send("919800000001", { text: "paper maker" });
+  assert(bodyOf(out).includes("paper-maker.html#t="));
+});

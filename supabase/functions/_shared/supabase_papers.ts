@@ -52,8 +52,12 @@ export class SupabasePapers implements PaperStore {
     return rows.map((r) => r.question);
   }
   async countTeacherDrafts(teacherId: string, sinceIso: string) {
+    // The teacher's own papers and those of their class's staff (the class shares its monthly papers).
+    const staff = await this.db.from("teachers").select("id").eq("class_owner_id", teacherId);
+    if (staff.error) throw new Error(staff.error.message);
+    const ids = [teacherId, ...(staff.data ?? []).map((r: { id: string }) => r.id)];
     const { count, error } = await this.db.from("paper_drafts").select("id", { count: "exact", head: true })
-      .eq("teacher_id", teacherId).gte("created_at", sinceIso);
+      .in("teacher_id", ids).gte("created_at", sinceIso);
     if (error) throw new Error(error.message);
     return count ?? 0;
   }

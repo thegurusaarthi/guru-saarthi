@@ -5,6 +5,7 @@ import { refreshConfig } from "../_shared/config.ts";
 import { liveBundle } from "../_shared/site_edit.ts";
 import { accountAction, loginLinkFor } from "../_shared/account_api.ts";
 import { SupabaseProfiles } from "../_shared/profile_delete.ts";
+import { paperMakerAccess } from "../_shared/papermaker_api.ts";
 import { services } from "../_shared/env.ts";
 import { outlineFn } from "../_shared/lessonplan.ts";
 import { answerKey, generateQuestions, syllabusTopics } from "../_shared/papermaker.ts";
@@ -67,6 +68,7 @@ Deno.serve(async (req) => {
       fileLink: s.fileLink,
       siteLive: () => liveBundle(s.db),
       profiles: new SupabaseProfiles(s.db),
+      paperMaker: (teacherId) => paperMakerAccess(teacherId, { repo: s.repo, store: papers, now }),
       syllabus: async (board, standard, subject) => {
         const cached = await papers.cachedTopics(board, standard, subject);
         if (cached) return cached;

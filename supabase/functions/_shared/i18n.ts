@@ -291,6 +291,8 @@ const en: Dict = {
   plan_complete: "Complete",
   plan_yearly: "Yearly",
   your_child: "your child",
+  paper_maker_ask_owner:
+    "Paper Maker comes with your class's Teacher Pro and Paper Maker add-on. Please ask your class owner to switch it on.",
 };
 
 const mr: Dict = {
@@ -562,6 +564,8 @@ const mr: Dict = {
   plan_complete: "Complete",
   plan_yearly: "Yearly",
   your_child: "आपला पाल्य",
+  paper_maker_ask_owner:
+    "Paper Maker आपल्या क्लासच्या Teacher Pro आणि Paper Maker ॲड-ऑनसोबत मिळतो. कृपया क्लासच्या मालकांना ते सुरू करायला सांगा.",
 };
 
 const hi: Dict = {
@@ -828,6 +832,8 @@ const hi: Dict = {
   plan_complete: "Complete",
   plan_yearly: "Yearly",
   your_child: "आपका बच्चा",
+  paper_maker_ask_owner:
+    "Paper Maker आपकी क्लास के Teacher Pro और Paper Maker ऐड-ऑन के साथ मिलता है। कृपया क्लास के मालिक से इसे चालू करने को कहें।",
 };
 
 // ---------- value between tests (9 pm message, practice, mini-test, taught topics, tests) ----------

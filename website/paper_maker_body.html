@@ -1,4 +1,5 @@
 <main class="wrap pm">
+<p class="noprint" style="margin:0 0 10px"><a id="backApp" href="/app.html#/papermaker" hidden>← Back to your dashboard</a></p>
 <h1 id="pageTitle">Paper Maker</h1>
 <div class="tabs noprint" role="tablist" aria-label="Teacher tools" style="margin:10px 0 14px">
   <button type="button" role="tab" id="tabPapers" aria-selected="true">Paper Maker</button>
@@ -6,7 +7,7 @@
 </div>
 <p class="muted" id="status">Loading…</p>
 <div id="app"></div>
-<p class="note noprint">Private page for you, valid for 7 days. Send “paper maker” or “lesson” to Flairbary on WhatsApp for a new link.
+<p class="note noprint">Private page for you, valid for 7 days. For a new link, open Paper Maker from your dashboard on flairbary.in, or send “paper maker” or “lesson” to Flairbary on WhatsApp.
 Questions are newly written for you; check every question and the answer key before you use them. Lesson plans use your
 class's checked copies wherever it has them; check the teaching notes before you use them.</p>
 </main>
@@ -54,6 +55,7 @@ class's checked copies wherever it has them; check the teaching notes before you
   const status = document.getElementById("status");
   const h = new URLSearchParams(location.hash.slice(1));
   const token = h.get("t") || "";
+  if (h.get("from") === "app") document.getElementById("backApp").hidden = false;
   const api = h.get("api") || "";
   if (!/^[0-9a-f]{48}$/.test(token) || !/^https:\/\/[a-z0-9]+\.supabase\.co\/functions\/v1$/.test(api)) {
     status.textContent = "This link is incomplete. Send paper maker to Flairbary on WhatsApp for a new link.";
@@ -73,7 +75,7 @@ class's checked copies wherever it has them; check the teaching notes before you
       body: JSON.stringify({ t: token, action, ...body }),
     });
     const j = await r.json().catch(() => ({}));
-    if (r.status === 401) throw new Error("This link has expired. Send paper maker on WhatsApp for a new link.");
+    if (r.status === 401) throw new Error("This link has expired. Open Paper Maker from your dashboard on flairbary.in (or send paper maker on WhatsApp) for a new link.");
     if (!r.ok) throw new Error(REASONS[j.error] || j.error || "Something went wrong. Please try again.");
     return j;
   }

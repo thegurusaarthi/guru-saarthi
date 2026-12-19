@@ -1341,6 +1341,33 @@
     });
   }
 
+  // ---------- Paper Maker: question papers with answer keys (opens the paper editor) ----------
+  async function paperMakerView(view) {
+    FB.head("Paper Maker", "Model question papers with answer keys, for the chapters you choose");
+    const r = await api("paper_maker_open");
+    const what = `<ul class="feat">${["Choose the standard, subject and chapters", "Pick the kinds of questions and the marks", "Get a fresh paper in your board's style, with an answer key", "Edit any question, then print or save it as a PDF"].map((x) => `<li>${icon("check")}${esc(x)}</li>`).join("")}</ul>`;
+    if (r.url) {
+      const left = Math.max(0, r.limit - r.used);
+      view.innerHTML = `<section class="sheet"><header><h2>Make a question paper</h2><span class="chip ok">${left} of ${r.limit} left this month</span></header>
+        ${what}
+        ${r.reason === "limit" ? `<p class="notice"><span>You've made ${r.limit} papers this month. You can still open and print them; new ones from the 1st.</span></p>` : ""}
+        <p style="margin:16px 0 0"><a class="btn scan" href="${esc(r.url)}">${icon("print")}Open Paper Maker</a></p>
+        <p class="muted" style="margin:12px 0 0;font-size:14px">Every question is newly written for you. Check each question and the answer key before you use the paper.</p></section>`;
+      return;
+    }
+    const why = {
+      off: ["Paper Maker is switched off for now.", ""],
+      need_pro: ["Paper Maker is an add-on for Teacher Pro.", r.who === "staff" ? "" : waLink("I'd like Teacher Pro and Paper Maker for my class")],
+      need_addon: ["Paper Maker isn't switched on for your class yet.", r.who === "staff" ? "" : waLink("I'd like Paper Maker for my class")],
+      standard_not_enabled: ["Paper Maker isn't switched on for your school's standards yet.", ""],
+    }[r.reason] || ["Paper Maker isn't available right now.", ""];
+    const ask = r.who === "staff" ? "Please ask your class owner to switch it on." : r.who === "school" ? "Please ask your school office to switch it on." : "";
+    view.innerHTML = `<section class="sheet"><header><h2>Make a question paper</h2><span class="chip">${icon("lock")}Not on yet</span></header>
+      ${what}
+      <p class="notice"><span>${esc(why[0])}${ask ? ` ${esc(ask)}` : ""}</span></p>
+      ${why[1] ? `<p style="margin:6px 0 0"><a class="btn scan" href="${why[1]}" target="_blank" rel="noopener">${icon("wa")}Ask us to switch it on</a></p>` : ""}</section>`;
+  }
+
   FB.views.teacher = {
     short: "Teacher",
     ident: (me) => { const t = me.teacher; const sw = switcher(t); return `<b>${esc(t.institution ? t.institution.name : t.class_name)}</b>${sw || `<span>${esc([stdLabel(t), FB.BOARDS[t.board]].filter(Boolean).join(" · "))}</span>`}<span class="chip">${esc(t.plan.kind === "trial" ? "Free trial" : t.plan.kind === "institution" ? "School plan" : t.plan.name)}</span>`; },
@@ -1354,6 +1381,7 @@
         { id: "papers", label: "Papers and results", icon: "papers" },
         { id: "students", label: "Students", icon: "students" },
         { id: "planner", label: "Planner", icon: "planner" },
+        { id: "papermaker", label: "Paper Maker", icon: "print" },
         ...(owner ? [{ id: "staff", label: "Staff", icon: "staff" }] : []),
         { id: "plan", label: "Your plan", icon: "plan" },
         { id: "settings", label: "Settings", icon: "settings" },
@@ -1372,6 +1400,7 @@
       papers,
       students,
       planner,
+      papermaker: paperMakerView,
       plan: planView,
       settings,
       staff: (view) => FB.staffPage(view, "t"),

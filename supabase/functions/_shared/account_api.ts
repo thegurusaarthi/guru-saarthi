@@ -77,6 +77,8 @@ export interface AccountDeps extends TrialDeps {
   siteLive?: () => Promise<unknown>;
   /** Deleting the person's own profile (Settings → Delete your profile). */
   profiles?: ProfileDeleter;
+  /** Paper Maker: can this teacher make papers now, and why not (papermaker_api.ts). */
+  paperMaker?: (teacherId: string) => Promise<{ allowed: boolean; reason?: string; used: number; limit: number }>;
 }
 
 /** What an admin's view-only session may do: read, never change (switching class changes the teacher's own view). */
@@ -212,6 +214,27 @@ export async function accountAction(action: string, b: Record<string, unknown>, 
       const r = await d.profiles.run(contactId);
       if (!r.deleted) throw new AuthError(409, r.blocked ? BLOCKED_TEXT[r.blocked] : "It couldn't be deleted.");
       return { deleted: true };
+    }
+    // Paper Maker from the website app: access, and a fresh private link to the paper editor (7 days).
+    case "paper_maker_open": {
+      const teacher = await d.repo.getTeacherByContact(contactId);
+      if (!teacher) throw new AuthError(403, "Paper Maker is for teachers.");
+      if (!on("paper_maker") || !d.paperMaker) return { allowed: false, reason: "off", used: 0, limit: 0 };
+      const a = await d.paperMaker(teacher.id);
+      const who = teacher.institution_id ? "school" : teacher.class_owner_id ? "staff" : "owner";
+      // At the monthly limit they can still open it to see and print their papers.
+      if (!a.allowed && a.reason !== "limit") return { ...a, who };
+      const token = await d.accounts.createDashboardToken(
+        "teacher",
+        teacher.id,
+        contactId,
+        new Date(d.now.getTime() + 7 * 864e5).toISOString(),
+      );
+      return {
+        ...a,
+        who,
+        url: `${d.siteUrl}/paper-maker.html#t=${token}&api=${encodeURIComponent(d.apiBase)}&from=app`,
+      };
     }
     case "name_change": {
       const name = str(b.name, 60);

@@ -222,3 +222,35 @@ Deno.test("delete your profile: shows what goes, needs the password and DELETE, 
   assertEquals(await call("delete_profile", { password: "chalk and board", confirm: " delete " }), { deleted: true });
   assertEquals(ran, [contactId]);
 });
+
+Deno.test("Paper Maker from the website app: a fresh private link when allowed, the reason when not", async () => {
+  let access = { allowed: true, used: 4, limit: 30 } as {
+    allowed: boolean;
+    reason?: string;
+    used: number;
+    limit: number;
+  };
+  const w = accountWorld({ preview: async () => summary(), run: async () => summary() });
+  const d = () => ({ ...w.d(), paperMaker: async () => access });
+  const s = await accountAction("signup", {
+    name: "Sunita Patil",
+    class_name: "Patil Classes",
+    phone: "98200 11111",
+    email: "sunita@example.com",
+    password: "chalk and board",
+    board: "STATE",
+    standards: [8],
+    agree: true,
+  }, d()) as { token: string };
+  let r = await accountAction("paper_maker_open", { s: s.token }, d()) as { url?: string; who: string };
+  assert(
+    /^https:\/\/flairbary\.in\/paper-maker\.html#t=[0-9a-f]{48}&api=https%3A%2F%2Fapi&from=app$/.test(r.url!),
+    r.url,
+  );
+  assertEquals(r.who, "owner");
+  access = { allowed: false, reason: "need_addon", used: 0, limit: 30 };
+  r = await accountAction("paper_maker_open", { s: s.token }, d()) as { url?: string; who: string };
+  assertEquals([r.url, (r as { reason?: string }).reason], [undefined, "need_addon"]);
+  access = { allowed: false, reason: "limit", used: 30, limit: 30 }; // still opens, to see and print
+  assert((await accountAction("paper_maker_open", { s: s.token }, d()) as { url?: string }).url);
+});
