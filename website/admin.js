@@ -82,6 +82,13 @@
   const FBA = (window.FBA = { sections: {}, call: (...a) => call(...a), act: (...a) => act(...a), toast: (...a) => toast(...a), esc, day,
     confirmInline: (...a) => confirmInline(...a), refresh: () => show(true) });
   const formData = (el) => Object.fromEntries([...el.querySelectorAll("[name]")].map((i) => [i.name, i.type === "checkbox" ? i.checked : i.value]));
+  // "WhatsApp · +91 98205 43299" or "Website · +91 98192 48090" (signed up on the website, not on WhatsApp yet).
+  const numberOf = (waId) => {
+    const web = String(waId || "").startsWith("web:");
+    const d = String(waId || "").replace(/^web:/, "");
+    const shown = /^91\d{10}$/.test(d) ? `+91 ${d.slice(2, 7)} ${d.slice(7)}` : /^\d{10,15}$/.test(d) ? `+${d}` : "";
+    return `${web ? "Website" : "WhatsApp"}${shown ? ` · ${shown}` : ""}`;
+  };
   const opts = (list, cur) => list.map(([v, l]) => `<option value="${v}"${v === cur ? " selected" : ""}>${esc(l)}</option>`).join("");
 
   // ---------- overview ----------
@@ -166,7 +173,7 @@
     const r = await call("search", { q });
     const people = r.people.map((p) =>
       `<button data-person="${p.id}"><b>${esc(p.name || "No name")}</b> <span class="tag">${esc(p.role || "new")}</span>
-       <small>+${esc(p.wa_id)}${p.note ? ` · ${esc(p.note)}` : ""}</small></button>`
+       <small>${esc(numberOf(p.wa_id))}${p.note ? ` · ${esc(p.note)}` : ""}</small></button>`
     );
     const inst = r.institutions.map((i) =>
       `<button data-inst="${i.id}"><b>${esc(i.name)}</b> <span class="tag">${esc(i.kind)}</span><small>${esc(i.town || "")} · staff code ${esc(i.staff_code)}</small></button>`
@@ -186,7 +193,7 @@
     const p = await call("person", { contact_id: id });
     const c = p.contact;
     let h = `<div class="card"><h2>${esc(c.name || "No name")} <span class="tag">${esc(c.role || "new")}</span></h2>
-      <p class="muted">+${esc(c.wa_id)} · joined ${esc(day(c.created_at))}</p>
+      <p class="muted" data-wa="${esc(String(c.wa_id).replace(/^web:/, ""))}">${esc(numberOf(c.wa_id))} · joined ${esc(day(c.created_at))}</p>
       <p class="row"><button class="btn alt" data-view-as="${c.id}">Open their dashboard (view only)</button><a class="btn alt" href="#/data" data-data-of="${c.id}">Their records in All data</a></p>
       <div class="form" data-form="save_contact">
         <label>Name<input name="name" value="${esc(c.name || "")}"></label>
@@ -421,8 +428,7 @@
     if (ll) {
       const r = await call("login_link", { contact_id: ll.dataset.loginLink });
       const name = ($("#detail h2") || {}).textContent || "";
-      const phone = ($("#detail .muted") || {}).textContent || "";
-      const wa = (phone.match(/^\+(\d{10,15})/) || [])[1];
+      const wa = (String(($("#detail [data-wa]") || { dataset: {} }).dataset.wa || "").match(/^\d{10,15}$/) || [])[0];
       const msg = `Hello, here is your link to set your Flairbary password: ${r.link}\nIt works once, for 7 days. After that, sign in at flairbary.in with your mobile number or email.`;
       ll.closest(".card").querySelector(".loginlink").innerHTML = `<div class="linkbox"><b>Sign-in link${name ? ` for ${esc(name.replace(/\s+(teacher|parent|new|institution_admin)$/i, ""))}` : ""}</b>
         <input readonly value="${esc(r.link)}" aria-label="Sign-in link">
