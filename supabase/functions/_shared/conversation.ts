@@ -253,6 +253,17 @@ function parentMenu(contact: Contact, subscribed: boolean, deps: EngineDeps, int
   return { kind: "list", to: contact.wa_id, body: intro, button: t(lang, "menu_btn"), rows: rows.slice(0, 10) };
 }
 
+/** "Delete everything?" with Yes / No: deleting can't be undone, so it's never one word away. */
+const deleteConfirm = (to: string, lang: Lang, who: "parent" | "teacher" | "staff"): OutMsg => ({
+  kind: "buttons",
+  to,
+  body: t(lang, `delete_confirm_${who}`),
+  buttons: [
+    { id: "cmd:delete yes", title: t(lang, "btn_delete_yes") },
+    { id: "cmd:delete no", title: t(lang, "btn_delete_no") },
+  ],
+});
+
 const hello = (contact: Contact) =>
   t(contact.ui_lang, "menu_hi", { name: contact.name ? ` ${contact.name.split(/\s+/)[0]}` : "" });
 
@@ -724,6 +735,14 @@ async function teacherFlow(
     return [await teacherMenu(contact, teacher, deps, intro)];
   }
   if (lower === "commands") return [text(to, t(lang, teacher.institution_id ? "help_staff" : "help_teacher"))];
+  if (lower === "delete") {
+    return [deleteConfirm(to, lang, teacher.institution_id || teacher.class_owner_id ? "staff" : "teacher")];
+  }
+  if (lower === "delete no") return [text(to, t(lang, "delete_kept"))];
+  if (lower === "delete yes") {
+    await repo.enqueue("delete_request", { contact_id: contact.id });
+    return [text(to, t(lang, "delete_requested"))];
+  }
   if (lower === "howto check") return [text(to, t(lang, "howto_check"))];
   if (lower === "howto tests") return [text(to, t(lang, "howto_tests"))];
   if (lower === "class") return [await classPicker(contact, teacher, deps)];
@@ -1533,7 +1552,9 @@ async function parentFlow(
     await repo.enqueue("cancel_request", { contact_id: contact.id, parent_id: parent.id });
     return [text(to, t(lang, "cancel_done"))];
   }
-  if (lower === "delete") {
+  if (lower === "delete") return [deleteConfirm(to, lang, "parent")];
+  if (lower === "delete no") return [text(to, t(lang, "delete_kept"))];
+  if (lower === "delete yes") {
     await repo.enqueue("delete_request", { contact_id: contact.id });
     return [text(to, t(lang, "delete_requested"))];
   }

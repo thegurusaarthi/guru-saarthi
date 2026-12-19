@@ -390,6 +390,11 @@
     location.replace("/login.html?out=1");
   }
   FB.signOut = signOut;
+  // After deleting the profile: the session is gone with it.
+  FB.gone = () => {
+    store.set(null);
+    location.replace("/login.html?deleted=1");
+  };
 
   document.addEventListener("click", (e) => {
     if (e.target.closest("#signout, #signout2")) { e.preventDefault(); signOut(); }

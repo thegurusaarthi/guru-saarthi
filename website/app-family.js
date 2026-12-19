@@ -22,7 +22,10 @@
         <label class="field">New password <small>at least 8 characters</small><input id="ac-new" type="password" autocomplete="new-password"></label>
         <div><button class="btn ghost" id="ac-pw-go">Change password</button></div></div></section>
       <section class="sheet"><header><h2>Devices</h2></header><p class="muted">Signed in on a phone or computer you no longer use? Sign out everywhere, then sign in again here.</p>
-        <p style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ghost" id="ac-out">${icon("out")}Sign out</button><button class="btn danger" id="ac-all">Sign out everywhere</button></p></section>`;
+        <p style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ghost" id="ac-out">${icon("out")}Sign out</button><button class="btn danger" id="ac-all">Sign out everywhere</button></p></section>
+      <section class="sheet"><header><h2>Delete your profile</h2></header>
+        <p class="muted">Removes your Flairbary profile and what's in it, for good. You'll see exactly what goes before anything is deleted.</p>
+        <div id="ac-del"><button class="btn danger" id="ac-del-go">Delete my profile…</button></div></section>`;
     // Password recovery goes only to a confirmed email.
     const confirmBox = () => {
       const box = $("#ac-confirm");
@@ -55,9 +58,48 @@
       if ($("#ac-new").value.length < 8) return toast("Use at least 8 characters for the new password.", true);
       if (await act("password_change", { old: $("#ac-old").value, password: $("#ac-new").value }, "Password changed")) { $("#ac-old").value = ""; $("#ac-new").value = ""; }
     });
+    $("#ac-del-go").addEventListener("click", () => deleteStep($("#ac-del")));
     $("#ac-out").addEventListener("click", () => FB.signOut(false));
     $("#ac-all").addEventListener("click", () => { if (confirm("Sign out on every phone and computer, including this one?")) FB.signOut(true); });
   };
+  // Deleting your own profile: what goes (from the server), then password + DELETE.
+  async function deleteStep(box) {
+    box.innerHTML = `<p class="muted">Checking what your profile holds…</p>`;
+    let r;
+    try { r = await api("delete_preview"); } catch (x) { box.innerHTML = `<p class="notice"><span>${esc(x.message)}</span></p>`; return; }
+    const li = (on, t) => (on ? `<li>${t}</li>` : "");
+    const goes = r.role === "parent"
+      ? `<ul>${li(true, "Your profile, sign-in and messages")}${li(r.children, `Reports, plans and practice for ${plural(r.children, "child", "children")}`)}${li(r.copies, `${plural(r.copies, "test", "tests")} you sent, with their photos`)}</ul>
+         <p class="muted">Copies your child's class or school checked stay with them.</p>`
+      : r.role === "teacher"
+      ? `<ul>${li(true, "Your profile and sign-in")}${li(r.students, `${plural(r.students, "student", "students")} and their marks`)}${li(r.papers, plural(r.papers, "question paper", "question papers"))}${li(r.copies, `${plural(r.copies, "checked copy", "checked copies")} and their photos`)}${li(r.staff, `${plural(r.staff, "staff member loses", "staff members lose")} access to your class`)}</ul>
+         <p class="muted">Parents linked to your students stop getting reports.</p>`
+      : `<ul>${li(true, "Your profile and sign-in")}</ul><p class="muted">Papers and copies you checked stay with your ${r.role === "staff" ? "school or class" : "class"}.</p>`;
+    if (r.blocked) {
+      box.innerHTML = `<div class="notice red"><p>${esc(r.blocked_text)}</p></div>
+        <p><a class="btn" href="mailto:help@flairbary.in?subject=${encodeURIComponent("Delete my Flairbary profile")}">Write to help@flairbary.in</a></p>`;
+      return;
+    }
+    box.innerHTML = `<div class="notice red" style="display:block"><p><b>This deletes, for good:</b></p>${goes}
+        ${r.paid_plans ? `<p>Your paid plan ends now. A refund is possible only within 7 days of paying (see the Terms).</p>` : ""}
+        ${r.principal ? `<p>You're the Principal or Head of Department contact for a school: the school stays on Flairbary. Write to us to name someone else.</p>` : ""}</div>
+      <div class="form">
+        <label class="field">Your password<input id="ac-del-pw" type="password" autocomplete="current-password"></label>
+        <label class="field"><span>Type <b>DELETE</b> to confirm</span><input id="ac-del-word" autocomplete="off" autocapitalize="characters"></label>
+        <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn danger" id="ac-del-yes">Delete my profile for good</button><button class="btn ghost" id="ac-del-no">Keep my profile</button></div></div>`;
+    $("#ac-del-no").addEventListener("click", () => {
+      box.innerHTML = `<button class="btn danger" id="ac-del-go">Delete my profile…</button>`;
+      $("#ac-del-go").addEventListener("click", () => deleteStep(box));
+    });
+    $("#ac-del-yes").addEventListener("click", async (e) => {
+      if ($("#ac-del-word").value.trim().toUpperCase() !== "DELETE") return toast("Type DELETE to confirm.", true);
+      if (!$("#ac-del-pw").value) return toast("Enter your password.", true);
+      e.target.disabled = true;
+      const done = await act("delete_profile", { password: $("#ac-del-pw").value, confirm: $("#ac-del-word").value }, "Deleted");
+      if (done) return FB.gone();
+      e.target.disabled = false;
+    });
+  }
   const simpleSettings = async (view) => { FB.head("Settings", ""); view.innerHTML = `<div class="settings" id="acct"></div>`; FB.accountSettings($("#acct")); };
 
   // ---------- parents ----------

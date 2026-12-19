@@ -241,6 +241,7 @@
       if (!(p.children || []).length) h += `<p class="muted">Has not added a child yet.</p>`;
       h += `</div>`;
     }
+    h += grantCard(p);
     if (p.admin_of && p.admin_of.length) {
       h += `<div class="card"><h2>Principal / Head of Department</h2>${
         p.admin_of.map((i) => `<button class="btn alt" data-open-inst="${i.id}">${esc(i.name)}</button>`).join(" ")
@@ -265,6 +266,56 @@
     d.dataset.contact = id;
     d.dataset.kind = "person";
   }
+  // ---------- free add-ons: what, for which child, from when, for how long ----------
+  const GRANT_NAMES = { teacher_pro: "Teacher Pro", paper_maker: "Paper Maker", lesson_planner: "Lesson planner", tests_addon: "More tests a month (add-on)" };
+  const PERIODS = [["7d", "7 days"], ["1m", "1 month"], ["3m", "3 months"], ["6m", "6 months"], ["12m", "1 year"], ["", "Choose the end date"]];
+  const todayIST = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+  const dayIST = (iso) => (iso ? new Date(new Date(iso).getTime() + 5.5 * 3600e3).toISOString().slice(0, 10) : "");
+  // The last day of a period that starts on `start` (a month from 5 Jan ends on 4 Feb).
+  function periodEnd(start, period) {
+    if (!period || !start) return "";
+    const d = new Date(`${start}T12:00:00Z`);
+    if (period.endsWith("d")) d.setUTCDate(d.getUTCDate() + Number(period.slice(0, -1)));
+    else d.setUTCMonth(d.getUTCMonth() + Number(period.slice(0, -1)));
+    d.setUTCDate(d.getUTCDate() - 1);
+    return d.toISOString().slice(0, 10);
+  }
+  function grantCard(p) {
+    const kinds = [];
+    if (p.teacher) kinds.push(["teacher_pro", "Teacher Pro"], ["paper_maker", "Paper Maker"], ["lesson_planner", "Lesson planner"]);
+    const kids = (p.children || []).map((ch) => [ch.student_id, `${(ch.students || {}).display_name || "Child"} · roll ${(ch.students || {}).roll_no ?? ""}`]);
+    if (p.parent && kids.length) {
+      kinds.push(["tests_addon", GRANT_NAMES.tests_addon], ...PLANS.map(([v, l]) => [`plan:${v}`, `Plan: ${l.replace(/\s*\(₹[^)]*\)/, "")}`]));
+    }
+    if (!kinds.length) return "";
+    const now = Date.now();
+    const status = (g) => g.status === "cancelled" ? `<span class="tag off">taken away</span>`
+      : g.status === "scheduled" ? `<span class="tag">starts ${esc(dayIST(g.starts_at))}</span>`
+      : new Date(g.ends_at).getTime() > now ? `<span class="tag">running</span>` : `<span class="tag off">ended</span>`;
+    const what = (g) => g.kind === "plan" ? `Plan: ${esc(((PLANS.find(([v]) => v === g.plan) || [])[1] || g.plan).replace(/\s*\(₹[^)]*\)/, ""))}` : esc(GRANT_NAMES[g.kind] || g.kind);
+    const list = (p.grants || []).length
+      ? `<table><tr><th>Add-on</th><th>For</th><th>From</th><th>Until</th><th>Status</th><th></th></tr>${p.grants.map((g) => `<tr>
+          <td>${what(g)}${g.note ? `<br><small class="muted">${esc(g.note)}</small>` : ""}</td>
+          <td>${g.students ? esc(g.students.display_name || `roll ${g.students.roll_no}`) : "–"}</td>
+          <td>${esc(dayIST(g.starts_at))}</td><td>${esc(dayIST(g.ends_at))}</td><td>${status(g)}</td>
+          <td>${g.status !== "cancelled" && new Date(g.ends_at).getTime() > now ? `<button class="btn warn" data-grant-cancel="${g.id}">Take away</button>` : ""}</td></tr>`).join("")}</table>`
+      : `<p class="muted">None given yet.</p>`;
+    const today = todayIST();
+    return `<div class="card"><h2>Free add-ons</h2>
+      <p class="muted">Give an add-on or a plan for free, from a date you choose. It switches on by itself on the start date and ends on the last day.</p>
+      ${list}
+      <h3>Give one</h3>
+      <div class="form" data-form="grant_give">
+        <label>Add-on<select name="kind">${opts(kinds)}</select></label>
+        ${kids.length ? `<label data-grant-child${p.teacher ? " hidden" : ""}>Child<select name="student_id">${opts(kids)}</select></label>` : ""}
+        <label>Starts<input type="date" name="starts" value="${today}" min="${today}"></label>
+        <label>For<select name="period">${opts(PERIODS, "1m")}</select></label>
+        <label>Last day<input type="date" name="until" value="${periodEnd(today, "1m")}" min="${today}"></label>
+        <label>Note (for us)<input name="note" placeholder="e.g. pilot school, festival offer"></label>
+        <label class="row"><input type="checkbox" name="tell" checked> Tell them on WhatsApp when it starts</label>
+        <button class="btn go" data-grant-give>Give free</button></div></div>`;
+  }
+
   function subsTable(subs) {
     if (!subs || !subs.length) return `<p class="muted">No plans.</p>`;
     const now = Date.now();
@@ -384,6 +435,34 @@
     if (openP) return person(openP.dataset.openPerson);
     const openI = e.target.closest("[data-open-inst]");
     if (openI) return institution(openI.dataset.openInst);
+    const gg = e.target.closest("[data-grant-give]");
+    if (gg) {
+      const f = gg.closest("[data-form]");
+      const v = formData(f);
+      const [kind, plan] = String(v.kind).split(":");
+      if (!v.until) return toast("Choose the last day", true);
+      if (v.until < v.starts) return toast("The last day is before the start", true);
+      gg.disabled = true;
+      try {
+        const r = await call("grant_give", {
+          contact_id: $("#detail").dataset.contact, kind, plan, student_id: v.student_id, starts: v.starts,
+          until: v.until, note: v.note, tell: v.tell,
+        });
+        toast(r.status === "active" ? `Given: on now, until ${dayIST(r.ends_at)}` : `Given: starts ${dayIST(r.starts_at)}`);
+        reload();
+      } catch (err) {
+        if (err.message !== "signed out") toast(err.message, true);
+      } finally {
+        gg.disabled = false;
+      }
+      return;
+    }
+    const gc = e.target.closest("[data-grant-cancel]");
+    if (gc) {
+      if (!confirmInline(gc, "Take it away? Click again")) return;
+      await act("grant_cancel", { grant_id: gc.dataset.grantCancel, contact_id: $("#detail").dataset.contact }, "Taken away");
+      return reload();
+    }
     const subBtn = e.target.closest("[data-sub-act]");
     if (subBtn) {
       const cell = subBtn.closest("[data-sub]");
@@ -415,6 +494,19 @@
     }
   });
   $("#detail").addEventListener("change", async (e) => {
+    const gf = e.target.closest("[data-form=grant_give]");
+    if (gf) {
+      const v = formData(gf);
+      if (e.target.name === "kind") {
+        const child = $("[data-grant-child]", gf);
+        if (child) child.hidden = !(v.kind === "tests_addon" || v.kind.startsWith("plan:"));
+      }
+      if (e.target.name === "period" || e.target.name === "starts") {
+        if (v.period) $("input[name=until]", gf).value = periodEnd(v.starts, v.period);
+      }
+      if (e.target.name === "until") $("select[name=period]", gf).value = "";
+      return;
+    }
     const cb = e.target.closest("[data-std]");
     if (!cb) return;
     await act("save_standard", { standard_id: cb.closest("[data-standard]").dataset.standard, [cb.dataset.std]: cb.checked });

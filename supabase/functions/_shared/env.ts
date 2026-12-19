@@ -7,7 +7,9 @@ import { SupabaseStaff } from "./supabase_staff.ts";
 import { GoogleDrive, SupabaseDriveSettings } from "./drive.ts";
 import { signFileLink } from "./files.ts";
 import { GeminiProvider } from "./ai.ts";
-import type { JobDeps, Sender } from "./jobs.ts";
+import type { GrantNotice, JobDeps, Sender } from "./jobs.ts";
+import { SupabaseProfiles } from "./profile_delete.ts";
+import type { Lang } from "./types.ts";
 import { type PaymentGateway, StaticLinks, ZohoPayments } from "./payments.ts";
 import { GeminiBatch } from "./batch.ts";
 import { SupabaseAccounts } from "./supabase_accounts.ts";
@@ -189,11 +191,33 @@ export function services() {
         .in("status", ["active", "pending"]);
       if (error) throw error;
     },
-    async deleteParentData(contactId) {
-      // Removes the parent, their consent links and subscriptions (cascade). The teacher's own
-      // student record and marks stay, as they belong to the teacher's batch.
-      const { error } = await db.from("contacts").delete().eq("id", contactId);
+    async deleteProfile(contactId) {
+      // Everything the person owns goes (see profile_delete.ts); a class's copies of a child stay with the class.
+      const r = await new SupabaseProfiles(db).run(contactId);
+      return { deleted: r.deleted, blocked: r.blocked };
+    },
+    async grantNotice(grantId) {
+      const { data, error } = await db.from("free_grants")
+        .select("kind, plan, ends_at, contacts(wa_id, ui_lang), students(display_name)")
+        .eq("id", grantId).maybeSingle();
       if (error) throw error;
+      if (!data) return null;
+      const g = data as unknown as {
+        kind: GrantNotice["kind"];
+        plan: string | null;
+        ends_at: string;
+        contacts: { wa_id: string; ui_lang: Lang } | null;
+        students: { display_name: string | null } | null;
+      };
+      if (!g.contacts) return null;
+      return {
+        wa_id: g.contacts.wa_id,
+        lang: g.contacts.ui_lang,
+        kind: g.kind,
+        plan: g.plan,
+        ends_at: g.ends_at,
+        child: g.students?.display_name ?? null,
+      };
     },
   };
 

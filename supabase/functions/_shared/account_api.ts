@@ -4,6 +4,8 @@
 // paper's marking scheme are the only AI work, exactly as on the trial class page.
 
 import { OFF, on } from "./live_values.ts";
+import { BLOCKED_TEXT, type ProfileDeleter } from "./profile_delete.ts";
+import { verifyPassword } from "./passwords.ts";
 import type { MakePractice, PracticeBank } from "./practice_papers.ts";
 import { cleanBatch, ensureBatches, MAX_BATCHES } from "./batches.ts";
 import type { Accounts } from "./accounts.ts";
@@ -73,6 +75,8 @@ export interface AccountDeps extends TrialDeps {
   fileLink?: (fileId: string, name: string) => Promise<string>;
   /** What admins published for the website (read by the Cloudflare worker). */
   siteLive?: () => Promise<unknown>;
+  /** Deleting the person's own profile (Settings → Delete your profile). */
+  profiles?: ProfileDeleter;
 }
 
 /** What an admin's view-only session may do: read, never change (switching class changes the teacher's own view). */
@@ -189,6 +193,25 @@ export async function accountAction(action: string, b: Record<string, unknown>, 
         throw new AuthError(429, "We've sent one recently, or the email is already confirmed. Check your inbox.");
       }
       return { ok: true };
+    }
+    // Deleting your own profile: first what it removes, then (password and the word DELETE) for good.
+    case "delete_preview": {
+      if (!d.profiles) throw new AuthError(503, "Please write to help@flairbary.in to delete your profile.");
+      const r = await d.profiles.preview(contactId);
+      return { ...r, blocked_text: r.blocked ? BLOCKED_TEXT[r.blocked] : null };
+    }
+    case "delete_profile": {
+      if (!d.profiles) throw new AuthError(503, "Please write to help@flairbary.in to delete your profile.");
+      if (String(b.confirm ?? "").trim().toUpperCase() !== "DELETE") {
+        throw new AuthError(400, "Type DELETE to confirm.");
+      }
+      const login = await d.users.loginOf(contactId);
+      if (!login || !(await verifyPassword(String(b.password ?? ""), login.password_hash))) {
+        throw new AuthError(400, "Your password is not right.");
+      }
+      const r = await d.profiles.run(contactId);
+      if (!r.deleted) throw new AuthError(409, r.blocked ? BLOCKED_TEXT[r.blocked] : "It couldn't be deleted.");
+      return { deleted: true };
     }
     case "name_change": {
       const name = str(b.name, 60);

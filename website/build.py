@@ -202,10 +202,10 @@ their teachers get download links that work for 7 days. When a teacher scans a c
 teacher's check-and-fix page; they, and any scanned photo that was not an answer page, are deleted within 30 days. A copy of the photos
 can be requested by email before deletion.
 This choice can be changed at any time by sending “storage” on WhatsApp. Marks and reports are kept while the account is active. Payment records
-are kept as long as tax law requires. When you ask us to delete your data, we do so within 7 days, except records we must keep by law.</p>
+are kept as long as tax law requires. When you delete your profile yourself (in Settings on the website, or by sending “delete” on WhatsApp), it is deleted straight away; when you ask us by email, we do so within 7 days. Payment records are kept without your name or number, as tax law requires.</p>
 
 <h2>6. Your rights</h2>
-<p>You can ask to see, correct or delete your data, withdraw consent, or name someone to act for you. Send “delete” on WhatsApp
+<p>You can ask to see, correct or delete your data, withdraw consent, or name someone to act for you. Delete your profile yourself in Settings on the website or by sending “delete” on WhatsApp,
 or email {B["email"]}. Withdrawing consent stops further processing; it does not affect what was done before.</p>
 
 <h2>7. Security</h2>

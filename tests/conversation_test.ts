@@ -191,7 +191,14 @@ Deno.test("parent opt-out and delete are recorded", async () => {
   assertEquals(env.repo.links[0].subjects.length, 8);
   await env.send(p, { text: "optout" });
   assertEquals(env.repo.links[0].learning_opt_out, true);
-  await env.send(p, { text: "delete" });
+  // "delete" asks first (it can't be undone); "No" keeps everything, "Yes" queues the deletion.
+  const jobs = env.repo.jobs.length;
+  let out = await env.send(p, { text: "delete" });
+  assert(out[0].kind === "buttons" && out[0].buttons.map((x) => x.id).join() === "cmd:delete yes,cmd:delete no");
+  assertEquals(env.repo.jobs.length, jobs);
+  out = await env.send(p, { type: "interactive", replyId: "cmd:delete no" });
+  assertEquals(env.repo.jobs.length, jobs);
+  await env.send(p, { type: "interactive", replyId: "cmd:delete yes" });
   assertEquals(env.repo.jobs.at(-1)?.kind, "delete_request");
 });
 
@@ -603,4 +610,14 @@ Deno.test("a joined parent changes subjects or language from the menu with one s
   assert(parent && parent.report_lang === "hi");
   out = await env.send(p, { text: "Hi" });
   assert(out[0].kind === "list" && out[0].rows.some((r) => r.id === "cmd:plans"));
+});
+
+Deno.test("a teacher's 'delete' explains what goes and asks first", async () => {
+  const env = setup();
+  await signUpTeacher(env);
+  const out = await env.send("919800000001", { text: "delete" });
+  assert(out[0].kind === "buttons" && out[0].body.includes("विद्यार्थी")); // Marathi: classes, students…
+  assertEquals(env.repo.jobs.filter((j) => j.kind === "delete_request").length, 0);
+  await env.send("919800000001", { type: "interactive", replyId: "cmd:delete yes" });
+  assertEquals(env.repo.jobs.at(-1)?.kind, "delete_request");
 });

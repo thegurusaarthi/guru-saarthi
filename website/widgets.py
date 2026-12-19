@@ -228,7 +228,7 @@ def life_slider() -> str:
     <div class="reveal"><h2>The life of one photo</h2>
       <p class="lead">Drag through time to see what happens to a page after a teacher sends it.</p>
       <label class="keep"><input type="checkbox" id="lf-keep"> The parent is on a plan and chose to keep copies for the school year</label>
-      <p class="note">Send “delete” on WhatsApp at any time and the data is removed within 7 days, except records the law requires us to keep.</p></div>
+      <p class="note">Delete your profile at any time, in Settings on the website or by sending “delete” on WhatsApp, and the data goes straight away, except payment records the law requires us to keep (without names).</p></div>
     <div class="life reveal">
       <div class="life-photo" id="lf-photo" aria-hidden="true"><svg viewBox="0 0 120 150"><rect x="6" y="6" width="108" height="138" rx="10" fill="#fff" stroke="#c9f1f5" stroke-width="3"/>
         <g stroke="#9fb4ba" stroke-width="3" stroke-linecap="round"><path d="M22 34h60M22 52h76M22 70h50M22 88h70M22 106h56"/></g>

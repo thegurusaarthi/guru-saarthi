@@ -873,7 +873,7 @@ FAQ = [
     ]),
     ("Privacy", [
         ("How long are photos kept?", "Photos are deleted about a day after the copy is marked; the marks and the report stay. For a child on a plan, the corrected copy is kept as a PDF for 30 days, or until the end of the academic year if you choose. See the <a href='privacy.html'>Privacy Policy</a>."),
-        ("Can I delete my data?", "Yes. Send “delete” on WhatsApp, or email us. See the <a href='privacy.html'>Privacy Policy</a>."),
+        ("Can I delete my data?", "Yes. Delete your profile in Settings on the website, send “delete” on WhatsApp, or email us. See the <a href='privacy.html'>Privacy Policy</a>."),
     ]),
 ]
 

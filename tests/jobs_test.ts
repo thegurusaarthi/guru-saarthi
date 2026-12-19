@@ -152,7 +152,7 @@ async function world() {
         const ref = subs.get(id)!.referrer_parent_id!;
         accounts.qualified.set(ref, (accounts.qualified.get(ref) ?? 0) + 1);
       },
-      deleteParentData: async () => {},
+      deleteProfile: async () => ({ deleted: true, blocked: null }),
       cancelSubscriptions: async () => {},
     },
     now: () => new Date("2027-01-10T10:00:00Z"),
@@ -576,4 +576,38 @@ Deno.test("weekly digest emails dashboard links to Teacher Pro only", async () =
   await w.repo.updateTeacher(w.teacher.id, { plan: "pro", plan_until: "2027-12-01T00:00:00Z" });
   await runJob("weekly_digest", {}, w.deps);
   assertEquals(emails, ["t@example.com true"]);
+});
+
+Deno.test("delete_request: the profile goes and a last message says so; blocked, they're told why", async () => {
+  const w = await world();
+  const contact = (await w.repo.getContact(w.pc.id))!;
+  await runJob("delete_request", { contact_id: contact.id }, w.deps);
+  assert(w.sent.at(-1)!.to === contact.wa_id && w.sent.at(-1)!.body.includes("deleted"));
+  w.deps.ops.deleteProfile = async () => ({ deleted: false, blocked: "paid_families" });
+  await runJob("delete_request", { contact_id: contact.id }, w.deps);
+  assert(w.sent.at(-1)!.body.includes("help@flairbary.in"));
+});
+
+Deno.test("grant_notice: tells them about a free add-on in their language, with the end date", async () => {
+  const w = await world();
+  w.deps.ops.grantNotice = async () => ({
+    wa_id: "91P",
+    lang: "en",
+    kind: "plan",
+    plan: "s_all",
+    ends_at: "2027-01-31T18:29:59Z",
+    child: "Riya",
+  });
+  await runJob("grant_notice", { grant_id: "g1" }, w.deps);
+  assertEquals(w.sent.at(-1)!.body, "🎁 A gift from Flairbary: the Complete plan for Riya, free until 31 Jan 2027.");
+  w.deps.ops.grantNotice = async () => ({
+    wa_id: "91T",
+    lang: "en",
+    kind: "teacher_pro",
+    plan: null,
+    ends_at: "2027-01-31T18:29:59Z",
+    child: null,
+  });
+  await runJob("grant_notice", { grant_id: "g2" }, w.deps);
+  assert(w.sent.at(-1)!.body.includes("Teacher Pro, free until 31 Jan 2027"));
 });

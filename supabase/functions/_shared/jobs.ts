@@ -24,6 +24,7 @@ import {
   REFUND_WINDOW_DAYS,
   teacherAllowance,
   teacherIsPro,
+  TESTS_ADDON,
   TEXT_REPLIES_PER_DAY,
   VOICE_REPLIES_PER_DAY,
 } from "./billing.ts";
@@ -135,7 +136,10 @@ export interface JobDeps {
     setPaperMaker(teacherId: string, until: Date): Promise<void>;
     setLessonPlanner(teacherId: string, until: Date): Promise<void>;
     markReferralQualified(subscriptionId: string, at: Date): Promise<void>;
-    deleteParentData(contactId: string): Promise<void>;
+    /** Deletes the person's profile (profile_delete.ts); `blocked` says why it couldn't. */
+    deleteProfile(contactId: string): Promise<{ deleted: boolean; blocked: string | null }>;
+    /** A free add-on given from the Admin page, for the message telling them about it. */
+    grantNotice?(grantId: string): Promise<GrantNotice | null>;
     cancelSubscriptions(parentId: string): Promise<void>;
   };
   now?: () => Date;
@@ -221,7 +225,9 @@ export async function runJob(kind: string, payload: Record<string, unknown>, dep
     case "scan_sort":
       return await jobScanSort(payload.session_id as string, Boolean(payload.final), deps);
     case "delete_request":
-      return await deps.ops.deleteParentData(payload.contact_id as string);
+      return await jobDeleteProfile(payload.contact_id as string, deps);
+    case "grant_notice":
+      return await jobGrantNotice(payload.grant_id as string, deps);
     case "nightly_fanout":
       return await jobNightlyFanout(deps);
     case "nightly_parent":
@@ -234,6 +240,63 @@ export async function runJob(kind: string, payload: Record<string, unknown>, dep
       throw new Error(`unknown job ${kind}`);
   }
 }
+
+// ---------- deleting a profile, free add-ons ----------
+
+export interface GrantNotice {
+  wa_id: string;
+  lang: Lang;
+  kind: "teacher_pro" | "paper_maker" | "lesson_planner" | "tests_addon" | "plan";
+  plan: string | null;
+  ends_at: string;
+  child: string | null;
+}
+
+async function jobDeleteProfile(contactId: string, deps: JobDeps) {
+  const c = await deps.repo.getContact(contactId);
+  if (!c) return; // already gone
+  const r = await deps.ops.deleteProfile(contactId);
+  const key = r.deleted
+    ? "delete_done"
+    : r.blocked === "paid_families"
+    ? "delete_blocked_paid"
+    : r.blocked === "commissions"
+    ? "delete_blocked_commissions"
+    : null;
+  if (!key) return;
+  try {
+    await deps.sender.send({ kind: "text", to: c.wa_id, body: t(c.ui_lang, key) });
+  } catch (e) {
+    console.error("delete message not sent", e); // the profile is deleted (or kept) either way
+  }
+}
+
+/** "A gift from Flairbary": sent when a free add-on starts. WhatsApp delivers it only within 24 hours of their last
+ * message, so a miss is logged, not retried. */
+async function jobGrantNotice(grantId: string, deps: JobDeps) {
+  const g = await deps.ops.grantNotice?.(grantId);
+  if (!g || g.wa_id.startsWith("web:")) return;
+  const until = new Date(g.ends_at).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  });
+  const child = g.child ?? t(g.lang, "your_child");
+  const what = g.kind === "plan"
+    ? t(g.lang, "grant_plan", { plan: planName(g.lang, g.plan), child })
+    : g.kind === "tests_addon"
+    ? t(g.lang, "grant_tests_addon", { n: TESTS_ADDON.tests, child })
+    : t(g.lang, `grant_${g.kind}`);
+  try {
+    await deps.sender.send({ kind: "text", to: g.wa_id, body: t(g.lang, "grant_notice", { what, until }) });
+  } catch (e) {
+    console.error("free add-on message not sent", e);
+  }
+}
+
+const planName = (lang: Lang, code: string | null) =>
+  t(lang, code?.endsWith("_four") ? "plan_basic" : code?.endsWith("_yearly") ? "plan_yearly" : "plan_complete");
 
 // ---------- scheme ----------
 

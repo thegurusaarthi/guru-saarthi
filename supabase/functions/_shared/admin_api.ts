@@ -29,7 +29,7 @@ import { configView, saveConfig, writeConfig } from "./config.ts";
 import { messagesView, restoreMessage, saveMessage } from "./messages_admin.ts";
 import { dataRestore, dataRows, dataTables, dataUpdate } from "./data_admin.ts";
 import { copyFind, enqueue, jobCancel, jobRetry, opsOverview } from "./ops_admin.ts";
-import { PLANS, TESTS_ADDON } from "./billing.ts";
+import { dayIST, PLANS, TESTS_ADDON } from "./billing.ts";
 import { activateSeats, cleanSubjects, seatState } from "./staff.ts";
 import { SupabaseStaff } from "./supabase_staff.ts";
 import { authUrl, type DriveSettings } from "./drive.ts";
@@ -289,6 +289,11 @@ export async function adminAction(token: string, action: string, b: Record<strin
         await db.from("copies").select("id, status, total, max_total, subject, subject_name, created_at, drive_file_id")
           .eq("uploaded_by", cid).order("created_at", { ascending: false }).limit(8),
       );
+      out.grants = must(
+        await db.from("free_grants").select(
+          "id, kind, plan, student_id, starts_at, ends_at, status, note, tell, created_at, students(display_name, roll_no)",
+        ).eq("contact_id", cid).order("created_at", { ascending: false }).limit(30),
+      );
       out.log = must(
         await db.from("admin_log").select("at, action, details").like("target", `%${cid}%`).order("at", {
           ascending: false,
@@ -401,6 +406,79 @@ export async function adminAction(token: string, action: string, b: Record<strin
       const patch = { status: "active", current_period_end: until };
       must(await db.from("subscriptions").update(patch).eq("id", subId));
       return await done("extend_plan", `subscription:${subId} ${text(b.contact_id) ?? ""}`, patch);
+    }
+
+    // ---------- free add-ons, with a start and an end date ----------
+    case "grant_give": {
+      const cid = id(b.contact_id, "contact");
+      const kind = String(b.kind ?? "");
+      const teacherKinds = ["teacher_pro", "paper_maker", "lesson_planner"];
+      if (![...teacherKinds, "tests_addon", "plan"].includes(kind)) throw new AdminError(400, "choose the add-on");
+      const today = dayIST(now);
+      const startDay = String(b.starts ?? "").trim() || today;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(startDay)) throw new AdminError(400, "choose the start date");
+      // From today: at once. A later day: from its start (India time); the 10-minute tick switches it on.
+      const startsAt = startDay <= today ? now : new Date(`${startDay}T00:00:00+05:30`);
+      const endsAt = dateOrNull(b.until);
+      if (!endsAt) throw new AdminError(400, "choose the end date");
+      if (new Date(endsAt) <= startsAt || new Date(endsAt) <= now) {
+        throw new AdminError(400, "the end date must be after the start date");
+      }
+      if (new Date(endsAt).getTime() - startsAt.getTime() > 3 * 366 * 864e5) {
+        throw new AdminError(400, "at most 3 years at a time");
+      }
+      const row: Record<string, unknown> = {
+        kind,
+        contact_id: cid,
+        starts_at: startsAt.toISOString(),
+        ends_at: endsAt,
+        status: "scheduled", // apply_free_grants switches it on when the start comes (now, for today)
+        note: text(b.note, 200),
+        tell: b.tell !== false && b.tell !== "false",
+        given_by: me.id,
+      };
+      if (teacherKinds.includes(kind)) {
+        const t = must(await db.from("teachers").select("id").eq("contact_id", cid).maybeSingle()) as
+          | { id: string }
+          | null;
+        if (!t) throw new AdminError(400, "this person is not a teacher");
+        row.teacher_id = t.id;
+      } else {
+        const p = must(await db.from("parents").select("id").eq("contact_id", cid).maybeSingle()) as
+          | { id: string }
+          | null;
+        if (!p) throw new AdminError(400, "this person is not a parent");
+        const sid = id(b.student_id, "child");
+        const link = must(
+          await db.from("parent_students").select("student_id").eq("parent_id", p.id).eq("student_id", sid)
+            .maybeSingle(),
+        );
+        if (!link) throw new AdminError(400, "this parent does not follow this child");
+        row.parent_id = p.id;
+        row.student_id = sid;
+        if (kind === "plan") {
+          const code = String(b.plan ?? "");
+          if (!(code in PLANS) || PLANS[code as keyof typeof PLANS].track === "teacher") {
+            throw new AdminError(400, "choose a parent plan");
+          }
+          row.plan = code;
+        }
+      }
+      const g = must(await db.from("free_grants").insert(row).select("id").single()) as { id: string };
+      must(await db.rpc("apply_free_grants"));
+      const saved = must(await db.from("free_grants").select("id, status, starts_at, ends_at").eq("id", g.id).single());
+      await log(db, me.id, "grant_give", `contact:${cid} grant:${g.id}`, {
+        grant_id: g.id,
+        ...row,
+        given_by: undefined,
+      });
+      return saved;
+    }
+    case "grant_cancel": {
+      const gid = id(b.grant_id, "free add-on");
+      const r = must(await db.rpc("cancel_free_grant", { p_id: gid })) as string;
+      if (r === "missing") throw new AdminError(404, "no such free add-on");
+      return await done("grant_cancel", `grant:${gid} ${text(b.contact_id) ?? ""}`, { grant_id: gid, result: r });
     }
 
     // ---------- schools and colleges ----------
@@ -1027,6 +1105,11 @@ registerUndo("config_save", async (det, d) => {
 // Undoing a changed WhatsApp message puts back its earlier wording.
 registerUndo("message_save", async (det, d) => {
   await restoreMessage(d.db, String(det.lang), String(det.key), (det.before as string | null) ?? null, d.now);
+});
+
+// Undoing a free add-on takes it away (a running one puts back the end date from before it).
+registerUndo("grant_give", async (det, d) => {
+  must(await d.db.rpc("cancel_free_grant", { p_id: String(det.grant_id) }));
 });
 
 // Undoing a change made in "All data" puts the columns back as they were.

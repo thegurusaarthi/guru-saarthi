@@ -304,6 +304,16 @@
       $("#cf-lead").textContent = `${x.message} You can send a new one from Settings after signing in.`;
       $("#cf-go").hidden = false;
     });
+  } else if (new URLSearchParams(location.search).has("deleted")) {
+    // Just deleted their profile (Settings → Delete your profile).
+    store.set(null);
+    $("#pane-main").hidden = true;
+    $("#pane-confirm").hidden = false;
+    $("#cf-title").textContent = "Your profile is deleted";
+    $("#cf-lead").textContent = "Everything in it has been removed from Flairbary. Thank you for being with us. You're welcome back any time.";
+    $("#cf-go").textContent = "Go to flairbary.in";
+    $("#cf-go").href = "/";
+    $("#cf-go").hidden = false;
   } else {
     if (store.get() && !new URLSearchParams(location.search).has("out")) {
       // Already signed in on this device: go straight in (the app sends people back here if the session ended).

@@ -61,7 +61,7 @@ const en: Dict = {
   cancel_done:
     "Your plan will not renew. Reports continue until the end of the period you paid for. Within 7 days of your first payment? Email help@flairbary.in for a full refund.",
   optout_done: "Done. Your child's answers will not be used to improve the checker.",
-  delete_requested: "Your request to delete your data is recorded. It will be completed within 7 days.",
+  delete_requested: "Deleting your profile now. You'll get one last message when it's done.",
   help_staff:
     "*Checking a test*\n• *class 8A* → choose the class\n• Photo + caption *paper* → question paper (*key* → answer key)\n• Photo + caption roll number, e.g. *12* → a student's copy\n• *done* → finish the paper or copy\n• *scan* → scan a whole class\n• *ok 12* / *fix 12 q3 2* → accept or change marks\n• *sheet* → result sheet\n• *exact 3* → Q3 needs exact wording\n\n*Your class*\n• *code* → parent link\n• *taught maths Fractions* → chapters taught\n• *test maths 20 dec* → a test date\n\n*More*\n• *dashboard*, *email you@example.com*\n• *paper maker*, *lesson maths Fractions*",
   staff_joined:
@@ -266,6 +266,31 @@ const en: Dict = {
   btn_full_report: "Full report 🔓",
   btn_all_subjects: "All subjects",
   subjects_saved: "Done ✅ Subjects saved.",
+  delete_confirm_parent:
+    "⚠️ This deletes your Flairbary profile: your children's reports, plans, kept copies and photos. A plan you paid for ends now. This can't be undone.\n\nDelete everything?",
+  delete_confirm_teacher:
+    "⚠️ This deletes your Flairbary profile with your classes, students, papers, marks and photos. Parents in your class will stop getting reports. This can't be undone.\n\nDelete everything?",
+  delete_confirm_staff:
+    "⚠️ This deletes your Flairbary profile. Papers and copies you checked stay with your school or class. This can't be undone.\n\nDelete your profile?",
+  btn_delete_yes: "Yes, delete",
+  btn_delete_no: "No, keep it",
+  delete_done:
+    "✅ Your Flairbary profile is deleted. Thank you for being with us. To come back any time, just send Hi.",
+  delete_kept: "👍 Nothing was deleted.",
+  delete_blocked_paid:
+    "Families in your class have paid plans running, so your profile can't be deleted yet. Write to help@flairbary.in and we'll sort those plans out first.",
+  delete_blocked_commissions:
+    "There are commission records for your class. Write to help@flairbary.in and we'll settle them first.",
+  grant_notice: "🎁 A gift from Flairbary: {what}, free until {until}.",
+  grant_teacher_pro: "Teacher Pro",
+  grant_paper_maker: "Paper Maker",
+  grant_lesson_planner: "the Lesson planner",
+  grant_tests_addon: "{n} extra tests a month for {child}",
+  grant_plan: "the {plan} plan for {child}",
+  plan_basic: "Basic",
+  plan_complete: "Complete",
+  plan_yearly: "Yearly",
+  your_child: "your child",
 };
 
 const mr: Dict = {
@@ -320,7 +345,7 @@ const mr: Dict = {
   cancel_done:
     "आपली योजना पुढे नूतनीकृत होणार नाही. भरलेल्या कालावधीच्या शेवटपर्यंत अहवाल मिळत राहतील. पहिल्या पेमेंटपासून 7 दिवसांच्या आत असल्यास संपूर्ण परताव्यासाठी help@flairbary.in वर ईमेल करा.",
   optout_done: "ठीक आहे. आपल्या पाल्याची उत्तरे तपासणी सुधारण्यासाठी वापरली जाणार नाहीत.",
-  delete_requested: "डेटा हटवण्याची आपली विनंती नोंदवली आहे. 7 दिवसांत पूर्ण होईल.",
+  delete_requested: "आपले प्रोफाइल आता हटवत आहोत. पूर्ण झाल्यावर एक शेवटचा मेसेज येईल.",
   help_staff:
     "*चाचणी तपासणे*\n• *class 8A* → वर्ग निवडा\n• फोटो + कॅप्शन *paper* → प्रश्नपत्रिका (*key* → उत्तरसूची)\n• फोटो + कॅप्शन रोल नंबर, उदा. *12* → विद्यार्थ्याची उत्तरपत्रिका\n• *done* → पेपर किंवा उत्तरपत्रिका पूर्ण\n• *scan* → संपूर्ण वर्ग स्कॅन\n• *ok 12* / *fix 12 q3 2* → गुण मान्य करा किंवा बदला\n• *sheet* → निकाल-पत्रक\n• *exact 3* → प्र.3 ला अचूक शब्द हवे\n\n*आपला वर्ग*\n• *code* → पालक लिंक\n• *taught maths Fractions* → शिकवलेले धडे\n• *test maths 20 dec* → चाचणीची तारीख\n\n*अधिक*\n• *dashboard*, *email you@example.com*\n• *paper maker*, *lesson maths Fractions*",
   staff_joined: "Flairbary वर {school} मध्ये आपले स्वागत ✅\nआधी आपण तपासत असलेला वर्ग निवडा, उदा. *class 8A*.\nवर्ग: {list}",
@@ -514,6 +539,29 @@ const mr: Dict = {
   btn_full_report: "संपूर्ण अहवाल 🔓",
   btn_all_subjects: "सर्व विषय",
   subjects_saved: "झाले ✅ विषय जतन केले.",
+  delete_confirm_parent:
+    "⚠️ यामुळे आपले Flairbary प्रोफाइल हटवले जाईल: पाल्यांचे अहवाल, प्लॅन, ठेवलेल्या प्रती आणि फोटो. पैसे भरलेला प्लॅन आताच संपेल. हे परत आणता येणार नाही.\n\nसर्व हटवायचे?",
+  delete_confirm_teacher:
+    "⚠️ यामुळे आपले Flairbary प्रोफाइल आपले वर्ग, विद्यार्थी, पेपर, गुण आणि फोटोंसह हटवले जाईल. आपल्या वर्गातील पालकांना अहवाल मिळणे बंद होईल. हे परत आणता येणार नाही.\n\nसर्व हटवायचे?",
+  delete_confirm_staff:
+    "⚠️ यामुळे आपले Flairbary प्रोफाइल हटवले जाईल. आपण तपासलेले पेपर आणि प्रती आपल्या शाळेकडे किंवा क्लासकडे राहतील. हे परत आणता येणार नाही.\n\nप्रोफाइल हटवायचे?",
+  btn_delete_yes: "हो, हटवा",
+  btn_delete_no: "नको, ठेवा",
+  delete_done: "✅ आपले Flairbary प्रोफाइल हटवले आहे. आमच्यासोबत असल्याबद्दल धन्यवाद. कधीही परत यायचे असल्यास फक्त Hi पाठवा.",
+  delete_kept: "👍 काहीही हटवले नाही.",
+  delete_blocked_paid:
+    "आपल्या वर्गातील कुटुंबांचे पेड प्लॅन सुरू आहेत, त्यामुळे प्रोफाइल अजून हटवता येत नाही. help@flairbary.in वर लिहा, आम्ही आधी ते प्लॅन मार्गी लावू.",
+  delete_blocked_commissions: "आपल्या वर्गाच्या कमिशनच्या नोंदी आहेत. help@flairbary.in वर लिहा, आम्ही आधी त्या पूर्ण करू.",
+  grant_notice: "🎁 Flairbary कडून भेट: {what}, {until} पर्यंत मोफत.",
+  grant_teacher_pro: "Teacher Pro",
+  grant_paper_maker: "Paper Maker",
+  grant_lesson_planner: "पाठ-नियोजन",
+  grant_tests_addon: "{child} साठी दर महिन्याला {n} जास्त चाचण्या",
+  grant_plan: "{child} साठी {plan} प्लॅन",
+  plan_basic: "Basic",
+  plan_complete: "Complete",
+  plan_yearly: "Yearly",
+  your_child: "आपला पाल्य",
 };
 
 const hi: Dict = {
@@ -566,7 +614,7 @@ const hi: Dict = {
   cancel_done:
     "आपका प्लान आगे रिन्यू नहीं होगा। भुगतान की गई अवधि के अंत तक रिपोर्ट मिलती रहेंगी। पहले भुगतान के 7 दिनों के भीतर हों तो पूरे रिफ़ंड के लिए help@flairbary.in पर ईमेल करें।",
   optout_done: "ठीक है। आपके बच्चे के उत्तर जाँच सुधारने में इस्तेमाल नहीं होंगे।",
-  delete_requested: "डेटा हटाने का आपका अनुरोध दर्ज हो गया है। 7 दिनों में पूरा होगा।",
+  delete_requested: "आपका प्रोफ़ाइल अभी हटाया जा रहा है। पूरा होने पर एक आख़िरी मैसेज आएगा।",
   help_staff:
     "*टेस्ट जाँचना*\n• *class 8A* → कक्षा चुनें\n• फ़ोटो + कैप्शन *paper* → प्रश्नपत्र (*key* → उत्तर कुंजी)\n• फ़ोटो + कैप्शन रोल नंबर, जैसे *12* → छात्र की कॉपी\n• *done* → पेपर या कॉपी पूरी\n• *scan* → पूरी कक्षा स्कैन\n• *ok 12* / *fix 12 q3 2* → अंक मान्य करें या बदलें\n• *sheet* → रिज़ल्ट शीट\n• *exact 3* → प्र.3 में सटीक शब्द चाहिए\n\n*आपकी कक्षा*\n• *code* → अभिभावक लिंक\n• *taught maths Fractions* → पढ़ाए गए अध्याय\n• *test maths 20 dec* → टेस्ट की तारीख\n\n*और*\n• *dashboard*, *email you@example.com*\n• *paper maker*, *lesson maths Fractions*",
   staff_joined:
@@ -757,6 +805,29 @@ const hi: Dict = {
   btn_full_report: "पूरी रिपोर्ट 🔓",
   btn_all_subjects: "सभी विषय",
   subjects_saved: "हो गया ✅ विषय सहेज लिए गए।",
+  delete_confirm_parent:
+    "⚠️ इससे आपका Flairbary प्रोफ़ाइल हट जाएगा: बच्चों की रिपोर्ट, प्लान, रखी गई कॉपियाँ और फ़ोटो। भुगतान किया हुआ प्लान अभी खत्म हो जाएगा। इसे वापस नहीं लाया जा सकता।\n\nसब कुछ हटाएँ?",
+  delete_confirm_teacher:
+    "⚠️ इससे आपका Flairbary प्रोफ़ाइल आपकी कक्षाओं, छात्रों, पेपर, अंकों और फ़ोटो के साथ हट जाएगा। आपकी कक्षा के अभिभावकों को रिपोर्ट मिलना बंद हो जाएगा। इसे वापस नहीं लाया जा सकता।\n\nसब कुछ हटाएँ?",
+  delete_confirm_staff:
+    "⚠️ इससे आपका Flairbary प्रोफ़ाइल हट जाएगा। आपके जाँचे गए पेपर और कॉपियाँ आपके स्कूल या क्लास के पास रहेंगी। इसे वापस नहीं लाया जा सकता।\n\nप्रोफ़ाइल हटाएँ?",
+  btn_delete_yes: "हाँ, हटाएँ",
+  btn_delete_no: "नहीं, रखें",
+  delete_done: "✅ आपका Flairbary प्रोफ़ाइल हटा दिया गया है। हमारे साथ रहने के लिए धन्यवाद। कभी भी वापस आने के लिए बस Hi भेजें।",
+  delete_kept: "👍 कुछ भी नहीं हटाया गया।",
+  delete_blocked_paid:
+    "आपकी कक्षा के परिवारों के पेड प्लान चल रहे हैं, इसलिए प्रोफ़ाइल अभी नहीं हटाया जा सकता। help@flairbary.in पर लिखें, हम पहले उन प्लान को सुलझा देंगे।",
+  delete_blocked_commissions: "आपकी कक्षा के कमीशन के रिकॉर्ड हैं। help@flairbary.in पर लिखें, हम पहले उन्हें निपटा देंगे।",
+  grant_notice: "🎁 Flairbary की ओर से तोहफ़ा: {what}, {until} तक मुफ़्त।",
+  grant_teacher_pro: "Teacher Pro",
+  grant_paper_maker: "Paper Maker",
+  grant_lesson_planner: "पाठ-योजना",
+  grant_tests_addon: "{child} के लिए हर महीने {n} ज़्यादा टेस्ट",
+  grant_plan: "{child} के लिए {plan} प्लान",
+  plan_basic: "Basic",
+  plan_complete: "Complete",
+  plan_yearly: "Yearly",
+  your_child: "आपका बच्चा",
 };
 
 // ---------- value between tests (9 pm message, practice, mini-test, taught topics, tests) ----------
