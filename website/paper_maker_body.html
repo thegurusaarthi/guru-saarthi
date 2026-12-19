@@ -63,6 +63,12 @@ class's checked copies wherever it has them; check the teaching notes before you
     .paper-print .pq { margin: 0 0 12px; white-space: pre-wrap; }
     .paper-print .pq .fig { white-space: normal; }
     .paper-print .parts { margin: 4px 0 0 22px; }
+    /* A question stays with its figure and parts; the answer key starts on its own page. */
+    .paper-print .pq { break-inside: avoid; page-break-inside: avoid; }
+    #print-key { break-before: page; page-break-before: always; }
+    #pageTitle, .cursor-ring { display: none !important; }
+    .paper-print .fig svg { max-height: 100mm; width: auto; max-width: 100%; }
+    .paper-print .fig img { max-height: 125mm; }
     body { background: #fff; }
   }
 </style>

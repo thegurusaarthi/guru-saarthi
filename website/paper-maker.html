@@ -18,7 +18,7 @@
   <button class="menu-btn" aria-expanded="false" aria-controls="nav" data-e="4ee03097">Menu</button>
   <nav id="nav" aria-label="Main" data-e="1d237d9c"><a href="how-it-works.html" data-e="08745e0f">How it works</a><a href="parents.html" data-e="85ff658a">Parents</a><a href="teachers.html" data-e="e98a40fe">Teachers</a><a href="schools.html" data-e="317656b0">Schools & colleges</a><a href="sample-report.html" data-e="f20876c3">Sample report</a><a href="faq.html" data-e="784def90">FAQ</a><a href="contact.html" data-e="e3e78835">Contact</a><a href="login.html" data-e="de478292">Sign in</a><a class="btn" style="padding:10px 18px;font-size:16px;margin-left:6px" href="https://wa.me/919820543299?text=Hi" data-e="814ec025">Start on WhatsApp</a></nav>
 </div></header>
-<div id="main" data-e="6ca2d22f">
+<div id="main" data-e="77d1e878">
 <main class="wrap pm" data-e="e795a168">
 <p class="noprint" style="margin:0 0 10px" data-e="287269c9"><a id="backApp" href="/app.html#/papermaker" hidden data-e="00158970">← Back to your dashboard</a></p>
 <h1 id="pageTitle" data-e="91f6c486">Paper Maker</h1>
@@ -84,6 +84,12 @@ class's checked copies wherever it has them; check the teaching notes before you
     .paper-print .pq { margin: 0 0 12px; white-space: pre-wrap; }
     .paper-print .pq .fig { white-space: normal; }
     .paper-print .parts { margin: 4px 0 0 22px; }
+    /* A question stays with its figure and parts; the answer key starts on its own page. */
+    .paper-print .pq { break-inside: avoid; page-break-inside: avoid; }
+    #print-key { break-before: page; page-break-before: always; }
+    #pageTitle, .cursor-ring { display: none !important; }
+    .paper-print .fig svg { max-height: 100mm; width: auto; max-width: 100%; }
+    .paper-print .fig img { max-height: 125mm; }
     body { background: #fff; }
   }
 </style>

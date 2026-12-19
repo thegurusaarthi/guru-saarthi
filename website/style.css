@@ -347,7 +347,7 @@ footer.site .base { border-top: 1px solid rgba(255,255,255,.12); margin-top: 40p
   .journey .panel { width: 100%; }
   .journey .progress { display: none; }
 }
-@media print { header.site, footer.site { display: none; } }
+@media print { header.site, footer.site, .cursor-ring { display: none !important; } }
 @media (max-width: 480px) { .hero { padding-bottom: 40px; } .stage { margin-bottom: -120px; } }
 
 /* ---------- voice note player ---------- */
