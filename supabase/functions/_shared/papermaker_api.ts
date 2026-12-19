@@ -3,7 +3,8 @@
 import { OFF, on } from "./live_values.ts";
 import { ensureBatches } from "./batches.ts";
 import type { Accounts } from "./accounts.ts";
-import type { AIProvider } from "./ai.ts";
+import type { AIProvider, ImagePart } from "./ai.ts";
+import { cleanFigure, cleanParts } from "./paper_figures.ts";
 import { monthStartIST } from "./billing.ts";
 import {
   type Access,
@@ -50,6 +51,9 @@ export interface PaperStore {
   /** Papers made by this teacher and their class's staff (the class shares its 30 a month). */
   countTeacherDrafts(teacherId: string, sinceIso: string): Promise<number>;
   countInstitutionDrafts(institutionId: string, standard: string, sinceIso: string): Promise<number>;
+  /** Teachers' own figure pictures: a link to upload one, and links to show them (private storage). */
+  figureUploadUrl(path: string): Promise<string>;
+  figureViewUrls(paths: string[]): Promise<Record<string, string>>;
   /** Standards (with board) of a school or college that have Paper Maker this academic year. */
   enabledStandards(
     institutionId: string,
@@ -73,6 +77,8 @@ export interface ApiDeps {
   practice?: PracticeStore;
   /** Teaching notes for a chapter (written once per chapter and shared), for the lesson planner. */
   outline?: OutlineFn;
+  /** Reads a teacher's own figure pictures, so the answer key is written from them. */
+  readPicture?: (path: string) => Promise<ImagePart>;
 }
 
 export interface LessonClass {
@@ -206,14 +212,18 @@ async function access(teacherId: string, standard: string | null, d: Pick<ApiDep
   return tuitionAccess(holder, await d.store.countTeacherDrafts(holder.id, since), d.now);
 }
 
-function cleanQuestions(input: unknown, current: PaperQuestion[]): PaperQuestion[] {
+function cleanQuestions(input: unknown, current: PaperQuestion[], teacherId: string): PaperQuestion[] {
   if (!Array.isArray(input)) throw new ApiError(400, "questions");
   const byId = new Map(current.map((q) => [q.id, q]));
   return input.slice(0, 60).map((raw, i) => {
     const r = raw as Partial<PaperQuestion>;
     const base = byId.get(String(r.id)) ?? current[i];
-    const marks = Number(r.marks);
+    const parts = cleanParts(r.parts);
+    const marks = parts.length ? parts.reduce((a, p) => a + p.marks, 0) : Number(r.marks);
+    const figure = cleanFigure(r.figure, teacherId);
     return {
+      ...(figure ? { figure } : {}),
+      ...(parts.length ? { parts } : {}),
       id: `Q${i + 1}`,
       topic: String(r.topic ?? base?.topic ?? "").slice(0, 120),
       difficulty: (["easy", "medium", "hard"].includes(String(r.difficulty))
@@ -304,7 +314,7 @@ export async function paperMakerAction(
     case "save": {
       const draft = await ownDraft(teacherId, body.draft_id, d);
       if (draft.status === "approved") throw new ApiError(409, "already approved");
-      const questions = cleanQuestions(body.questions, draft.questions);
+      const questions = cleanQuestions(body.questions, draft.questions, teacherId);
       await d.store.updateDraft(draft.id, { questions });
       return { ...draft, questions };
     }
@@ -314,7 +324,7 @@ export async function paperMakerAction(
       if (draft.regenerations >= REGENERATIONS_PER_PAPER) {
         throw new ApiError(429, `You can rewrite up to ${REGENERATIONS_PER_PAPER} questions per paper.`);
       }
-      const questions = body.questions ? cleanQuestions(body.questions, draft.questions) : draft.questions;
+      const questions = body.questions ? cleanQuestions(body.questions, draft.questions, teacherId) : draft.questions;
       const i = questions.findIndex((q) => q.id === body.qid);
       if (i < 0) throw new ApiError(400, "question");
       const stored = await d.store.storedQuestions(stdNumber(draft.standard), subjectDbKey(draft.subject), 500);
@@ -333,8 +343,15 @@ export async function paperMakerAction(
     case "approve": {
       const draft = await ownDraft(teacherId, body.draft_id, d);
       if (draft.status === "approved") return draft;
-      const questions = body.questions ? cleanQuestions(body.questions, draft.questions) : draft.questions;
-      const key = await answerKey(d.ai, draft.spec, questions);
+      const questions = body.questions ? cleanQuestions(body.questions, draft.questions, teacherId) : draft.questions;
+      // The teacher's own pictures go to the answer-key writer, so the key matches them.
+      const pictures: ImagePart[] = [];
+      for (const q of questions) {
+        if (q.figure?.kind === "image" && d.readPicture && pictures.length < 8) {
+          pictures.push(await d.readPicture(String(q.figure.path)).catch(() => null as never));
+        }
+      }
+      const key = await answerKey(d.ai, draft.spec, questions, pictures.filter(Boolean));
       // A ready-to-check paper: copies the teacher sends next are marked against this key.
       const subjectKey = SUBJECTS.find((s) => SUBJECT_NAMES[s].toLowerCase() === draft.subject.toLowerCase()) ?? null;
       // Tuition: the batch it's for (the current one if its standard matches, else the batch of that standard).
@@ -367,6 +384,21 @@ export async function paperMakerAction(
     }
     case "list":
       return await d.store.recentDrafts(teacherId, 20);
+    // A teacher's own picture for a question: where to upload it (resized in the browser), and links to show them.
+    case "figure_upload": {
+      const ext = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as Record<string, string>)[
+        String(body.type ?? "")
+      ];
+      if (!ext) throw new ApiError(400, "Use a JPG, PNG or WebP picture.");
+      const path = `figures/${teacherId}/${crypto.randomUUID()}.${ext}`;
+      return { path, upload_url: await d.store.figureUploadUrl(path) };
+    }
+    case "figure_urls": {
+      const paths = (Array.isArray(body.paths) ? body.paths : []).map(String).filter((p) =>
+        p.startsWith(`figures/${teacherId}/`)
+      ).slice(0, 60);
+      return { urls: paths.length ? await d.store.figureViewUrls(paths) : {} };
+    }
     case "lesson_classes":
       return await lessonClasses(teacher, d);
     case "lesson_chapters": {

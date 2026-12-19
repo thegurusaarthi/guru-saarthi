@@ -3,7 +3,9 @@
 // how students really scored), and every new question is checked against stored questions so that no
 // school's or tuition class's paper is copied into another's.
 
-import type { AIProvider } from "./ai.ts";
+import type { AIProvider, ImagePart } from "./ai.ts";
+import { cleanFigure, cleanParts, describeFigure, type Figure, FIGURE_GUIDE, type PaperPart } from "./paper_figures.ts";
+export type { Figure, PaperPart };
 import { addMonths, monthStartIST } from "./billing.ts";
 import { similarity } from "./compare.ts";
 import type { Board, SchemeItem, Teacher } from "./types.ts";
@@ -16,6 +18,10 @@ export interface SpecSection {
   marks_each: number;
   difficulty: Difficulty;
   type?: string; // mcq | short | long | numerical | diagram | ... (optional)
+  /** Grouped questions: one stem (a figure, passage, table or case) with this many parts (a), (b), … */
+  parts?: number;
+  /** The stem is a figure (true) or a passage or case (false). Only with parts. */
+  figure?: boolean;
 }
 
 export interface PaperSpec {
@@ -33,8 +39,15 @@ export interface PaperQuestion {
   topic: string;
   difficulty: Difficulty;
   type: string;
-  marks: number;
-  question: string;
+  marks: number; // for a grouped question: the parts added up
+  question: string; // for a grouped question: the stem ("Study the figure and answer:")
+  figure?: Figure | null;
+  parts?: PaperPart[];
+}
+
+/** The question in words, with its figure and parts, for the answer key and the checker. */
+export function questionText(q: PaperQuestion): string {
+  return [q.question, describeFigure(q.figure ?? null)].filter(Boolean).join(" ");
 }
 
 export interface Pattern {
@@ -67,6 +80,10 @@ export function validateSpec(spec: PaperSpec): string | null {
       return `"${s.topic}": marks per question must be 0.5 to 20, in halves.`;
     }
     if (!["easy", "medium", "hard"].includes(s.difficulty)) return `"${s.topic}": choose easy, medium or hard.`;
+    if (s.parts !== undefined && s.parts !== null && (!Number.isInteger(s.parts) || s.parts < 2 || s.parts > 6)) {
+      return `"${s.topic}": 2 to 6 parts in a grouped question.`;
+    }
+    if (s.parts && s.marks_each < s.parts * 0.5) return `"${s.topic}": give at least half a mark to each part.`;
   }
   const n = spec.sections.reduce((a, s) => a + s.count, 0);
   if (n > 60) return "At most 60 questions in one paper.";
@@ -158,9 +175,19 @@ export async function generateQuestions(
   patterns: Pattern[],
 ): Promise<PaperQuestion[]> {
   const rows = spec.sections.map((s, i) =>
-    `${i + 1}. Topic "${s.topic}": ${s.count} question(s), ${s.marks_each} mark(s) each, ${s.difficulty}${
-      s.type ? `, type ${s.type}` : ""
-    }`
+    s.parts
+      ? `${
+        i + 1
+      }. Topic "${s.topic}": ${s.count} grouped question(s), each ${s.marks_each} marks in ${s.parts} parts (a)–(${
+        String.fromCharCode(96 + s.parts)
+      }), ${s.difficulty}, all parts based on ${
+        s.figure === false
+          ? "one short passage, case or data table given in the stem"
+          : "one figure given with the stem"
+      }`
+      : `${i + 1}. Topic "${s.topic}": ${s.count} question(s), ${s.marks_each} mark(s) each, ${s.difficulty}${
+        s.type ? `, type ${s.type}` : ""
+      }`
   );
   const res = await ai.json<{ questions: Omit<PaperQuestion, "id">[] }>({
     role: "write",
@@ -173,7 +200,9 @@ export async function generateQuestions(
       `Exactly these questions, in this order:\n${rows.join("\n")}`,
       patternText(patterns),
       "Questions must be clear, answerable from the syllabus, and not repeat each other. For MCQs put the four options inside the question text as (a) (b) (c) (d).",
-      'Return JSON {"questions": [{"topic": "...", "difficulty": "easy|medium|hard", "type": "mcq|short|long|numerical|diagram|map|essay|grammar|translation", "marks": 2, "question": "..."}]}.',
+      'A grouped question has a stem ("Study the figure and answer the questions:", or the passage, case or data itself) and parts that all use it, from easy to harder; their marks add up to the question\'s marks.',
+      FIGURE_GUIDE,
+      'Return JSON {"questions": [{"topic": "...", "difficulty": "easy|medium|hard", "type": "mcq|short|long|numerical|diagram|map|essay|grammar|translation|case", "marks": 2, "question": "...", "figure": {…} or null, "parts": [{"question": "...", "marks": 1}] or []}]}.',
     ].join("\n\n"),
     temperature: 0.7,
   });
@@ -194,8 +223,24 @@ export function normalise(raw: Omit<PaperQuestion, "id">[], spec: PaperSpec): Pa
         type: String(q?.type ?? s.type ?? "short"),
         marks: s.marks_each,
         question: String(q?.question ?? "").trim() || "(write this question)",
+        ...withExtras(q, s),
       });
     }
+  }
+  return out;
+}
+
+/** A question's figure and parts, cleaned; a grouped section always gets parts that add up to its marks. */
+function withExtras(q: Partial<PaperQuestion> | undefined, s: SpecSection): Partial<PaperQuestion> {
+  const out: Partial<PaperQuestion> = {};
+  const figure = cleanFigure(q?.figure);
+  if (figure) out.figure = figure;
+  if (s.parts) {
+    const parts = cleanParts(q?.parts, s.marks_each);
+    out.parts = parts.length ? parts : cleanParts(
+      Array.from({ length: s.parts }, () => ({ question: "", marks: s.marks_each / s.parts! })),
+      s.marks_each,
+    );
   }
   return out;
 }
@@ -204,7 +249,8 @@ export function normalise(raw: Omit<PaperQuestion, "id">[], spec: PaperSpec): Pa
 export function tooSimilar(questions: PaperQuestion[], stored: string[]): number[] {
   const out: number[] = [];
   questions.forEach((q, i) => {
-    if (stored.some((s) => similarity(q.question.toLowerCase(), s.toLowerCase()) >= SIMILARITY_LIMIT)) out.push(i);
+    const texts = [q.question, ...(q.parts ?? []).map((p) => p.question)].map((t) => t.toLowerCase());
+    if (texts.some((t) => stored.some((s) => similarity(t, s.toLowerCase()) >= SIMILARITY_LIMIT))) out.push(i);
   });
   return out;
 }
@@ -216,7 +262,8 @@ export async function rewriteQuestion(
   avoid: string[],
   instruction?: string,
 ): Promise<PaperQuestion> {
-  const res = await ai.json<{ question: string; type: string }>({
+  const grouped = Boolean(q.parts?.length);
+  const res = await ai.json<{ question: string; type: string; figure?: unknown; parts?: unknown }>({
     role: "write",
     purpose: "paper_regenerate",
     system: SYSTEM,
@@ -224,20 +271,55 @@ export async function rewriteQuestion(
       `${spec.board ?? ""} ${
         /^\d+$/.test(spec.standard) ? `Std ${spec.standard}` : spec.standard
       } ${spec.subject}, in ${spec.language}.`,
-      `Write one new ${q.difficulty} question on "${q.topic}" worth ${q.marks} mark(s)${
-        q.type ? `, type ${q.type}` : ""
-      }.`,
+      grouped
+        ? `Write one new ${q.difficulty} grouped question on "${q.topic}": a stem with ${
+          q.parts!.length
+        } parts adding up to ${q.marks} marks, all based on ${
+          q.figure ? "one figure" : "one passage, case or data table"
+        }.`
+        : `Write one new ${q.difficulty} question on "${q.topic}" worth ${q.marks} mark(s)${
+          q.type ? `, type ${q.type}` : ""
+        }.`,
       instruction ? `Teacher's request: """${instruction.slice(0, 300)}"""` : "",
       avoid.length ? `It must be clearly different from these:\n- ${avoid.slice(0, 15).join("\n- ")}` : "",
-      'Return JSON {"question": "...", "type": "..."}.',
+      FIGURE_GUIDE,
+      'Return JSON {"question": "...", "type": "...", "figure": {…} or null, "parts": [{"question": "...", "marks": 1}] or []}.',
     ].filter(Boolean).join("\n\n"),
     temperature: 0.8,
   });
-  return { ...q, question: String(res.question ?? q.question).trim(), type: String(res.type ?? q.type) };
+  const out: PaperQuestion = {
+    ...q,
+    question: String(res.question ?? q.question).trim(),
+    type: String(res.type ?? q.type),
+  };
+  // A teacher's own picture stays unless the teacher asked for something new; otherwise the new figure, if any.
+  const fig = cleanFigure(res.figure);
+  out.figure = q.figure?.kind === "image" && !instruction
+    ? q.figure
+    : fig ?? (q.figure?.kind === "image" ? q.figure : null);
+  if (grouped) out.parts = cleanParts(res.parts, q.marks).length ? cleanParts(res.parts, q.marks) : q.parts;
+  return out;
 }
 
 /** Answer key in the same scheme format the checker uses, so copies of this paper can be checked at once. */
-export async function answerKey(ai: AIProvider, spec: PaperSpec, questions: PaperQuestion[]): Promise<SchemeItem[]> {
+export async function answerKey(
+  ai: AIProvider,
+  spec: PaperSpec,
+  questions: PaperQuestion[],
+  pictures: ImagePart[] = [],
+): Promise<SchemeItem[]> {
+  // One answer-key item per question, or per part of a grouped question ("Q3(a)").
+  const items = questions.flatMap((q) =>
+    q.parts?.length
+      ? q.parts.map((p) => ({
+        id: `${q.id}(${p.id})`,
+        marks: p.marks,
+        type: q.type,
+        topic: q.topic,
+        text: `${questionText(q)} (${p.id}) ${p.question}`,
+      }))
+      : [{ id: q.id, marks: q.marks, type: q.type, topic: q.topic, text: questionText(q) }]
+  );
   const res = await ai.json<{ items: { q: string; points: string[]; answer: string }[] }>({
     role: "mark",
     purpose: "paper_key",
@@ -247,20 +329,24 @@ export async function answerKey(ai: AIProvider, spec: PaperSpec, questions: Pape
       `Paper: ${spec.board ?? ""} ${
         /^\d+$/.test(spec.standard) ? `Std ${spec.standard}` : spec.standard
       } ${spec.subject}, ${spec.language}.`,
-      questions.map((q) => `${q.id} (${q.marks} marks, ${q.type}): ${q.question}`).join("\n"),
+      items.map((q) => `${q.id} (${q.marks} marks, ${q.type}): ${q.text}`).join("\n"),
+      pictures.length
+        ? "The teacher's own pictures for these questions are attached, in the order the questions use them."
+        : "",
       "For each question give the model answer and the marking points in order, each point worth a whole or half mark, adding up to the question's marks. Write each point as the idea that earns the mark, not a sentence the student must copy: students answer in their own words.",
-      'Return JSON {"items": [{"q": "Q1", "answer": "...", "points": ["... (1)", "... (1)"]}]}.',
-    ].join("\n\n"),
+      'Return JSON {"items": [{"q": "Q1", "answer": "...", "points": ["... (1)", "... (1)"]}]} with one item for each id above (for example "Q3(a)").',
+    ].filter(Boolean).join("\n\n"),
+    images: pictures.length ? pictures : undefined,
     temperature: 0,
   });
-  const byQ = new Map((res.items ?? []).map((i) => [String(i.q), i]));
-  return questions.map((q) => {
+  const byQ = new Map((res.items ?? []).map((i) => [String(i.q).replace(/\s+/g, ""), i]));
+  return items.map((q) => {
     const k = byQ.get(q.id);
     return {
       q: q.id,
       max: q.marks,
       type: q.type,
-      question: q.question,
+      question: q.text,
       topic: q.topic,
       points: k ? [String(k.answer ?? ""), ...(k.points ?? []).map(String)].filter(Boolean) : ["(answer missing)"],
     };

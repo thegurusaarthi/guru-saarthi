@@ -51,6 +51,18 @@ export class SupabasePapers implements PaperStore {
     ) as { question: string }[];
     return rows.map((r) => r.question);
   }
+  async figureUploadUrl(path: string) {
+    const { data, error } = await this.db.storage.from("copies").createSignedUploadUrl(path, { upsert: true });
+    if (error || !data) throw new Error(error?.message ?? "upload link");
+    return data.signedUrl;
+  }
+  async figureViewUrls(paths: string[]) {
+    const { data, error } = await this.db.storage.from("copies").createSignedUrls(paths, 7 * 86400);
+    if (error) throw new Error(error.message);
+    const out: Record<string, string> = {};
+    for (const r of data ?? []) if (r.path && r.signedUrl) out[r.path] = r.signedUrl;
+    return out;
+  }
   async countTeacherDrafts(teacherId: string, sinceIso: string) {
     // The teacher's own papers and those of their class's staff (the class shares its monthly papers).
     const staff = await this.db.from("teachers").select("id").eq("class_owner_id", teacherId);

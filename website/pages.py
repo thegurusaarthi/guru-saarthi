@@ -666,7 +666,7 @@ def teachers(B: dict) -> str:
     <div class="fblock reveal"><div><h2>Paper Maker</h2>
       <p class="lead">An add-on for Teacher Pro. Choose the standard, subject, total marks, topics, questions from each topic and how hard they
       should be. Edit any question with a click; the answer key is made for you, and copies are checked against it straight away.</p>
-      <ul class="ticks"><li>30 new question papers a month</li><li>Questions written fresh for you, never copied from another class</li><li>Marathi, Hindi or English medium</li></ul></div>
+      <ul class="ticks"><li>30 new question papers a month</li><li>Questions written fresh for you, never copied from another class</li><li>Marathi, Hindi or English medium</li><li>Figures drawn to scale: triangles, graphs, circuits, lens diagrams, labelled diagrams and outline maps, or your own picture</li><li>One figure or passage with several questions, (a), (b), (c), like board papers</li></ul></div>
       <div class="fart water" id="pm-demo" style="display:block">
         <p style="margin:0 0 8px;font-weight:700">Try it: Std 7 Maths, fractions</p>
         <div class="row" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">

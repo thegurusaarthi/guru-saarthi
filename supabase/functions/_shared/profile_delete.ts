@@ -41,11 +41,24 @@ export class SupabaseProfiles implements ProfileDeleter {
   }
 
   async run(contactId: string): Promise<DeleteSummary> {
+    // Their Paper Maker pictures live under figures/<teacher id>/; read the ids before the rows go.
+    const { data: ts } = await this.db.from("teachers").select("id").eq("contact_id", contactId);
     const { data, error } = await this.db.rpc("delete_profile", { p_contact: contactId, p_dry: false });
     if (error) throw new Error(error.message);
     const out = data as DeleteSummary & { paths?: string[] };
-    if (out.deleted) await this.removePhotos(out.paths ?? []);
+    if (out.deleted) {
+      await this.removePhotos(out.paths ?? []);
+      // A class owner's papers go with them. Staff papers move to the class owner, so staff pictures stay.
+      if (out.role === "teacher") { for (const t of ts ?? []) await this.removeFigures(String(t.id)); }
+    }
     return { ...out, deleted: Boolean(out.deleted) };
+  }
+
+  private async removeFigures(teacherId: string) {
+    const folder = `figures/${teacherId}`;
+    const { data, error } = await this.db.storage.from("copies").list(folder, { limit: 1000 });
+    if (error) return console.error("profile delete: pictures not listed", error.message);
+    await this.removePhotos((data ?? []).map((f) => `${folder}/${f.name}`));
   }
 
   /** Best effort: the rows are already gone, so a missed photo is only space (and the 30-day cleanup can't see it). */

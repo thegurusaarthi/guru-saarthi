@@ -19,20 +19,40 @@ class PaperAI implements AIProvider {
     if (req.purpose === "syllabus_topics") return { topics: ["Fractions", "Decimals", "Geometry"] } as T;
     if (req.purpose === "paper_generate") {
       const count = (req.prompt.match(/(\d+) question\(s\)/g) ?? []).reduce((a, m) => a + Number(m.split(" ")[0]), 0);
+      const groups = (req.prompt.match(/(\d+) grouped question\(s\)/g) ?? []).reduce(
+        (a, m) => a + Number(m.split(" ")[0]),
+        0,
+      );
       return {
-        questions: Array.from({ length: count }, (_, i) => ({
-          topic: "x",
-          difficulty: "easy",
-          type: "short",
-          marks: 1,
-          // Question 1 copies a stored question; the rest are new.
-          question: i === 0 ? "Add 1/2 and 1/4 and simplify." : `New question ${i + 1}`,
-        })),
+        questions: [
+          ...Array.from({ length: count }, (_, i) => ({
+            topic: "x",
+            difficulty: "easy",
+            type: "short",
+            marks: 1,
+            // Question 1 copies a stored question; the rest are new.
+            question: i === 0 ? "Add 1/2 and 1/4 and simplify." : `New question ${i + 1}`,
+          })),
+          ...Array.from({ length: groups }, (_, i) => ({
+            topic: "x",
+            difficulty: "medium",
+            type: "case",
+            marks: 5,
+            question: `Study the figure and answer ${i + 1}:`,
+            figure: i === 0
+              ? { kind: "geometry", triangle: { names: "ABC", AB: 6, BC: 8, B: 60 }, unit: "cm" }
+              : { kind: "diagram", name: "human_heart", labels: "numbers", onclick: "alert(1)" },
+            parts: [{ question: "Find AC.", marks: 2 }, { question: "Find the area.", marks: 2 }, {
+              question: "Name it.",
+              marks: 2,
+            }],
+          })),
+        ],
       } as T;
     }
     if (req.purpose === "paper_regenerate") return { question: `Rewritten ${++this.n}`, type: "short" } as T;
     if (req.purpose === "paper_key") {
-      const ids = [...req.prompt.matchAll(/^(Q\d+) /gm)].map((m) => m[1]);
+      const ids = [...req.prompt.matchAll(/^(Q\d+(?:\([a-z]\))?) /gm)].map((m) => m[1]);
       return { items: ids.map((q) => ({ q, answer: `answer ${q}`, points: ["step (1)"] })) } as T;
     }
     throw new Error("unexpected " + req.purpose);
@@ -57,6 +77,12 @@ class MemoryPapers implements PaperStore {
     return this.stored;
   }
   staffOf = new Map<string, string[]>(); // class owner → staff teacher ids
+  async figureUploadUrl(path: string) {
+    return `https://upload/${path}`;
+  }
+  async figureViewUrls(paths: string[]) {
+    return Object.fromEntries(paths.map((p) => [p, `https://view/${p}`]));
+  }
   async countTeacherDrafts(teacherId: string) {
     const ids = [teacherId, ...(this.staffOf.get(teacherId) ?? [])];
     return [...this.drafts.values()].filter((d) => ids.includes(d.teacher_id)).length;
@@ -223,4 +249,75 @@ Deno.test("Paper Maker access: class staff use the owner's plan and share the 30
   assert((await paperMakerAccess(trial.id, w.deps)).allowed);
   w.repo.teachers.get(trial.id)!.trial_until = "2026-12-01T00:00:00Z";
   assertEquals((await paperMakerAccess(trial.id, w.deps)).reason, "need_pro");
+});
+
+Deno.test("Paper Maker: grouped questions with a figure; parts add up; key per part; teachers' own pictures", async () => {
+  const w = await setup();
+  const gspec: PaperSpec = {
+    board: "STATE",
+    standard: "9",
+    subject: "Mathematics",
+    total_marks: 14,
+    language: "English",
+    sections: [
+      { topic: "Triangles", count: 1, marks_each: 4, difficulty: "easy" },
+      { topic: "Triangles", count: 2, marks_each: 5, difficulty: "medium", parts: 3, figure: true },
+    ],
+  };
+  const draft = await w.call("generate", { spec: gspec }) as Draft;
+  const [single, g1, g2] = draft.questions;
+  assertEquals(single.parts, undefined);
+  // Parts keep their order and add up to the question's 5 marks (the writer gave 6).
+  assertEquals(g1.parts!.map((p) => [p.id, p.marks]), [["a", 2], ["b", 2], ["c", 1]]);
+  assertEquals(g1.figure, { kind: "geometry", triangle: { names: "ABC", AB: 6, BC: 8, B: 60 }, unit: "cm" });
+  // Only plain data is kept in a figure (no handlers or odd keys).
+  assertEquals(g2.figure, { kind: "diagram", name: "human_heart", labels: "numbers", onclick: "alert(1)" });
+  const gen = w.ai.calls.find((c) => c.purpose === "paper_generate")!;
+  assert(gen.prompt.includes("2 grouped question(s), each 5 marks in 3 parts (a)–(c)"));
+  assert(gen.prompt.includes('"kind":"ray"'));
+
+  // The teacher swaps g2's figure for their own picture; one outside their folder is dropped.
+  const up = await w.call("figure_upload", { type: "image/jpeg" }) as { path: string; upload_url: string };
+  assert(up.path.startsWith(`figures/${w.teacher.id}/`) && up.upload_url.includes(up.path));
+  await rejects(() => w.call("figure_upload", { type: "image/gif" }), /JPG, PNG or WebP/);
+  const edited = draft.questions.map((q, i) =>
+    i === 2 ? { ...q, figure: { kind: "image", path: up.path, caption: "Fig. 2" } } : i === 1
+      ? {
+        ...q,
+        figure: { kind: "image", path: `figures/${"0".repeat(8)}-0000-4000-8000-${"0".repeat(12)}/abcdefgh.jpg` },
+      }
+      : q
+  );
+  const saved = await w.call("save", { draft_id: draft.id, questions: edited }) as Draft;
+  assertEquals(saved.questions[2].figure, { kind: "image", path: up.path, caption: "Fig. 2" });
+  assertEquals(saved.questions[1].figure, undefined);
+  const urls = await w.call("figure_urls", { paths: [up.path, "figures/other/x.jpg"] }) as {
+    urls: Record<string, string>;
+  };
+  assertEquals(Object.keys(urls.urls), [up.path]);
+
+  // Approving: one key item per part, the figure described in words, the picture shown to the key writer.
+  const pics: string[] = [];
+  const deps = {
+    ...w.deps,
+    readPicture: async (p: string) => (pics.push(p), { bytes: new Uint8Array([1]), mime: "image/jpeg" }),
+  };
+  const approved = await paperMakerAction(w.teacher.id, "approve", { draft_id: draft.id }, deps) as Draft;
+  assertEquals(approved.answer_key!.map((k) => [k.q, k.max]), [
+    ["Q1", 4],
+    ["Q2(a)", 2],
+    ["Q2(b)", 2],
+    ["Q2(c)", 1],
+    ["Q3(a)", 2],
+    ["Q3(b)", 2],
+    ["Q3(c)", 1],
+  ]);
+  assertEquals(pics, [up.path]);
+  const key = w.ai.calls.findLast((c) => c.purpose === "paper_key")!;
+  assertEquals(key.images?.length, 1);
+  assert(
+    key.prompt.includes(
+      "Q3(b) (2 marks, case): Study the figure and answer 2: Figure: the teacher's own picture (Fig. 2). (b) Find the area.",
+    ),
+  );
 });

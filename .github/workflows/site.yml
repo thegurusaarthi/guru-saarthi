@@ -25,7 +25,7 @@ jobs:
           mkdir -p dist
           cd website
           cp $(ls *.html | grep -v _body) *.css *.js ../dist/
-          for d in audio video; do [ -d "$d" ] && cp -r "$d" ../dist/; done
+          for d in audio video maps; do [ -d "$d" ] && cp -r "$d" ../dist/; done
           ls ../dist | head -50
       - uses: cloudflare/wrangler-action@v3
         env:

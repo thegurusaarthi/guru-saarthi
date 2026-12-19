@@ -18,7 +18,7 @@
   <button class="menu-btn" aria-expanded="false" aria-controls="nav" data-e="4ee03097">Menu</button>
   <nav id="nav" aria-label="Main" data-e="1d237d9c"><a href="how-it-works.html" data-e="08745e0f">How it works</a><a href="parents.html" data-e="85ff658a">Parents</a><a href="teachers.html" data-e="e98a40fe">Teachers</a><a href="schools.html" data-e="317656b0">Schools & colleges</a><a href="sample-report.html" data-e="f20876c3">Sample report</a><a href="faq.html" data-e="784def90">FAQ</a><a href="contact.html" data-e="e3e78835">Contact</a><a href="login.html" data-e="de478292">Sign in</a><a class="btn" style="padding:10px 18px;font-size:16px;margin-left:6px" href="https://wa.me/919820543299?text=Hi" data-e="814ec025">Start on WhatsApp</a></nav>
 </div></header>
-<div id="main" data-e="7e8ca5f2">
+<div id="main" data-e="6ca2d22f">
 <main class="wrap pm" data-e="e795a168">
 <p class="noprint" style="margin:0 0 10px" data-e="287269c9"><a id="backApp" href="/app.html#/papermaker" hidden data-e="00158970">← Back to your dashboard</a></p>
 <h1 id="pageTitle" data-e="91f6c486">Paper Maker</h1>
@@ -61,12 +61,29 @@ class's checked copies wherever it has them; check the teaching notes before you
   .q.editing { cursor: default; border-color: #2e7d5b; background: #f6faf8; }
   .err { color: #c0462b; font-weight: 600; }
   .key li { margin: 0 0 8px; white-space: pre-wrap; }
+  .fig { margin: 10px auto; text-align: center; break-inside: avoid; page-break-inside: avoid; }
+  .fig svg { max-width: 100%; height: auto; }
+  .fig img { max-width: 100%; max-height: 460px; }
+  .fig figcaption { font-size: 13px; color: #444; margin-top: 4px; }
+  .fig figcaption small { color: #888; }
+  .fig-table { border-collapse: collapse; margin: 0 auto; font-size: 14px; }
+  .fig-table td, .fig-table th { border: 1px solid #333; padding: 4px 10px; }
+  .fig-note { color: #c0462b; font-size: 14px; }
+  .parts { margin: 8px 0 0 18px; }
+  .parts .pt { white-space: pre-wrap; font-size: 15px; margin: 4px 0; }
+  .figtools { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 10px 0; padding: 10px; background: #fff; border: 1px dashed #c9d8cf; border-radius: 8px; }
+  .figtools label { display: flex; flex-direction: column; font-size: 13px; color: #555; gap: 4px; }
+  .partrow { display: grid; grid-template-columns: 28px 1fr 80px 34px; gap: 8px; align-items: start; margin: 6px 0; }
+  .partrow textarea { min-height: 44px; }
+  .partrow b { padding-top: 8px; }
   .paper-print { display: none; }
   @media print {
     header.site, footer.site, .noprint, #status, .panel.noprint { display: none !important; }
     .paper-print { display: block; font-size: 13pt; }
     .paper-print h2 { text-align: center; }
     .paper-print .pq { margin: 0 0 12px; white-space: pre-wrap; }
+    .paper-print .pq .fig { white-space: normal; }
+    .paper-print .parts { margin: 4px 0 0 22px; }
     body { background: #fff; }
   }
 </style>
@@ -123,6 +140,42 @@ class's checked copies wherever it has them; check the teaching notes before you
   const busy = (btn, on, label) => { btn.disabled = on; if (label) btn.textContent = on ? "Working…" : label; };
 
   let init, draft = null;
+  // Figures are drawn by /figures.js (exactly, from a short description); teachers' own pictures by private links.
+  let F = null;
+  const figuresReady = import("/figures.js").then((m) => (F = m)).catch(() => null);
+  const picUrls = {};
+  const figHTML = (fig) => (F && fig ? F.figureHTML(fig, { url: (p) => picUrls[p] }) : "");
+  const figNode = (fig) => {
+    const d = el("div");
+    d.innerHTML = figHTML(fig);
+    return d.firstElementChild || d;
+  };
+  async function loadPictures() {
+    const paths = draft.questions.map((q) => q.figure && q.figure.kind === "image" ? q.figure.path : null).filter((p) => p && !picUrls[p]);
+    if (!paths.length) return;
+    try { Object.assign(picUrls, (await call("figure_urls", { paths })).urls); } catch { /* shown as "loading" */ }
+  }
+  // A picture from the teacher's phone or computer: made smaller in the browser (max 1600 px), then uploaded.
+  async function uploadPicture(file) {
+    const img = await new Promise((ok, bad) => {
+      const i = new Image();
+      i.onload = () => ok(i);
+      i.onerror = () => bad(new Error("That file isn't a picture."));
+      i.src = URL.createObjectURL(file);
+    });
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    const g = c.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.85));
+    const up = await call("figure_upload", { type: "image/jpeg" });
+    const r = await fetch(up.upload_url, { method: "PUT", headers: { "content-type": "image/jpeg" }, body: blob });
+    if (!r.ok) throw new Error("The picture didn't upload. Please try again.");
+    picUrls[up.path] = URL.createObjectURL(blob);
+    return { kind: "image", path: up.path };
+  }
 
   // ---------- steps 1–4: choices ----------
   function chooser() {
@@ -165,7 +218,9 @@ class's checked copies wherever it has them; check the teaching notes before you
     const body = el("tbody");
     const sum = el("p", { class: "sum" });
     p3.append(el("table", { class: "spec" }, el("thead", {}, el("tr", {}, el("th", {}, "Topic"), el("th", {}, "Questions"),
-      el("th", {}, "Marks each"), el("th", {}, "Difficulty"), el("th", {}, "Type"))), body), sum);
+      el("th", {}, "Marks each"), el("th", {}, "Difficulty"), el("th", {}, "Type"), el("th", {}, "Parts"))), body), sum,
+      el("p", { class: "muted", style: "margin:6px 0 12px;font-size:13.5px" },
+        "Grouped: one figure (or a passage, case or table) with several parts, (a), (b), (c)…, sharing the marks. Questions that need a figure (geometry, graphs, circuits, lenses, diagrams, maps) get one drawn exactly."));
     const gen = el("button", { class: "btnp", type: "button" }, "Make the paper");
     const err = el("p", { class: "err" });
     p3.append(gen, err);
@@ -194,11 +249,18 @@ class's checked copies wherever it has them; check the teaching notes before you
       const marks = el("input", { type: "number", min: 0.5, max: 20, step: 0.5, value: 2 });
       const diff = select([["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]], "medium");
       const type = select([["", "Any"], ["mcq", "MCQ"], ["short", "Short answer"], ["long", "Long answer"], ["numerical", "Numerical"],
-        ["diagram", "Diagram"], ["map", "Map"], ["essay", "Essay"], ["grammar", "Grammar"], ["translation", "Translation"]], "");
-      const tr = el("tr", {}, el("td", {}, name), el("td", {}, count), el("td", {}, marks), el("td", {}, diff), el("td", {}, type));
+        ["diagram", "Diagram"], ["map", "Map"], ["essay", "Essay"], ["grammar", "Grammar"], ["translation", "Translation"],
+        ["figure_group", "Grouped: on a figure"], ["case_group", "Grouped: on a passage or case"]], "");
+      const parts = select([["3", "3 parts"], ["2", "2 parts"], ["4", "4 parts"], ["5", "5 parts"], ["6", "6 parts"]], "3");
+      parts.hidden = true;
+      type.addEventListener("change", () => {
+        parts.hidden = !type.value.endsWith("_group");
+        if (!parts.hidden && Number(marks.value) < 3) { marks.value = 5; update(); }
+      });
+      const tr = el("tr", {}, el("td", {}, name), el("td", {}, count), el("td", {}, marks), el("td", {}, diff), el("td", {}, type), el("td", {}, parts));
       [count, marks].forEach((i) => i.addEventListener("input", update));
       body.append(tr);
-      rows.set(name, { tr, count, marks, diff, type });
+      rows.set(name, { tr, count, marks, diff, type, parts });
       update();
     }
     total.addEventListener("input", update);
@@ -216,12 +278,13 @@ class's checked copies wherever it has them; check the teaching notes before you
       const spec = {
         board: boardSel.value, standard: stdSel.value, subject: subjSel.value, language: langSel.value,
         total_marks: Number(total.value), title: title.value.trim() || undefined,
-        sections: [...rows.entries()].map(([topic, r]) => ({
-          topic, count: Number(r.count.value), marks_each: Number(r.marks.value), difficulty: r.diff.value, type: r.type.value || undefined,
-        })),
+        sections: [...rows.entries()].map(([topic, r]) => r.type.value.endsWith("_group")
+          ? { topic, count: Number(r.count.value), marks_each: Number(r.marks.value), difficulty: r.diff.value, type: "case",
+            parts: Number(r.parts.value), figure: r.type.value === "figure_group" }
+          : { topic, count: Number(r.count.value), marks_each: Number(r.marks.value), difficulty: r.diff.value, type: r.type.value || undefined }),
       };
       busy(gen, true, "Make the paper");
-      try { draft = await call("generate", { spec }); editor(); }
+      try { draft = await call("generate", { spec }); await figuresReady; editor(); }
       catch (e) { err.textContent = e.message; busy(gen, false, "Make the paper"); }
     });
 
@@ -230,7 +293,7 @@ class's checked copies wherever it has them; check the teaching notes before you
       for (const d of init.recent) {
         list.append(el("p", {}, el("a", { href: "#", onclick: async (e) => {
           e.preventDefault();
-          try { draft = await call("get", { draft_id: d.id }); editor(); } catch (x) { status.textContent = x.message; }
+          try { draft = await call("get", { draft_id: d.id }); await figuresReady; editor(); } catch (x) { status.textContent = x.message; }
         } }, `${d.subject} · ${/^\d+$/.test(d.standard) ? "Std " + d.standard : d.standard} · ${String(d.created_at).slice(0, 10)}`),
         d.status === "approved" ? " ✅" : ""));
       }
@@ -240,6 +303,9 @@ class's checked copies wherever it has them; check the teaching notes before you
 
   // ---------- steps 5–7: review, edit, approve ----------
   function editor() {
+    if (draft.questions.some((q) => q.figure && q.figure.kind === "image" && !picUrls[q.figure.path])) {
+      loadPictures().then(() => editor());
+    }
     app.replaceChildren();
     const s = draft.spec;
     const done = draft.status === "approved";
@@ -251,10 +317,13 @@ class's checked copies wherever it has them; check the teaching notes before you
       try { draft = await call("save", { draft_id: draft.id, questions: draft.questions }); }
       catch (e) { err.textContent = e.message; }
     };
+    const partsView = (q) => (q.parts && q.parts.length
+      ? el("div", { class: "parts" }, ...q.parts.map((p) => el("div", { class: "pt" }, `(${p.id}) ${p.question}  [${p.marks}]`)))
+      : null);
     draft.questions.forEach((q, i) => {
       const box = el("div", { class: "q" },
-        el("div", { class: "meta" }, `${q.id} · ${q.topic} · ${q.difficulty} · ${q.type} · ${q.marks} mark${q.marks === 1 ? "" : "s"}`),
-        el("div", { class: "text" }, q.question));
+        el("div", { class: "meta" }, `${q.id} · ${q.topic} · ${q.difficulty} · ${q.type} · ${q.marks} mark${q.marks === 1 ? "" : "s"}${q.parts && q.parts.length ? ` · ${q.parts.length} parts` : ""}`),
+        el("div", { class: "text" }, q.question), q.figure ? figNode(q.figure) : null, partsView(q));
       if (!done) box.addEventListener("click", () => {
         if (box.classList.contains("editing")) return;
         box.classList.add("editing");
@@ -263,8 +332,59 @@ class's checked copies wherever it has them; check the teaching notes before you
         const diff = select([["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]], q.difficulty);
         const marks = el("input", { type: "number", min: 0.5, max: 20, step: 0.5, value: q.marks });
         const ask = el("input", { type: "text", placeholder: "Optional: how should the new question be different?", maxlength: 300 });
+        // Parts (a), (b), …: their own text and marks; the question's marks are their total.
+        let parts = (q.parts || []).map((p) => ({ ...p }));
+        const partBox = el("div");
+        const drawParts = () => {
+          partBox.replaceChildren(el("div", { class: "meta", style: "margin:8px 0 2px" }, parts.length ? "Parts (the question's marks are their total)" : ""),
+            ...parts.map((p, k) => {
+              const t = el("textarea", {}, p.question);
+              const m = el("input", { type: "number", min: 0.5, max: 20, step: 0.5, value: p.marks });
+              t.addEventListener("input", () => (p.question = t.value));
+              m.addEventListener("input", () => (p.marks = Number(m.value)));
+              const del = el("button", { class: "btn2", type: "button", title: "Remove this part", onclick: () => { parts.splice(k, 1); drawParts(); } }, "×");
+              return el("div", { class: "partrow" }, el("b", {}, `(${String.fromCharCode(97 + k)})`), t, m, del);
+            }),
+            el("button", { class: "btn2", type: "button", onclick: () => { parts.push({ question: "", marks: 1 }); drawParts(); } }, parts.length ? "+ Add a part" : "+ Split into parts (a), (b)…"));
+        };
+        drawParts();
+        // The figure: keep, change, or remove. Library diagrams and maps, or the teacher's own picture.
+        let figure = q.figure || null;
+        const figView = el("div");
+        const showFig = () => figView.replaceChildren(figure ? figNode(figure) : el("p", { class: "muted", style: "margin:0" }, "No figure."));
+        showFig();
+        const cat = F ? F.catalogue() : { diagrams: [], maps: [] };
+        const pick = select([["", "Change the figure…"], ["none", "No figure"],
+          ...cat.diagrams.map((d) => [`diagram:${d.name}`, `Diagram: ${d.title}`]), ...cat.maps.map((m) => [`map:${m.name}`, m.title]),
+          ["upload", "Use my own picture…"]], "");
+        const labels = select([["names", "Labels: names"], ["numbers", "Labels: numbers (to identify)"], ["blank", "Labels: blank (to fill in)"]],
+          figure && figure.kind === "diagram" ? figure.labels || "names" : "names");
+        labels.hidden = !(figure && figure.kind === "diagram");
+        const caption = el("input", { type: "text", placeholder: "Caption, e.g. Fig. 1", maxlength: 80, value: figure && figure.caption ? figure.caption : "" });
+        const file = el("input", { type: "file", accept: "image/*", hidden: true });
+        const setFig = (f) => { figure = f; labels.hidden = !(figure && figure.kind === "diagram"); showFig(); };
+        pick.addEventListener("change", () => {
+          const v = pick.value; pick.value = "";
+          if (v === "none") setFig(null);
+          else if (v === "upload") file.click();
+          else if (v.startsWith("diagram:")) setFig({ kind: "diagram", name: v.slice(8), labels: labels.value, caption: caption.value || undefined });
+          else if (v.startsWith("map:")) setFig({ kind: "map", name: v.slice(4), caption: caption.value || undefined });
+        });
+        labels.addEventListener("change", () => figure && figure.kind === "diagram" && setFig({ ...figure, labels: labels.value }));
+        caption.addEventListener("input", () => { if (figure) { figure = { ...figure, caption: caption.value || undefined }; showFig(); } });
+        file.addEventListener("change", async () => {
+          if (!file.files[0]) return;
+          figView.replaceChildren(el("p", { class: "muted", style: "margin:0" }, "Uploading the picture…"));
+          try { setFig({ ...(await uploadPicture(file.files[0])), caption: caption.value || undefined }); }
+          catch (x) { err.textContent = x.message; showFig(); }
+          file.value = "";
+        });
+        const tools = el("div", { class: "figtools" }, el("label", {}, "Figure", pick), labels, el("label", {}, "Caption", caption), file);
         const apply = () => {
-          draft.questions[i] = { ...q, question: ta.value, topic: topic.value, difficulty: diff.value, marks: Number(marks.value) };
+          const ps = parts.filter((p) => p.question.trim() || p.marks);
+          const total = ps.reduce((a, p) => a + Number(p.marks || 0), 0);
+          draft.questions[i] = { ...q, question: ta.value, topic: topic.value, difficulty: diff.value,
+            marks: ps.length ? total : Number(marks.value), figure: figure || undefined, parts: ps.length ? ps : undefined };
         };
         const rewrite = el("button", { class: "btn2", type: "button", onclick: async (e) => {
           e.stopPropagation(); apply(); busy(rewrite, true, "Write a new question");
@@ -273,7 +393,7 @@ class's checked copies wherever it has them; check the teaching notes before you
         } }, "Write a new question");
         const ok = el("button", { class: "btnp", type: "button", onclick: async (e) => { e.stopPropagation(); apply(); await save(); editor(); } }, "Done");
         box.replaceChildren(el("div", { class: "row" }, el("label", {}, "Topic", topic), el("label", {}, "Difficulty", diff),
-          el("label", {}, "Marks", marks)), ta, el("div", { class: "row" }, ask), el("div", { class: "row" }, ok, rewrite));
+          parts.length ? null : el("label", {}, "Marks", marks)), ta, figView, tools, partBox, el("div", { class: "row", style: "margin-top:10px" }, ask), el("div", { class: "row" }, ok, rewrite));
         ta.focus();
       });
       panel.append(box);
@@ -294,7 +414,9 @@ class's checked copies wherever it has them; check the teaching notes before you
 
     // Printable paper (and key, after approval).
     const printPaper = el("div", { class: "paper-print", id: "print-paper" }, el("h2", {}, head),
-      ...draft.questions.map((q) => el("div", { class: "pq" }, `${q.id}. ${q.question}  [${q.marks}]`)));
+      ...draft.questions.map((q) => el("div", { class: "pq" }, `${q.id}. ${q.question}  [${q.marks}]`,
+        q.figure ? figNode(q.figure) : null,
+        q.parts && q.parts.length ? el("div", { class: "parts" }, ...q.parts.map((p) => el("div", {}, `(${p.id}) ${p.question}  [${p.marks}]`))) : null)));
     app.append(printPaper);
     if (done && draft.answer_key) {
       const key = el("div", { class: "panel noprint" }, el("h2", {}, "Answer key"), el("p", { class: "muted" },

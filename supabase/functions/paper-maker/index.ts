@@ -51,6 +51,8 @@ Deno.serve(async (req) => {
       now: new Date(),
       practice: s.practice,
       outline: outlineFn(s.ai, papers),
+      // A teacher's own figure picture, for the answer-key writer.
+      readPicture: (path) => s.media.read(path),
     });
     return new Response(JSON.stringify(out), { headers: h });
   } catch (e) {
