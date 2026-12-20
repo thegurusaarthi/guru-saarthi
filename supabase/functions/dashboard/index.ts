@@ -6,6 +6,7 @@ import { refreshConfig } from "../_shared/config.ts";
 import { hashToken } from "../_shared/accounts.ts";
 import { institutionDashboard, parentDashboard, teacherDashboard } from "../_shared/dashboard.ts";
 import { services } from "../_shared/env.ts";
+import { checkedLink } from "../_shared/checked_store.ts";
 
 const ALLOWED = (Deno.env.get("DASHBOARD_ORIGINS") ?? "https://flairbary.in,https://www.flairbary.in").split(",");
 
@@ -36,7 +37,13 @@ Deno.serve(async (req) => {
   if (!row || new Date(row.expires_at) < new Date()) {
     return new Response('{"error":"expired"}', { status: 401, headers });
   }
-  const d = { repo: s.repo, accounts: s.accounts, now: new Date(), fileLink: s.fileLink };
+  const d = {
+    repo: s.repo,
+    accounts: s.accounts,
+    now: new Date(),
+    fileLink: s.fileLink,
+    copyLink: (copyId: string) => checkedLink(copyId, s.checked),
+  };
   const data = row.kind === "teacher"
     ? await teacherDashboard(row.subject_id, d)
     : row.kind === "institution"

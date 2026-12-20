@@ -124,7 +124,7 @@
       : "";
 
     // 4. marks
-    $("#s4state").textContent = p ? `${p.copies.done} checked${p.copies.to_confirm ? ` · ${p.copies.to_confirm} to confirm` : ""}${p.copies.checking ? ` · ${p.copies.checking} being checked` : ""}` : "";
+    $("#s4state").textContent = p ? `${p.copies.done} checked${p.copies.to_confirm ? ` · ${p.copies.to_confirm} to confirm` : ""}${p.copies.checking ? ` · ${p.copies.checking} being checked` : ""}${p.copies.to_send ? ` · ${p.copies.to_send} to send` : ""}` : "";
     $("#s4").classList.toggle("done", Boolean(p && p.copies.all && !p.copies.checking && !p.copies.to_confirm));
   }
 
@@ -139,9 +139,12 @@
       row.status === "photo_rejected" ? `<span class="flag">Photo unclear: scan again</span>`
       : row.status === "over_limit" ? `<span class="flag">Over the copy limit</span>`
       : row.total === null ? `<span class="muted">Checking…</span>`
-      : row.to_confirm ? `<span class="flag">Please confirm</span>` : "";
+      : row.to_confirm ? `<span class="flag">Please confirm</span>`
+      : row.held ? `<span class="muted">Not sent yet</span>` : "";
     const openIds = new Set([...el.querySelectorAll("details[open]")].map((d) => d.dataset.copy));
-    el.innerHTML = `<div class="summary">
+    const p = info && info.papers.find((x) => x.id === paperId);
+    const toSend = p ? p.copies.to_send : 0, waits = p ? p.copies.held_check : 0;
+    el.innerHTML = `${toSend ? `<div class="sendbox"><p><b>${toSend} ${toSend === 1 ? "report is" : "reports are"} ready.</b> Parents get the marks and the checked copy after you send them.${waits ? ` ${waits} ${waits === 1 ? "copy still needs" : "copies still need"} your check and will wait.` : ""}</p><button class="btn go" id="sendParents">Send to parents</button></div>` : ""}<div class="summary">
         <div><b>${r.rows.filter((x) => x.total !== null).length}</b><span>copies checked</span></div>
         <div><b>${r.average_pct ?? "–"}${r.average_pct !== null ? "%" : ""}</b><span>class average</span></div>
         <div><b>${r.rows.filter((x) => x.to_confirm).length}</b><span>answers to confirm</span></div>
@@ -342,8 +345,17 @@
       load();
     } else if (e.target.closest("[data-pages]")) {
       const r = await act("copy_pages", { copy_id: copyId }, null);
-      d.querySelector(".pages").innerHTML = r.pages.map((u, i) => redpenPage(u, i, r.pens || [])).join("");
+      d.querySelector(".pages").innerHTML = (r.checked ? `<p><a class="btn alt small" href="${esc(r.checked)}" target="_blank" rel="noopener">Open the checked copy (PDF)</a></p>` : "") +
+        r.pages.map((u, i) => redpenPage(u, i, r.pens || [])).join("");
     }
+  });
+  $("#results").addEventListener("click", async (e) => {
+    const b = e.target.closest("#sendParents");
+    if (!b) return;
+    b.disabled = true;
+    const r = await act("send_reports", { paper_id: paperId }, null);
+    if (r) toast(r.sent ? `Sent ${r.sent} ${r.sent === 1 ? "report" : "reports"} to parents` : "Nothing was ready to send");
+    load();
   });
 
   // ---------- sign-in with a password (the full Flairbary app) ----------

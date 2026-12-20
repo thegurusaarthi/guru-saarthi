@@ -4,6 +4,7 @@
 import { OFF, on } from "./live_values.ts";
 import { planHolder, tuitionAccess } from "./papermaker.ts";
 import { CORRECTED_REPORT_DELAY_S, correctedReportDue } from "./report_again.ts";
+import { releaseReports } from "./report_release.ts";
 import { chooseSubjects, seatState, type StaffStore } from "./staff.ts";
 import { AuthError } from "./user_auth.ts";
 import { defaultMarkBy } from "./questions.ts";
@@ -74,7 +75,11 @@ export interface EngineDeps {
   keptCopies?: (
     studentId: string,
     limit: number,
-  ) => Promise<{ drive_file_id: string; drive_name: string | null; created_at: string }[]>;
+  ) => Promise<
+    { id: string; drive_file_id: string | null; drive_name: string | null; created_at: string; checked: boolean }[]
+  >;
+  /** The short link to a kept pen-checked copy (flairbary.in/c/...). */
+  copyLink?: (copyId: string) => Promise<string>;
   /** A one-time link to set a password for the website ("login"). */
   loginLink?: (contactId: string) => Promise<{ link: string }>;
 }
@@ -335,18 +340,18 @@ async function scanCommand(contact: Contact, teacher: Teacher, deps: EngineDeps)
   return [text(contact.wa_id, t(lang, "scan_link", { label, link }))];
 }
 
-/** Download links for copies kept in Google Drive (parents on a plan who chose to keep copies). */
+/** Links to kept copies: pen-checked copies (short links) and copies kept in Google Drive. */
 async function keptCopyLinks(studentIds: string[], lang: Lang, deps: EngineDeps): Promise<string> {
-  if (!deps.keptCopies || !deps.fileLink || !studentIds.length) return t(lang, "copies_none");
+  if (!deps.keptCopies || !studentIds.length) return t(lang, "copies_none");
   const lines: string[] = [];
   for (const sid of studentIds) {
     for (const c of await deps.keptCopies(sid, 5)) {
-      lines.push(
-        `• ${c.drive_name ?? c.created_at.slice(0, 10)}\n${await deps.fileLink(
-          c.drive_file_id,
-          c.drive_name ?? "copy.pdf",
-        )}`,
-      );
+      const link = c.checked && deps.copyLink
+        ? await deps.copyLink(c.id)
+        : c.drive_file_id && deps.fileLink
+        ? await deps.fileLink(c.drive_file_id, c.drive_name ?? "copy.pdf")
+        : null;
+      if (link) lines.push(`• ${c.drive_name ?? c.created_at.slice(0, 10)}\n${link}`);
     }
   }
   return lines.length ? t(lang, "copies_list", { list: lines.join("\n") }) : t(lang, "copies_none");
@@ -451,10 +456,43 @@ async function findStudent(teacher: Teacher, roll: string, deps: EngineDeps): Pr
 
 // ---------- engine ----------
 
+async function fullReportTap(contact: Contact, copyId: string, deps: EngineDeps): Promise<OutMsg[]> {
+  const parent = await deps.repo.getParentByContact(contact.id);
+  const copy = /^[\w-]{1,64}$/.test(copyId) ? await deps.repo.getCopy(copyId) : null;
+  if (!parent || !copy?.student_id) return [text(contact.wa_id, t(contact.ui_lang, "invalid"))];
+  const mine = (await deps.repo.getParentsOfStudent(copy.student_id)).some((p) => p.parent.id === parent.id);
+  if (!mine) return [text(contact.wa_id, t(contact.ui_lang, "invalid"))];
+  await deps.repo.enqueue("send_report", { copy_id: copy.id, parent_id: parent.id, full: true });
+  return [];
+}
+
+async function releaseTap(contact: Contact, paperId: string, deps: EngineDeps): Promise<OutMsg[]> {
+  const lang = contact.ui_lang;
+  const teacher = await deps.repo.getTeacherByContact(contact.id);
+  const paper = /^[\w-]{1,64}$/.test(paperId) ? await deps.repo.getPaper(paperId) : null;
+  const mine = teacher && paper && (paper.teacher_id === teacher.id || paper.teacher_id === teacher.class_owner_id);
+  if (!mine) return [text(contact.wa_id, t(lang, "invalid"))];
+  const r = await releaseReports(paper.id, deps.repo, (deps.now ?? (() => new Date()))());
+  const subject = paper.subject_name ?? (paper.subject ? subjectName(lang, paper.subject) : t(lang, "the_test"));
+  return [
+    text(
+      contact.wa_id,
+      t(lang, r.sent ? "released" : "released_none", { n: r.sent, waiting: r.waiting, subject }) +
+        (r.waiting ? `\n${t(lang, "released_waiting", { n: r.waiting })}` : ""),
+    ),
+  ];
+}
+
 export async function handleMessage(msg: InMsg, deps: EngineDeps): Promise<OutMsg[]> {
   const { repo } = deps;
   const contact = await repo.getOrCreateContact(msg.from, msg.profileName);
   const lang = contact.ui_lang;
+  // When they last wrote: WhatsApp delivers our free-form messages for 24 hours after it (templates otherwise).
+  await repo.updateContact(contact.id, { last_inbound_at: (deps.now ?? (() => new Date()))().toISOString() });
+  // "Full report" on a report template: the report and voice note follow now that the 24 hours are open.
+  if (msg.replyId?.startsWith("report:")) return await fullReportTap(contact, msg.replyId.slice(7), deps);
+  // "Send to parents" for a class test, from the first-copy message or the morning reminder.
+  if (msg.replyId?.startsWith("release:")) return await releaseTap(contact, msg.replyId.slice(8), deps);
   // A tapped menu row ("cmd:plans") or WhatsApp command ("/plans") works like the typed word.
   const tapped = msg.replyId?.startsWith("cmd:") ? msg.replyId.slice(4) : null;
   const body = (tapped ?? msg.text ?? "").trim().replace(/^\/(?=[a-z])/i, "");

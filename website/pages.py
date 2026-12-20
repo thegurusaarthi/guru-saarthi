@@ -323,6 +323,9 @@ FEATURES = [
     dict(icon=F_CHAT, title="Study helper on WhatsApp", plans=["four", "all", "year"],
          what="Ask any question about the syllabus, or how to help your child, by text or voice note. It explains step by step and gives hints instead of handing over answers.",
          helps="Doubts get cleared the same evening, and your child learns the method instead of copying an answer."),
+    dict(icon=F_UPLOAD, title="The checked copy, in red pen", plans=["four", "all", "year"],
+         what="With every report, a link to your child's own answer sheet checked in red pen: the marks for each answer, the exact line where marks were lost with a short note beside it, and a page explaining each lost mark: what was written, what was needed, and how to write it next time. In English, Marathi or Hindi, the language your child wrote in.",
+         helps="Your child sees exactly where and why each mark went, on their own work, and fixes it before the next test."),
     dict(icon=F_GRAPH, title="Live progress page", plans=["four", "all", "year"],
          what="A private page with your child's marks over time, subject by subject, and the topics that keep coming back.",
          helps="You can see whether the extra practice is working, and talk to the teacher with facts, not feelings."),
@@ -872,7 +875,9 @@ FAQ = [
         ("Are these official marks?", "No. Reports are practice feedback for unit tests and internal tests, not official board or university marks."),
     ]),
     ("Privacy", [
-        ("How long are photos kept?", "Photos are deleted about a day after the copy is marked; the marks and the report stay. For a child on a plan, the corrected copy is kept as a PDF for 30 days, or until the end of the academic year if you choose. See the <a href='privacy.html'>Privacy Policy</a>."),
+        ("How long are photos kept?", "Photos are deleted about a day after the copy is marked; the marks and the report stay. For a child on a plan, the checked copy is kept as a PDF for 30 days, or until the end of the academic year if you choose. See the <a href='privacy.html'>Privacy Policy</a>."),
+        ("What is the checked copy?", "Your child's own answer sheet, checked in red pen: the marks for every answer, the exact line where marks were lost with a short note beside it, then a page that explains each lost mark (what was written, what was needed, why marks went, and how to write it next time). It comes as a link in the report, in the language your child wrote in. Families on a plan get it after every test; families without a plan get it once, with their first full report."),
+        ("Why do class test reports wait for the teacher?", "For tests from your child's school or class, the teacher looks through the checked copies first and then sends the reports to parents. Until then, your dashboard says the teacher is still looking at the test."),
         ("Can I delete my data?", "Yes. Delete your profile in Settings on the website, send “delete” on WhatsApp, or email us. See the <a href='privacy.html'>Privacy Policy</a>."),
     ]),
 ]

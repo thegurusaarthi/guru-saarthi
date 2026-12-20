@@ -31,6 +31,7 @@ import {
 import { subjectName, t } from "./i18n.ts";
 import { draftScheme, markCopy, readCopy, runPipeline } from "./marking.ts";
 import { compareReadings } from "./compare.ts";
+import { type CheckedDeps, checkedLink, ensureChecked, hasPens } from "./checked_store.ts";
 import type { PaymentGateway } from "./payments.ts";
 import type { MediaStore, Repo } from "./repo.ts";
 import { teacherSummary, writeReport } from "./report.ts";
@@ -98,7 +99,9 @@ export interface JobDeps {
   /** Value between tests: taught topics, the 9 pm practice, mini-tests (practice.ts). */
   practice?: PracticeStore;
   /** Approved WhatsApp template names for the 9 pm message (free text is used until they exist). */
-  templates?: { nightly?: string; nightlySunday?: string };
+  templates?: { nightly?: string; nightlySunday?: string; report?: string; held?: string };
+  /** Pen-checked copies: making, keeping and short links (checked_store.ts). */
+  checked?: CheckedDeps;
   /** GST rate taken out before commission (0 while not GST-registered). */
   gstRate?: number;
   /** Extra DB operations the Repo interface does not cover. */
@@ -185,7 +188,11 @@ export async function runJob(kind: string, payload: Record<string, unknown>, dep
     case "weekly_digest":
       return await jobWeeklyDigest(deps);
     case "send_report":
-      return await jobSendReport(payload.copy_id as string, deps, (payload.parent_id as string | undefined) ?? null);
+      return await jobSendReport(payload.copy_id as string, deps, (payload.parent_id as string | undefined) ?? null, {
+        full: Boolean(payload.full),
+      });
+    case "checked_copy":
+      return await jobCheckedCopy(payload.copy_id as string, deps);
     case "send_plans":
       return await jobSendPlans(
         payload.contact_id as string,
@@ -376,7 +383,11 @@ async function jobMarkCopy(
   const copy = await repo.getCopy(copyId);
   if (!copy) return;
   const uploader = await waOf(repo, copy.uploaded_by);
-  const useBatch = copy.priority === "batch" && Boolean(deps.batch) && !opts.fromBatch && !opts.instant;
+  // A parent without a plan gets one full report with the pen-checked copy: that copy is checked straight away,
+  // with red-pen positions, instead of in the cheaper batch.
+  const taste = copy.priority !== "instant" && Boolean(copy.student_id) && Boolean(deps.checked) &&
+    (await tasteDue(copy.student_id!, deps));
+  const useBatch = copy.priority === "batch" && Boolean(deps.batch) && !opts.fromBatch && !opts.instant && !taste;
   let pages: ImagePart[] = [];
   if (opts.fromBatch) {
     const items = await accounts.batchItemsForCopy(copyId);
@@ -457,8 +468,9 @@ async function jobMarkCopy(
     handwritingNotes: student?.handwriting_notes ?? [],
     teacherRules: teacher?.rules ?? [],
     checkRules: paper?.check_rules ?? teacher?.check_rules ?? null,
-    // Families on a plan, parents' own tests and free trials: red-pen positions, step marks, kinds of mistakes.
-    rich: copy.priority === "instant",
+    // Families on a plan, parents' own tests, free trials and free tastes: red-pen positions, step marks, kinds of
+    // mistakes, and notes for the pen-checked copy.
+    rich: copy.priority === "instant" || taste,
     findMemory: (item) =>
       repo.findSimilarCorrections(
         { board, standard, subject, question_type: item.type, question_text: item.question ?? "" },
@@ -491,12 +503,48 @@ async function jobMarkCopy(
     await recordMiniTestAnswers(copy.mini_test_id, out.result, deps);
   } else await recordCopyTopics(copy, paper, scheme, deps);
 
+  // Class tests: parents get reports only after the teacher has looked at the copies and tapped "Send to parents".
+  const classTest = Boolean(paper?.teacher_id) && !copy.mini_test_id;
+  if (classTest) await repo.updateCopy(copyId, { report_hold: "teacher" });
+  if (deps.checked && (copy.priority === "instant" || taste)) await repo.enqueue("checked_copy", { copy_id: copyId });
+
   if (copy.source === "teacher" && student) {
     await sender.send({ kind: "text", to: uploader.wa, body: teacherSummary(student.roll_no, out.result) });
   }
-  // Teacher-uploaded copies wait for confirmation of flagged answers; parent uploads go straight out,
-  // with flagged answers marked as uncertain in the report.
+  if (classTest && paper) {
+    // The first copy of a test that waits: tell the teacher how parents get the reports.
+    const held = await repo.heldCopies(paper.id);
+    if (held.length === 1 && copy.source === "teacher") {
+      await sender.send({
+        kind: "buttons",
+        to: uploader.wa,
+        body: t(uploader.lang, "held_first", {
+          subject: paper.subject_name ?? (paper.subject ? subjectName(uploader.lang, paper.subject) : ""),
+        }),
+        buttons: [{ id: `release:${paper.id}`, title: t(uploader.lang, "btn_send_parents") }],
+      });
+    }
+    return;
+  }
+  // Parents' own tests and mini-tests go straight out, with flagged answers marked as uncertain in the report.
   if (out.status === "done" || copy.source === "parent") await repo.enqueue("send_report", { copy_id: copyId });
+}
+
+/** True when a parent of this student has no plan and hasn't had their one full report yet. */
+async function tasteDue(studentId: string, deps: JobDeps): Promise<boolean> {
+  const parents = await deps.repo.getParentsOfStudent(studentId);
+  return !parents.some((p) => p.subscribed) && parents.some((p) => !p.free_report_used);
+}
+
+/** Makes the pen-checked PDF ahead of the report, so the teacher can look at it and the report goes quickly. */
+async function jobCheckedCopy(copyId: string, deps: JobDeps) {
+  if (!deps.checked) return;
+  const copy = await deps.repo.getCopy(copyId);
+  if (!copy?.student_id || !copy.result) return;
+  const parents = await deps.repo.getParentsOfStudent(copy.student_id);
+  const planned = parents.some((p) => p.subscribed);
+  if (!planned && !parents.some((p) => !p.free_report_used) && !copy.checked_at) return; // nobody would get it
+  await ensureChecked(copyId, deps.checked, { taste: !planned });
 }
 
 /**
@@ -521,7 +569,7 @@ async function jobRemarkCopy(copyId: string, deps: JobDeps) {
     memory: [],
     teacherRules: teacher?.rules ?? [],
     checkRules: paper.check_rules ?? teacher?.check_rules ?? null,
-    rich: copy.priority === "instant",
+    rich: copy.priority === "instant" || Boolean(copy.reading_a.some((r) => r.where)),
   });
   await repo.updateCopy(copyId, {
     status: result.needs_teacher ? "needs_teacher" : "done",
@@ -529,6 +577,8 @@ async function jobRemarkCopy(copyId: string, deps: JobDeps) {
     total: result.total,
     max_total: result.max_total,
   });
+  // The pen-checked copy shows the new marks.
+  if (copy.checked_at && deps.checked) await repo.enqueue("checked_copy", { copy_id: copyId });
   void student;
 }
 
@@ -564,10 +614,17 @@ export function nextEveningDelay(now: Date): number {
 
 /** Parents on a plan get the report as soon as the copy is checked. Parents without a plan get theirs at
  *  6 pm the next day; if they take a plan in between, the full report goes out at that time. */
-async function jobSendReport(copyId: string, deps: JobDeps, onlyParentId: string | null = null) {
+async function jobSendReport(
+  copyId: string,
+  deps: JobDeps,
+  onlyParentId: string | null = null,
+  opts: { full?: boolean } = {},
+) {
   const { repo, ai, sender, accounts } = deps;
   const copy = await repo.getCopy(copyId);
   if (!copy?.result || !copy.student_id) return;
+  // A class test waiting for the teacher's "Send to parents".
+  if (copy.report_hold) return;
   const student = await repo.getStudentById(copy.student_id);
   if (!student) return;
   const paper = copy.paper_id ? await repo.getPaper(copy.paper_id) : null;
@@ -579,26 +636,31 @@ async function jobSendReport(copyId: string, deps: JobDeps, onlyParentId: string
   const history = await accounts.recentResults(student.id, 6, copy.id);
   const { brand, logo } = await branding(student.division_id, teacherId, deps);
   const logoImage = logo && sender.sendImage ? await deps.media.read(logo).catch(() => null) : null;
+  const parents = await repo.getParentsOfStudent(student.id);
+  const planned = parents.some((x) => x.subscribed);
+  const now = nowOf(deps);
+  const child = student.display_name ?? `Roll ${student.roll_no}`;
 
-  for (const p of await repo.getParentsOfStudent(student.id)) {
+  for (const p of parents) {
     if (onlyParentId && p.parent.id !== onlyParentId) continue;
     if (!onlyParentId && !p.subscribed) {
-      await repo.enqueue("send_report", { copy_id: copyId, parent_id: p.parent.id }, nextEveningDelay(nowOf(deps)));
+      await repo.enqueue("send_report", { copy_id: copyId, parent_id: p.parent.id }, nextEveningDelay(now));
       continue;
     }
     if (student.track === "degree") {
       if (courseSubject && p.course_subjects?.length && !p.course_subjects.includes(courseSubject)) continue;
     } else if (subject && p.subjects.length && !p.subjects.includes(subject)) continue;
-    const full = p.subscribed || !p.free_report_used;
+    const lang = p.parent.report_lang;
+    const subjectLabel = courseSubject ?? (subject ? subjectName(lang, subject) : t(lang, "the_test"));
+    const full = opts.full || p.subscribed || !p.free_report_used;
     if (!full) {
       // Free summary from a template: no AI cost.
       const r = copy.result;
-      const lang = p.parent.report_lang;
       await sender.send({
         kind: "buttons",
         to: p.wa_id,
         body: t(lang, "free_summary", {
-          child: student.display_name ?? `Roll ${student.roll_no}`,
+          child,
           total: r.total,
           max: r.max_total,
           subject: courseSubject ?? (subject ? subjectName(lang, subject) : "the test"),
@@ -608,8 +670,36 @@ async function jobSendReport(copyId: string, deps: JobDeps, onlyParentId: string
       });
       continue;
     }
+    // The pen-checked copy: families on a plan every time, others with their one full report.
+    let link: string | null = null;
+    if (deps.checked && hasPens(copy)) {
+      try {
+        if (await ensureChecked(copy.id, deps.checked, { taste: !planned })) {
+          link = await checkedLink(copy.id, deps.checked);
+        }
+      } catch (e) {
+        console.error("pen-checked copy failed", copy.id, e);
+      }
+    }
+    // Outside WhatsApp's 24 hours only an approved template reaches the parent: the marks, a button to open the
+    // pen-checked copy and a "Full report" button that brings the report (and opens the 24 hours again).
+    const last = p.last_inbound_at ? new Date(p.last_inbound_at).getTime() : 0;
+    const inWindow = now.getTime() - last < 23.5 * 3600e3;
+    if (!inWindow && !opts.full && deps.templates?.report && link) {
+      await sender.send({
+        kind: "template",
+        to: p.wa_id,
+        name: deps.templates.report,
+        lang: ["en", "mr", "hi"].includes(lang) ? lang : "en",
+        params: [child, subjectLabel, marksLabel(copy.result.total), marksLabel(copy.result.max_total)],
+        buttons: [{ type: "url", param: link.split("/c/")[1] }, { type: "quick_reply", payload: `report:${copy.id}` }],
+        body: "",
+      });
+      if (!p.subscribed) await repo.updateParentLink(p.parent.id, student.id, { free_report_used: true });
+      continue;
+    }
     const report = await writeReport(ai, {
-      lang: p.parent.report_lang,
+      lang,
       childName: student.display_name,
       standard: student.standard,
       standardLabel: student.standard_label ?? null,
@@ -619,10 +709,20 @@ async function jobSendReport(copyId: string, deps: JobDeps, onlyParentId: string
       result: copy.result,
       history,
       brand,
-      maxChars: logoImage ? 950 : 1200,
+      maxChars: logoImage ? 880 : 1200,
     }, p.parent.voice_lang);
     {
-      const body = p.subscribed ? report.full : `${report.full}\n\n${t(p.parent.report_lang, "free_report_note")}`;
+      let body = p.subscribed ? report.full : `${report.full}\n\n${t(lang, "free_report_note")}`;
+      if (link) {
+        body += `\n\n${
+          t(lang, "checked_copy_line", {
+            subject: subjectLabel,
+            total: marksLabel(copy.result.total),
+            max: marksLabel(copy.result.max_total),
+            link,
+          })
+        }`;
+      }
       if (logoImage && sender.sendImage && body.length <= 1024) await sender.sendImage(p.wa_id, logoImage, body);
       else await sender.send({ kind: "text", to: p.wa_id, body: brand ? `*${brand}*\n${body}` : body });
       if (deps.tts && report.voice_script) {
@@ -635,6 +735,12 @@ async function jobSendReport(copyId: string, deps: JobDeps, onlyParentId: string
       if (!p.subscribed) await repo.updateParentLink(p.parent.id, student.id, { free_report_used: true });
     }
   }
+}
+
+/** 7.5 → "7½" (marks in messages). */
+export function marksLabel(n: number): string {
+  const whole = Math.floor(n);
+  return n - whole >= 0.5 ? `${whole || ""}½` : String(whole);
 }
 
 // ---------- payments ----------

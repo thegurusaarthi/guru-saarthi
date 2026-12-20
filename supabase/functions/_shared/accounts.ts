@@ -37,6 +37,8 @@ export interface ResultSummary {
   /** Set when the copy is kept in Google Drive (parent chose to keep copies). */
   drive_file_id?: string | null;
   drive_name?: string | null;
+  /** A pen-checked copy is kept (Drive or Supabase storage): it opens from a short link. */
+  checked?: boolean;
 }
 
 export interface CopyStat {
@@ -102,6 +104,8 @@ export interface Accounts {
   useAssistant(contactId: string, day: string, voice: boolean, limit: number): Promise<number>;
   /** Checked tests of a student, newest first, optionally leaving out one copy (the one being reported). */
   recentResults(studentId: string, limit: number, excludeCopyId?: string): Promise<ResultSummary[]>;
+  /** Class tests of this student whose reports wait for the teacher's "Send to parents". */
+  heldTests(studentId: string): Promise<{ subject: string | null; created_at: string }[]>;
 
   // reports for teachers, Principals and Heads of Department
   copyStats(

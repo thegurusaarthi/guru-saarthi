@@ -4,14 +4,17 @@ name: WhatsApp templates
 # shows the status of the ones already submitted. Run by hand: Actions → WhatsApp templates → Run workflow.
 # Uses the WHATSAPP_TOKEN secret and the WhatsApp Business Account ID (variable WHATSAPP_WABA_ID).
 # When all three are APPROVED: add the variable WA_TEMPLATE_NIGHTLY = practice_update and run "Deploy to Supabase".
+# submit_reports: copy_checked (a test's marks with buttons "Open checked copy" and "Full report", for parents who
+# haven't written in 24 hours) and reports_waiting (the teacher's morning reminder with a "Send to parents" button).
+# When approved: variables WA_TEMPLATE_REPORT = copy_checked and WA_TEMPLATE_HELD = reports_waiting, then deploy.
 on:
   workflow_dispatch:
     inputs:
       action:
-        description: "submit (send the three languages to Meta) or status (show where they stand)"
+        description: "submit (the 9 pm templates), submit_reports (report and reminder templates) or status"
         default: status
         type: choice
-        options: [status, submit]
+        options: [status, submit, submit_reports]
 jobs:
   templates:
     runs-on: ubuntu-latest
@@ -93,13 +96,55 @@ jobs:
               if failed:
                   sys.exit(1)
 
-          code, out = call(f"{g}?name={BASE}&fields=name,language,status,category,rejected_reason&limit=50")
-          if code >= 300:
-              e = out.get("error", {})
-              sys.exit(f"::error::Could not read the templates (HTTP {code}): {e.get('message')} {e.get('code')}")
-          rows = out.get("data", [])
-          if not rows:
-              print(f"No {BASE} template yet. Run this workflow with action = submit.")
-          for t in rows:
-              reason = t.get("rejected_reason")
-              print(f"{t['name']} {t['language']}: {t['status']} · {t.get('category')}" + (f" · rejected: {reason}" if reason and reason != "NONE" else ""))
+          # The report with the pen-checked copy, and the teacher's reminder. Utility: about the parent's own child's
+          # test, and the teacher's own class; no promotion.
+          REPORTS = {
+              "copy_checked": {
+                  "en": ("Test checked for {{1}}: {{2}}, {{3}} out of {{4}}. Open the checked copy to see the reason for every lost mark, or tap Full report.",
+                         ["Riya", "Science", "31", "40"], "Open checked copy", "Full report"),
+                  "mr": ("चाचणी तपासून झाली, {{1}}: {{2}}, {{3}}/{{4}} गुण. प्रत्येक कापलेल्या गुणाचे कारण पाहण्यासाठी तपासलेली उत्तरपत्रिका उघडा, किंवा पूर्ण अहवाल दाबा.",
+                         ["रिया", "विज्ञान", "31", "40"], "उत्तरपत्रिका पहा", "पूर्ण अहवाल"),
+                  "hi": ("टेस्ट जाँचा गया, {{1}}: {{2}}, {{3}}/{{4}} अंक। हर कटे अंक की वजह देखने के लिए जाँची हुई कॉपी खोलें, या पूरी रिपोर्ट दबाएँ।",
+                         ["रिया", "विज्ञान", "31", "40"], "जाँची कॉपी देखें", "पूरी रिपोर्ट"),
+              },
+              "reports_waiting": {
+                  "en": ("Reports for your {{1}} test ({{2}} copies) are checked and waiting for you. Parents get them after you look through the copies and tap Send to parents.",
+                         ["Science", "32"], None, "Send to parents"),
+                  "mr": ("तुमच्या {{1}} चाचणीचे अहवाल ({{2}} उत्तरपत्रिका) तपासून तयार आहेत. तुम्ही उत्तरपत्रिका पाहून पालकांना पाठवा दाबल्यावर पालकांना ते मिळतील.",
+                         ["विज्ञान", "32"], None, "पालकांना पाठवा"),
+                  "hi": ("आपके {{1}} टेस्ट की रिपोर्ट ({{2}} कॉपियाँ) जाँचकर तैयार हैं। कॉपियाँ देखकर पेरेंट्स को भेजें दबाने पर पेरेंट्स को रिपोर्ट मिलेगी।",
+                         ["विज्ञान", "32"], None, "पेरेंट्स को भेजें"),
+              },
+          }
+          if action == "submit_reports":
+              failed = False
+              for name, langs in REPORTS.items():
+                  for lang, (body, sample, open_text, reply_text) in langs.items():
+                      buttons = []
+                      if open_text:
+                          buttons.append({"type": "URL", "text": open_text, "url": "https://flairbary.in/c/{{1}}",
+                                          "example": ["k3P9xQ2mAb"]})
+                      buttons.append({"type": "QUICK_REPLY", "text": reply_text})
+                      code, out = call(g, {"name": name, "language": lang, "category": "UTILITY",
+                                           "components": [{"type": "BODY", "text": body, "example": {"body_text": [sample]}},
+                                                          {"type": "BUTTONS", "buttons": buttons}]})
+                      if code < 300:
+                          print(f"{name} {lang}: submitted, status {out.get('status')} (id {out.get('id')})")
+                      else:
+                          e = out.get("error", {})
+                          print(f"::error::{name} {lang}: Meta refused it (HTTP {code}): {e.get('error_user_msg') or e.get('message')} {e.get('code')}")
+                          failed = True
+              if failed:
+                  sys.exit(1)
+
+          for prefix in (BASE, "copy_checked", "reports_waiting"):
+              code, out = call(f"{g}?name={prefix}&fields=name,language,status,category,rejected_reason&limit=50")
+              if code >= 300:
+                  e = out.get("error", {})
+                  sys.exit(f"::error::Could not read the templates (HTTP {code}): {e.get('message')} {e.get('code')}")
+              rows = out.get("data", [])
+              if not rows:
+                  print(f"No {prefix} template yet.")
+              for t in rows:
+                  reason = t.get("rejected_reason")
+                  print(f"{t['name']} {t['language']}: {t['status']} · {t.get('category')}" + (f" · rejected: {reason}" if reason and reason != "NONE" else ""))

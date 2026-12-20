@@ -116,6 +116,8 @@ export interface ParentDeps {
   /** Practice papers: the shared bank, and Paper Maker to write a new one when the bank has none left. */
   bank?: PracticeBank;
   makePractice?: MakePractice;
+  /** The short link to a kept pen-checked copy. */
+  copyLink?: (copyId: string) => Promise<string>;
   /** A download link for a kept copy (the PDF with the red-pen marks drawn in). */
   fileLink?: (fileId: string, name: string) => Promise<string>;
 }
@@ -484,6 +486,9 @@ export async function copyDetail(contactId: string, b: Record<string, unknown>, 
   if (!copy?.student_id) throw new AuthError(404, "No such copy.");
   const links = await d.repo.getParentLinks(parent.id);
   if (!links.some((l) => l.student.id === copy.student_id)) throw new AuthError(404, "No such copy.");
+  if (copy.report_hold) {
+    throw new AuthError(409, "The teacher is still looking at this test. You'll get the marks when they send them.");
+  }
   const paper = copy.paper_id ? await d.repo.getPaper(copy.paper_id) : null;
   const own = paper?.parent_id === parent.id;
   if (!own && !(await d.repo.hasActiveSubscription(parent.id, copy.student_id))) {
@@ -493,9 +498,12 @@ export async function copyDetail(contactId: string, b: Record<string, unknown>, 
   // The photos with red-pen marks, while the photos are still here (a day after checking they become a PDF).
   const pens = pensFor(copy.reading_a, copy.result);
   const pages = pens.length && copy.page_paths.length ? await d.scans.viewUrls(copy.page_paths, 1800) : [];
-  const kept = copy as { drive_file_id?: string | null; drive_name?: string | null };
-  const download = !pages.length && kept.drive_file_id && d.fileLink
-    ? await d.fileLink(kept.drive_file_id, kept.drive_name ?? "copy.pdf")
+  // The pen-checked copy (kept in Drive or storage) opens from its short link; older kept copies from Drive.
+  const hasChecked = Boolean(copy.checked_at && (copy.drive_file_id || copy.checked_path));
+  const download = hasChecked && d.copyLink
+    ? await d.copyLink(copy.id)
+    : !pages.length && copy.drive_file_id && d.fileLink
+    ? await d.fileLink(copy.drive_file_id, copy.drive_name ?? "copy.pdf")
     : null;
   return {
     subject: copy.subject_name ?? copy.subject ?? paper?.subject_name ?? paper?.subject ?? null,
@@ -509,6 +517,7 @@ export async function copyDetail(contactId: string, b: Record<string, unknown>, 
     pages,
     pens: pages.length ? pens : [],
     download,
+    checked: hasChecked,
     marks: (copy.result?.marks ?? []).filter((m) => m.counted !== false).map((m) => ({
       q: m.q,
       question: byQ.get(m.q)?.question ?? null,

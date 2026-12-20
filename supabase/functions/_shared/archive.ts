@@ -1,9 +1,9 @@
 // After marking: photos of students on a paid plan become one PDF in Google Drive (kept 30 days or the school year,
-// as the parent chose); photos of everyone else are deleted, keeping only the marks and reports.
-// Runs a day after a copy is marked, so a teacher's corrections can still re-mark it from the photos.
+// as the parent chose): the pen-checked copy when it can be drawn, otherwise the photos as they are. Photos of
+// everyone else are deleted, keeping only the marks, the reports and (for a free taste, 7 days) the pen-checked copy.
+// Runs a day after a copy is marked (or after the teacher sent the reports), so corrections can still redraw it.
 
-import { PDFDocument, StandardFonts } from "npm:pdf-lib@1.17.1";
-import { drawPens, type Pen } from "./redpen.ts";
+import { PDFDocument } from "npm:pdf-lib@1.17.1";
 import type { DriveStore } from "./drive.ts";
 import { fileName } from "./files.ts";
 
@@ -11,6 +11,7 @@ export interface ArchiveRow {
   id: string;
   page_paths: string[];
   keep: boolean;
+  drive_file_id?: string | null;
 }
 
 export interface ArchiveDeps {
@@ -19,24 +20,18 @@ export interface ArchiveDeps {
   drive: DriveStore | null;
   /** File name for a copy, e.g. "Roll 12 Science 2026-12-13.pdf". */
   nameOf(copyId: string): Promise<string>;
-  /** Red-pen marks to draw on the kept PDF (families on a plan). */
-  pensOf?(copyId: string): Promise<Pen[]>;
+  /** Makes sure the pen-checked copy with the current marks is in Drive; false when it can't be drawn. */
+  ensureChecked?(copyId: string): Promise<boolean>;
   update(
     copyId: string,
     patch: { page_paths: string[]; archived_at: string; drive_file_id?: string; drive_name?: string },
   ): Promise<void>;
 }
 
-/**
- * One PDF page per photo, A4 width, keeping each photo's shape, with the red-pen marks drawn in. A single PDF
- * upload is kept as it is.
- */
-export async function makePdf(pages: { bytes: Uint8Array; mime: string }[], pens: Pen[] = []): Promise<Uint8Array> {
+/** One PDF page per photo, A4 width, keeping each photo's shape. A single PDF upload is kept as it is. */
+export async function makePdf(pages: { bytes: Uint8Array; mime: string }[]): Promise<Uint8Array> {
   if (pages.length === 1 && pages[0].mime.includes("pdf")) return pages[0].bytes;
   const doc = await PDFDocument.create();
-  const font = pens.length ? await doc.embedFont(StandardFonts.Helvetica) : null;
-  const bold = pens.length ? await doc.embedFont(StandardFonts.HelveticaBold) : null;
-  let photo = 0;
   for (const p of pages) {
     if (p.mime.includes("pdf")) {
       const src = await PDFDocument.load(p.bytes);
@@ -47,9 +42,6 @@ export async function makePdf(pages: { bytes: Uint8Array; mime: string }[], pens
     const w = 595, h = Math.round((img.height / img.width) * w);
     const page = doc.addPage([w, h]);
     page.drawImage(img, { x: 0, y: 0, width: w, height: h });
-    photo++;
-    const mine = pens.filter((x) => x.page === photo);
-    if (mine.length && font && bold) drawPens(page, mine, w, h, font, bold);
   }
   return await doc.save();
 }
@@ -66,10 +58,16 @@ export async function archiveCopies(rows: ArchiveRow[], deps: ArchiveDeps, now: 
           out.waiting++;
           continue;
         }
+        // The pen-checked copy (made with the report, or now): it is the copy kept.
+        if (deps.ensureChecked && (await deps.ensureChecked(row.id))) {
+          await deps.update(row.id, { page_paths: [], archived_at: at });
+          await deps.removeFiles(row.page_paths);
+          out.kept++;
+          continue;
+        }
         const pages = await Promise.all(row.page_paths.map((p) => deps.read(p)));
         const name = await deps.nameOf(row.id);
-        const pens = deps.pensOf ? await deps.pensOf(row.id).catch(() => []) : [];
-        const id = await deps.drive.upload(name, await makePdf(pages, pens), "application/pdf");
+        const id = await deps.drive.upload(name, await makePdf(pages), "application/pdf");
         await deps.update(row.id, { page_paths: [], archived_at: at, drive_file_id: id, drive_name: name });
         await deps.removeFiles(row.page_paths);
         out.kept++;

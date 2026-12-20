@@ -3,10 +3,19 @@
 
 import { deepStrictEqual as assertEquals, ok as assert, rejects } from "node:assert";
 import { PDFDocument } from "npm:pdf-lib@1.17.1";
-import { makePdf } from "../supabase/functions/_shared/archive.ts";
+import { checkedCopyPdf } from "../supabase/functions/_shared/checked_copy.ts";
 import { TESTS_ADDON } from "../supabase/functions/_shared/billing.ts";
 import { mistakeSummary } from "../supabase/functions/_shared/dashboard.ts";
-import { cleanSteps, cleanWhere, finaliseMarks, markCopy } from "../supabase/functions/_shared/marking.ts";
+import {
+  cleanExplain,
+  cleanLines,
+  cleanPen,
+  cleanSteps,
+  cleanWhere,
+  finaliseMarks,
+  markCopy,
+  numberedReadings,
+} from "../supabase/functions/_shared/marking.ts";
 import {
   approvePractice,
   givePractice,
@@ -15,7 +24,7 @@ import {
   rejectPractice,
 } from "../supabase/functions/_shared/practice_papers.ts";
 import { pensFor } from "../supabase/functions/_shared/redpen.ts";
-import type { SchemeItem } from "../supabase/functions/_shared/types.ts";
+import type { QuestionReading, SchemeItem } from "../supabase/functions/_shared/types.ts";
 import { MemoryPracticeBank } from "./memory_practice_bank.ts";
 
 const NOW = new Date("2026-12-17T12:00:00Z");
@@ -168,8 +177,16 @@ Deno.test("red-pen marks come from the answer positions; the kept PDF has them d
     ),
     (c) => c.charCodeAt(0),
   );
-  const pdf = await makePdf([{ bytes: jpeg, mime: "image/jpeg" }, { bytes: jpeg, mime: "image/jpeg" }], pens);
-  assertEquals((await PDFDocument.load(pdf)).getPageCount(), 2);
+  // The pen-checked copy: both photos with the red-pen strip, then "where marks were lost", then the summary.
+  const pdf = await checkedCopyPdf({
+    pages: [{ bytes: jpeg, mime: "image/jpeg" }, { bytes: jpeg, mime: "image/jpeg" }],
+    result,
+    reading,
+    child: "Riya, Roll 12",
+    subject: "Science",
+    date: "13 Dec 2026",
+  });
+  assertEquals((await PDFDocument.load(pdf)).getPageCount(), 4);
 });
 
 Deno.test("marks lost to repeated mistakes, last 30 days", () => {
@@ -271,4 +288,67 @@ Deno.test("practice papers wait for an admin, then go to every family who asked;
 
 Deno.test("the add-on gives 20 more tests a month for ₹49", () => {
   assertEquals([TESTS_ADDON.tests, TESTS_ADDON.paise], [20, 4900]);
+});
+
+Deno.test("pen-checked copy: line positions, notes on exact lines, numbered in reading order", () => {
+  // Line positions must match the written lines, else only the answer's box is used.
+  assertEquals(cleanLines([[1, 100, 150], [1, 160, 210]], 2, "a\nb"), [[1, 100, 150], [1, 160, 210]]);
+  assertEquals(cleanLines([[1, 100, 150]], 2, "a\nb"), null);
+  assertEquals(cleanLines([[3, 100, 150]], 2, "a"), null); // no page 3
+  assertEquals(cleanPen([{ line: 2, note: "Unit missing" }, { line: 9, note: "x" }, { line: 1, note: "" }], 2), [
+    { line: 2, note: "Unit missing" },
+  ]);
+  assertEquals(cleanExplain({ why: "No unit." }), { wrote: "", expected: "", why: "No unit.", next: "" });
+  assertEquals(cleanExplain({}), undefined);
+  assertEquals(
+    numberedReadings([{ q: "1", text: "v = u + at\n\nv = 10", illegible: false }])[0].text,
+    "(1) v = u + at\n(2) v = 10",
+  );
+
+  const reading: QuestionReading[] = [
+    {
+      q: "2",
+      text: "a\nb",
+      illegible: false,
+      where: { page: 1, box: [500, 40, 700, 900] },
+      lines: [[1, 500, 560], [1, 600, 660]],
+    },
+    { q: "1", text: "x", illegible: false, where: { page: 1, box: [100, 40, 200, 900] }, lines: [[1, 100, 160]] },
+  ];
+  const result = {
+    marks: [
+      {
+        q: "1",
+        awarded: 0,
+        max: 1,
+        confidence: 1,
+        lost: "Wrong",
+        good: "",
+        needs_teacher: false,
+        pen: [{ line: 1, note: "Formula" }],
+      },
+      {
+        q: "2",
+        awarded: 1,
+        max: 2,
+        confidence: 1,
+        lost: "No unit",
+        good: "",
+        needs_teacher: false,
+        pen: [{ line: 2, note: "Unit" }],
+      },
+    ],
+    total: 1,
+    max_total: 3,
+    needs_teacher: false,
+    handwriting_score: 3,
+    weakest_topic: "",
+    practice_questions: [],
+  };
+  const pens = pensFor(reading, result);
+  // Q1 is higher on the page, so its note is ①; Q2's note sits on its second line.
+  assertEquals(pens.map((p) => [p.q, p.notes!.map((n) => [n.n, n.text, n.box[0]])]), [
+    ["1", [[1, "Formula", 100]]],
+    ["2", [[2, "Unit", 600]]],
+  ]);
 });

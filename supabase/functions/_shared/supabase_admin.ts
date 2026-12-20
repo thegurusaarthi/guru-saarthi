@@ -208,7 +208,9 @@ export class SupabaseTrials implements TrialStore {
   }
   async copies(paperId: string) {
     return must(
-      await this.db.from("copies").select("id, student_id, status, total, max_total, result, page_paths, created_at")
+      await this.db.from("copies").select(
+        "id, student_id, status, total, max_total, result, page_paths, created_at, report_hold, checked_at",
+      )
         .eq("paper_id", paperId).order("created_at").limit(1000),
     ) as CopyRow[];
   }

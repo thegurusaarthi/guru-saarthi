@@ -7,6 +7,7 @@ import { env, services } from "../_shared/env.ts";
 import { parseWebhook, verifySignature } from "../_shared/whatsapp.ts";
 import { SupabaseUsers } from "../_shared/supabase_users.ts";
 import { newLoginLink } from "../_shared/user_auth.ts";
+import { checkedLink } from "../_shared/checked_store.ts";
 
 Deno.serve(async (req) => {
   const url = new URL(req.url);
@@ -52,11 +53,20 @@ Deno.serve(async (req) => {
           staff: s.staff,
           fileLink: s.fileLink,
           keptCopies: async (studentId, limit) => {
-            const { data } = await s.db.from("copies").select("drive_file_id, drive_name, created_at")
-              .eq("student_id", studentId).not("drive_file_id", "is", null)
+            const { data } = await s.db.from("copies")
+              .select("id, drive_file_id, drive_name, created_at, checked_at, checked_path")
+              .eq("student_id", studentId).is("report_hold", null)
+              .or("drive_file_id.not.is.null,checked_path.not.is.null")
               .order("created_at", { ascending: false }).limit(limit);
-            return (data ?? []) as { drive_file_id: string; drive_name: string | null; created_at: string }[];
+            return ((data ?? []) as {
+              id: string;
+              drive_file_id: string | null;
+              drive_name: string | null;
+              created_at: string;
+              checked_at: string | null;
+            }[]).map((c) => ({ ...c, checked: Boolean(c.checked_at) }));
           },
+          copyLink: (copyId) => checkedLink(copyId, s.checked),
           loginLink: (contactId) => newLoginLink(new SupabaseUsers(s.db), contactId, "whatsapp", s.siteUrl, new Date()),
         });
         for (const o of out) await s.wa.send(o);

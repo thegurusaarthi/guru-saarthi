@@ -90,7 +90,7 @@ const en: Dict = {
   logo_need_pro: "Your own logo on reports is part of Teacher Pro. Type *pro* to upgrade.",
   copies_none:
     "No kept copies yet. Copies are kept in Flairbary's Google Drive for parents on a plan, for 30 days or the whole school year (send *storage* to choose).",
-  copies_list: "📄 Kept copies (each link works for 7 days):\n{list}",
+  copies_list: "📄 Checked copies:\n{list}",
   scan_link:
     "📷 Scan *{label}*:\n{link}\n\nOpen it on a phone held above the desk (a stand or a steel glass works) and turn the pages. Roll numbers are read from the copies, so no captions.\n\nA helper can use this link too: it only scans this test and stops in 3 days. I'll send you the sorted list here.",
   scan_sorted: "✅ *{label}*: {pages} pages sorted into {copies} copies. {sent} sent for marking.",
@@ -293,6 +293,17 @@ const en: Dict = {
   your_child: "your child",
   paper_maker_ask_owner:
     "Paper Maker comes with your class's Teacher Pro and Paper Maker add-on. Please ask your class owner to switch it on.",
+  the_test: "the test",
+  checked_copy_line: "📄 *{subject}, {total}/{max}*: the checked copy, with the reason for every lost mark:\n{link}",
+  held_first:
+    "Parents get the *{subject}* reports after you look through the checked copies and tap *Send to parents*. Until then, nothing goes to them.\n\nYou can also send them from your dashboard.",
+  btn_send_parents: "Send to parents",
+  btn_send: "Send",
+  held_reminder:
+    "Good morning! These tests are checked and waiting for you:\n{tests}\n\nParents get the reports after you tap *Send*. Copies that need your check will wait.",
+  released: "✅ Sent {n} {subject} reports to parents.",
+  released_none: "Nothing is ready to send for {subject} yet.",
+  released_waiting: "{n} copies still need your check. They go to parents once you settle them and tap Send again.",
 };
 
 const mr: Dict = {
@@ -372,7 +383,7 @@ const mr: Dict = {
   logo_need_pro: "अहवालावर स्वतःचा लोगो Teacher Pro मध्ये आहे. अपग्रेडसाठी *pro* लिहा.",
   copies_none:
     "अजून जपून ठेवलेल्या उत्तरपत्रिका नाहीत. प्लॅन असलेल्या पालकांसाठी उत्तरपत्रिका Flairbary च्या Google Drive मध्ये 30 दिवस किंवा संपूर्ण शैक्षणिक वर्ष ठेवल्या जातात (निवडण्यासाठी *storage* पाठवा).",
-  copies_list: "📄 जपून ठेवलेल्या उत्तरपत्रिका (प्रत्येक लिंक 7 दिवस चालते):\n{list}",
+  copies_list: "📄 तपासलेल्या उत्तरपत्रिका:\n{list}",
   scan_link:
     "📷 *{label}* स्कॅन करा:\n{link}\n\nही लिंक फोनवर उघडा, फोन टेबलावर वरून धरा (स्टँड किंवा स्टीलचा ग्लास चालेल) आणि पाने उलटा. रोल नंबर उत्तरपत्रिकेवरूनच वाचले जातात, कॅप्शन नको.\n\nमदतनीसही ही लिंक वापरू शकतो: ती फक्त ही चाचणी स्कॅन करते आणि 3 दिवसांत बंद होते. तयार यादी मी इथे पाठवेन.",
   scan_sorted: "✅ *{label}*: {pages} पाने {copies} उत्तरपत्रिकांमध्ये लावली. {sent} तपासणीसाठी पाठवल्या.",
@@ -566,6 +577,17 @@ const mr: Dict = {
   your_child: "आपला पाल्य",
   paper_maker_ask_owner:
     "Paper Maker आपल्या क्लासच्या Teacher Pro आणि Paper Maker ॲड-ऑनसोबत मिळतो. कृपया क्लासच्या मालकांना ते सुरू करायला सांगा.",
+  the_test: "चाचणी",
+  checked_copy_line: "📄 *{subject}, {total}/{max}*: तपासलेली उत्तरपत्रिका, प्रत्येक कापलेल्या गुणाच्या कारणासह:\n{link}",
+  held_first:
+    "तपासलेल्या उत्तरपत्रिका पाहून तुम्ही *पालकांना पाठवा* दाबल्यावरच पालकांना *{subject}* चे अहवाल मिळतील. तोपर्यंत त्यांना काहीही जाणार नाही.\n\nतुम्ही डॅशबोर्डवरूनही पाठवू शकता.",
+  btn_send_parents: "पालकांना पाठवा",
+  btn_send: "पाठवा",
+  held_reminder:
+    "सुप्रभात! या चाचण्या तपासून तयार आहेत:\n{tests}\n\n*पाठवा* दाबल्यावर पालकांना अहवाल मिळतील. ज्या उत्तरपत्रिका तुम्ही तपासायच्या आहेत, त्या थांबतील.",
+  released: "✅ {subject} चे {n} अहवाल पालकांना पाठवले.",
+  released_none: "{subject} साठी अजून पाठवण्यासारखे काही तयार नाही.",
+  released_waiting: "{n} उत्तरपत्रिका अजून तुम्ही तपासायच्या आहेत. त्या तपासून पुन्हा पाठवा दाबल्यावर पालकांना जातील.",
 };
 
 const hi: Dict = {
@@ -643,7 +665,7 @@ const hi: Dict = {
   logo_need_pro: "रिपोर्ट पर अपना लोगो Teacher Pro में है। अपग्रेड के लिए *pro* लिखें।",
   copies_none:
     "अभी कोई सँभाली हुई पुस्तिका नहीं है। प्लान वाले अभिभावकों के लिए पुस्तिकाएँ Flairbary के Google Drive में 30 दिन या पूरे शैक्षणिक वर्ष तक रखी जाती हैं (चुनने के लिए *storage* भेजें)।",
-  copies_list: "📄 सँभाली हुई पुस्तिकाएँ (हर लिंक 7 दिन चलती है):\n{list}",
+  copies_list: "📄 जाँची हुई कॉपियाँ:\n{list}",
   scan_link:
     "📷 *{label}* स्कैन करें:\n{link}\n\nयह लिंक फ़ोन पर खोलें, फ़ोन को मेज़ के ऊपर रखें (स्टैंड या स्टील का गिलास चलेगा) और पन्ने पलटें। रोल नंबर कॉपी से ही पढ़े जाते हैं, कैप्शन नहीं चाहिए।\n\nमदद करने वाला भी यह लिंक इस्तेमाल कर सकता है: यह सिर्फ़ इसी टेस्ट को स्कैन करती है और 3 दिन में बंद हो जाती है। तैयार सूची मैं यहाँ भेजूँगा।",
   scan_sorted: "✅ *{label}*: {pages} पन्ने {copies} पुस्तिकाओं में छाँटे गए। {sent} जाँच के लिए भेजी गईं।",
@@ -834,6 +856,17 @@ const hi: Dict = {
   your_child: "आपका बच्चा",
   paper_maker_ask_owner:
     "Paper Maker आपकी क्लास के Teacher Pro और Paper Maker ऐड-ऑन के साथ मिलता है। कृपया क्लास के मालिक से इसे चालू करने को कहें।",
+  the_test: "टेस्ट",
+  checked_copy_line: "📄 *{subject}, {total}/{max}*: जाँची हुई कॉपी, हर कटे अंक की वजह के साथ:\n{link}",
+  held_first:
+    "जाँची हुई कॉपियाँ देखकर आप *पेरेंट्स को भेजें* दबाएँगे, तभी पेरेंट्स को *{subject}* की रिपोर्ट मिलेगी। तब तक उन्हें कुछ नहीं जाएगा।\n\nआप डैशबोर्ड से भी भेज सकते हैं।",
+  btn_send_parents: "पेरेंट्स को भेजें",
+  btn_send: "भेजें",
+  held_reminder:
+    "सुप्रभात! ये टेस्ट जाँचकर तैयार हैं:\n{tests}\n\n*भेजें* दबाने पर पेरेंट्स को रिपोर्ट मिलेगी। जिन कॉपियों को आपको देखना है, वे रुकी रहेंगी।",
+  released: "✅ {subject} की {n} रिपोर्ट पेरेंट्स को भेज दी गईं।",
+  released_none: "{subject} के लिए अभी भेजने को कुछ तैयार नहीं है।",
+  released_waiting: "{n} कॉपियाँ अभी आपको देखनी हैं। उन्हें देखकर फिर से भेजें दबाने पर वे पेरेंट्स को जाएँगी।",
 };
 
 // ---------- value between tests (9 pm message, practice, mini-test, taught topics, tests) ----------

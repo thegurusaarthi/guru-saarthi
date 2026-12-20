@@ -18,7 +18,7 @@
   <button class="menu-btn" aria-expanded="false" aria-controls="nav" data-e="4ee03097">Menu</button>
   <nav id="nav" aria-label="Main" data-e="1d237d9c"><a href="how-it-works.html" data-e="08745e0f">How it works</a><a href="parents.html" data-e="85ff658a">Parents</a><a href="teachers.html" data-e="e98a40fe">Teachers</a><a href="schools.html" data-e="317656b0">Schools & colleges</a><a href="sample-report.html" data-e="f20876c3">Sample report</a><a href="faq.html" data-e="784def90">FAQ</a><a href="contact.html" data-e="e3e78835">Contact</a><a href="login.html" data-e="de478292">Sign in</a><a class="btn" style="padding:10px 18px;font-size:16px;margin-left:6px" href="https://wa.me/919820543299?text=Hi" data-e="814ec025">Start on WhatsApp</a></nav>
 </div></header>
-<div id="main" data-e="e4154da3">
+<div id="main" data-e="e77b1577">
 <main class="wrap dash" data-e="ce6293fb">
   <h1 id="title" data-e="c85cb5bc">Your dashboard</h1>
   <p class="muted" id="sub" data-e="ca01880c">Loading…</p>
@@ -402,6 +402,10 @@ details summary {
     }
     for (const c of d.children) {
       const box = el("div", { class: "panel" }, el("h2", {}, `${c.name}${c.class ? " · " + c.class : ""}`));
+      // Class tests the teacher hasn't sent yet: no marks until then.
+      (c.checking || []).forEach((h) =>
+        box.append(el("p", { class: "muted" }, `The teacher is still looking at the ${h.subject || ""} test of ${h.date}. You'll get the marks when they send them.`))
+      );
       box.append(trend(c.results.map((r) => ({ label: `${r.date} ${r.subject || ""}`, value: r.pct }))));
       if (c.repeated_weak_topics.length) {
         const chips = el("div", { class: "chips" });
@@ -417,10 +421,10 @@ details summary {
       if (kept.length) {
         const list = el("ul", { class: "downloads" });
         kept.forEach((r) => {
-          const a = el("a", { href: r.download, rel: "noopener" }, `Download the copy · ${r.date} ${r.subject || ""}`);
+          const a = el("a", { href: r.download, rel: "noopener" }, `Checked copy · ${r.date} ${r.subject || ""}`);
           list.append(el("li", {}, a));
         });
-        box.append(el("h3", {}, "Kept copies"), list);
+        box.append(el("h3", {}, "Checked copies"), list);
       }
       app.append(box);
     }

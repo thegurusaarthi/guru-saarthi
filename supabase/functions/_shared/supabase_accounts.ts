@@ -145,11 +145,28 @@ export class SupabaseAccounts implements Accounts {
       must(await this.db.rpc("use_assistant", { p_contact: contactId, p_day: day, p_voice: voice, p_limit: limit })),
     );
   }
+  async heldTests(studentId: string) {
+    const rows = must(
+      await this.db.from("copies").select("subject, subject_name, created_at, papers(subject, subject_name)")
+        .eq("student_id", studentId).eq("report_hold", "teacher").order("created_at", { ascending: false }).limit(10),
+    ) as unknown as {
+      subject: string | null;
+      subject_name: string | null;
+      created_at: string;
+      papers: { subject: string | null; subject_name: string | null } | null;
+    }[];
+    return rows.map((r) => ({
+      subject: r.subject_name ?? r.subject ?? r.papers?.subject_name ?? r.papers?.subject ?? null,
+      created_at: r.created_at,
+    }));
+  }
   async recentResults(studentId: string, limit: number, excludeCopyId?: string) {
     let q = this.db.from("copies").select(
-      "id, subject, subject_name, total, max_total, result, created_at, drive_file_id, drive_name, papers(subject, subject_name)",
+      "id, subject, subject_name, total, max_total, result, created_at, drive_file_id, drive_name, checked_path, checked_at, papers(subject, subject_name)",
     )
-      .eq("student_id", studentId).not("result", "is", null).order("created_at", { ascending: false }).limit(
+      // Class tests the teacher hasn't sent yet stay out of reports and dashboards.
+      .eq("student_id", studentId).not("result", "is", null).is("report_hold", null)
+      .order("created_at", { ascending: false }).limit(
         limit + 1,
       );
     if (excludeCopyId) q = q.neq("id", excludeCopyId);
@@ -163,10 +180,13 @@ export class SupabaseAccounts implements Accounts {
       created_at: string;
       drive_file_id: string | null;
       drive_name: string | null;
+      checked_path: string | null;
+      checked_at: string | null;
       papers: { subject: string | null; subject_name: string | null } | null;
     }[];
     return rows.slice(0, limit).map((r): ResultSummary => ({
       copy_id: r.id,
+      checked: Boolean(r.checked_at && (r.drive_file_id || r.checked_path)),
       drive_file_id: r.drive_file_id,
       drive_name: r.drive_name,
       // Copies a teacher sends carry the subject on their question paper.

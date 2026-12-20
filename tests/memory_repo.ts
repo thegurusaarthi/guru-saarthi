@@ -274,6 +274,7 @@ export class MemoryRepo implements Repo {
         course_subjects: [...l.course_subjects],
         keep_year: l.keep_year,
         free_report_used: l.free_report_used,
+        last_inbound_at: this.contacts.get(parent.contact_id)!.last_inbound_at ?? null,
       };
     });
   }
@@ -342,6 +343,9 @@ export class MemoryRepo implements Repo {
     } as Copy & { created: number; created_at: string };
     this.copies.set(c.id, c);
     return structuredClone(c);
+  }
+  async heldCopies(paperId: string) {
+    return [...this.copies.values()].filter((c) => c.paper_id === paperId && c.report_hold === "teacher" && c.result);
   }
   async getCopy(cid: string) {
     const c = this.copies.get(cid);

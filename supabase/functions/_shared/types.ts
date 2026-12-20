@@ -37,6 +37,7 @@ export interface Contact {
   ui_lang: Lang;
   state: string;
   state_data: Record<string, unknown>;
+  last_inbound_at?: string | null;
 }
 
 export interface Teacher {
@@ -111,6 +112,22 @@ export interface QuestionReading {
   illegible: boolean;
   /** Where the answer is written (copies of families on a plan): page from 1, box [top, left, bottom, right] 0-1000. */
   where?: { page: number; box: [number, number, number, number] } | null;
+  /** Each written line of the answer, in order: [page from 1, top, bottom] in 0-1000 (same families). */
+  lines?: [number, number, number][] | null;
+}
+
+/** A red-pen note on a line of an answer: line number in that answer's transcription, from 1. */
+export interface PenNote {
+  line: number;
+  note: string; // a teacher's margin note, a few words, in the language the student wrote in
+}
+
+/** Why marks were lost, written for the student in the language they wrote in (the "where marks were lost" pages). */
+export interface LostExplained {
+  wrote: string;
+  expected: string;
+  why: string;
+  next: string;
 }
 
 /** Kinds of mistakes, for "marks lost to repeated mistakes". */
@@ -146,6 +163,9 @@ export interface QuestionMark {
   steps?: StepMark[];
   /** The kind of mistake, when marks were lost (families on a plan). */
   kind?: MistakeKind | null;
+  /** Where on the answer marks were lost, for the pen-checked copy (families on a plan). */
+  pen?: PenNote[];
+  explain?: LostExplained;
 }
 
 export interface MarkingResult {
@@ -158,6 +178,10 @@ export interface MarkingResult {
   practice_questions: string[];
   /** One tip on presentation: underlining, diagrams, units, neatness (families on a plan). */
   presentation_tip?: string;
+  /** The language the student wrote in: the pen-checked copy's notes are in it (families on a plan). */
+  pen_lang?: "en" | "mr" | "hi";
+  /** The presentation tip in that language. */
+  pen_tip?: string;
   /** When a corrected report is due, after a teacher changed a mark on a copy already reported. */
   resend_at?: string;
 }
@@ -185,6 +209,8 @@ export type OutMsg =
     name: string;
     lang: string; // template language code, e.g. "en", "mr", "hi"
     params: string[];
+    /** Values for the template's buttons, in order: the end of a link button's address, or a quick reply's id. */
+    buttons?: ({ type: "url"; param: string } | { type: "quick_reply"; payload: string })[];
     body: string; // the same content as plain text, for logs (not sent)
   };
 

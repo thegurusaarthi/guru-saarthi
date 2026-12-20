@@ -157,7 +157,7 @@ export class MemoryAccounts implements Accounts {
   }
   async recentResults(studentId: string, limit: number, excludeCopyId?: string): Promise<ResultSummary[]> {
     return [...this.repo.copies.values()]
-      .filter((c) => c.student_id === studentId && c.result && c.id !== excludeCopyId)
+      .filter((c) => c.student_id === studentId && c.result && c.id !== excludeCopyId && !c.report_hold)
       .sort((a, b) => b.created - a.created)
       .slice(0, limit)
       .map((c) => ({
@@ -174,7 +174,13 @@ export class MemoryAccounts implements Accounts {
         kinds: c.result!.marks.filter((m) => m.kind && m.counted !== false && m.awarded < m.max)
           .map((m) => ({ kind: m.kind!, lost: m.max - m.awarded })),
         created_at: c.created_at,
+        checked: Boolean(c.checked_at && (c.drive_file_id || c.checked_path)),
       }));
+  }
+
+  async heldTests(studentId: string) {
+    return [...this.repo.copies.values()].filter((c) => c.student_id === studentId && c.report_hold === "teacher")
+      .map((c) => ({ subject: c.subject_name ?? c.subject ?? null, created_at: c.created_at }));
   }
 
   async teacherPapers(teacherId: string, limit: number) {

@@ -632,3 +632,51 @@ Deno.test("paper maker on WhatsApp: a free trial includes it (as the plan page s
   out = await env.send("919800000001", { text: "paper maker" });
   assert(bodyOf(out).includes("paper-maker.html#t="));
 });
+
+Deno.test("taps: Send to parents works only for the test's own teacher; Full report only for the child's parent", async () => {
+  const env = setup();
+  const wa = "919800000001";
+  await signUpTeacher(env, wa);
+  const teacher = [...env.repo.teachers.values()][0];
+  const paper = await env.repo.createPaper(teacher.id, { subject: "science", scheme: [] });
+  const student = await env.repo.upsertStudent(teacher.id, "7", null, { display_name: "Riya" });
+  const c = await env.repo.createCopy({
+    uploaded_by: teacher.contact_id,
+    source: "teacher",
+    paper_id: paper.id,
+    student_id: student.id,
+    page_paths: [],
+  });
+  const result = {
+    marks: [],
+    total: 1,
+    max_total: 2,
+    needs_teacher: false,
+    handwriting_score: 3,
+    weakest_topic: "",
+    practice_questions: [],
+  };
+  await env.repo.updateCopy(c.id, { status: "done", result, report_hold: "teacher" });
+  // The last message time is recorded on every message.
+  assert(env.repo.contacts.get(teacher.contact_id)!.last_inbound_at);
+  // Someone else's tap does nothing.
+  await env.send("919800000099", { type: "interactive", replyId: `release:${paper.id}` });
+  assertEquals(env.repo.copies.get(c.id)!.report_hold, "teacher");
+  const out = await env.send(wa, { type: "interactive", replyId: `release:${paper.id}` });
+  assert(bodyOf(out).includes("1"));
+  assertEquals(env.repo.copies.get(c.id)!.report_hold, null);
+  assertEquals(env.repo.jobs.at(-1), { kind: "send_report", payload: { copy_id: c.id } });
+  // "Full report" from a stranger is refused; from the child's parent it brings the report.
+  const pc = await env.repo.getOrCreateContact("919800000002");
+  await env.repo.updateContact(pc.id, { role: "parent", state: "p_ready" });
+  const parent = await env.repo.getOrCreateParent(pc.id);
+  const jobs = env.repo.jobs.length;
+  await env.send("919800000002", { type: "interactive", replyId: `report:${c.id}` });
+  assertEquals(env.repo.jobs.length, jobs);
+  await env.repo.linkParentStudent(parent.id, student.id, { subjects: [] });
+  await env.send("919800000002", { type: "interactive", replyId: `report:${c.id}` });
+  assertEquals(env.repo.jobs.at(-1), {
+    kind: "send_report",
+    payload: { copy_id: c.id, parent_id: parent.id, full: true },
+  });
+});

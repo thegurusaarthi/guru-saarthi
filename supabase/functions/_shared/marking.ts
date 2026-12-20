@@ -8,9 +8,11 @@ import { type Agreement, compareReadings } from "./compare.ts";
 import type { Correction } from "./repo.ts";
 import {
   type Board,
+  type LostExplained,
   type MarkingResult,
   MISTAKE_KINDS,
   type MistakeKind,
+  type PenNote,
   type QuestionMark,
   type QuestionReading,
   type SchemeItem,
@@ -85,6 +87,20 @@ export function cleanWhere(v: unknown, pages: number): QuestionReading["where"] 
   return { page, box: [top, left, bottom, right] };
 }
 
+/** Line positions that match the transcription's lines, or null. Exported for tests. */
+export function cleanLines(v: unknown, pages: number, text: string): [number, number, number][] | null {
+  if (!Array.isArray(v) || !v.length) return null;
+  const out: [number, number, number][] = [];
+  for (const l of v.slice(0, 80)) {
+    if (!Array.isArray(l) || l.length !== 3) return null;
+    const [p, t, b] = l.map((x) => Math.round(Number(x)));
+    if (!(p >= 1 && p <= pages) || !(t >= 0 && b <= 1000 && b - t >= 3)) return null;
+    out.push([p, t, b]);
+  }
+  const written = text.split("\n").filter((x) => x.trim()).length;
+  return written === out.length ? out : null;
+}
+
 export async function readCopy(
   ai: AIProvider,
   pages: ImagePart[],
@@ -104,7 +120,7 @@ export async function readCopy(
     ? "Read the pages in order and transcribe each answer as a whole."
     : "First transcribe every line exactly as written, top to bottom on every page, then group the lines by question.";
   const locate = ctx.locate && variant === "A"
-    ? 'Also give "where" for each answer: {"page": the page number from 1, "box": [top, left, bottom, right]} covering the lines of that answer, with coordinates from 0 to 1000 on that page. If an answer runs onto the next page, give the part where it starts.'
+    ? 'Also give "where" for each answer: {"page": the page number from 1, "box": [top, left, bottom, right]} covering the lines of that answer, with coordinates from 0 to 1000 on that page. If an answer runs onto the next page, give the part where it starts. Write "text" line by line, with a line break (\\n) between the lines as they are written on the sheet, and give "lines": one [page, top, bottom] for each written line of the answer, in order, with coordinates from 0 to 1000 on that page, so that "lines" has as many entries as "text" has lines.'
     : "";
   const res = await ai.json<{ answers: QuestionReading[] }>({
     role: "read",
@@ -118,7 +134,7 @@ export async function readCopy(
       labels,
       locate,
       locate
-        ? 'Return JSON {"answers": [{"q": "label", "text": "transcription", "illegible": false, "where": {"page": 1, "box": [0, 0, 0, 0]}}]}.'
+        ? 'Return JSON {"answers": [{"q": "label", "text": "transcription", "illegible": false, "where": {"page": 1, "box": [0, 0, 0, 0]}, "lines": [[1, 0, 0]]}]}.'
         : 'Return JSON {"answers": [{"q": "label", "text": "transcription", "illegible": false}]}.',
     ].filter(Boolean).join("\n\n"),
     images: pages,
@@ -129,7 +145,10 @@ export async function readCopy(
   });
   return res.answers.map((a) => {
     const r: QuestionReading = { q: String(a.q), text: String(a.text ?? ""), illegible: Boolean(a.illegible) };
-    if (locate) r.where = cleanWhere((a as { where?: unknown }).where, pages.length);
+    if (locate) {
+      r.where = cleanWhere((a as { where?: unknown }).where, pages.length);
+      r.lines = cleanLines((a as { lines?: unknown }).lines, pages.length, r.text);
+    }
     return r;
   });
 }
@@ -160,6 +179,8 @@ interface RawMark {
   good: string;
   steps?: { step: string; awarded: number; max: number }[];
   kind?: string;
+  pen?: unknown;
+  explain?: unknown;
 }
 
 interface RawMarking {
@@ -168,6 +189,8 @@ interface RawMarking {
   weakest_topic: string;
   practice_questions: string[];
   presentation_tip?: string;
+  pen_lang?: string;
+  pen_tip?: string;
 }
 
 /** Extra instructions for families on a plan. Kept short: only questions that lost marks get steps. */
@@ -177,7 +200,38 @@ export const RICH_MARKING = [
     MISTAKE_KINDS.map((k) => `"${k}"`).join(", ")
   } ("concept" = wrong or missing idea, "steps" = method or a step missing, "calculation" = arithmetic slip, "units" = unit or notation missing or wrong, "incomplete" = answer left short or not attempted, "language" = spelling or grammar in a language subject, "presentation" = diagram, labelling or underlining).`,
   'Also return "presentation_tip": one short sentence on presentation that would earn marks in the board exam (underlining key words, labelled diagrams, units, neat steps); empty if presentation is good.',
+  // The pen-checked copy: red notes on the lines where marks went, and a page explaining each lost mark.
+  'The lines of each transcribed answer are numbered "(1) …", "(2) …". For each question that lost marks, also return "pen": up to 3 places where marks were lost, each {"line": the number of the line in that answer where the mistake is, or where the missing step or point should have been, "note": a teacher\'s margin note of at most 6 words, e.g. "Unit missing" or "Formula wrong"}, and "explain": {"wrote": what the student wrote there, in a few words, "expected": what a full-mark answer needed, "why": why the marks were lost, in one or two simple sentences, "next": how to write it next time, in one sentence}.',
+  'Write every "note" and "explain" field for the student, simply, in the language the student wrote the answers in (English, Marathi or Hindi; for a language paper, that language). Also return "pen_lang": that language as "en", "mr" or "hi", and "pen_tip": the presentation tip in that language. Every other field stays in English.',
 ].join("\n");
+
+/** Red-pen notes that point at lines of the answer, or nothing. Exported for tests. */
+export function cleanPen(raw: unknown, lineCount: number): PenNote[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out = raw.slice(0, 3).map((p) => {
+    const o = p as { line?: unknown; note?: unknown };
+    return { line: Math.round(Number(o.line)), note: String(o.note ?? "").trim().slice(0, 60) };
+  }).filter((p) => p.note && p.line >= 1 && (!lineCount || p.line <= lineCount));
+  return out.length ? out : undefined;
+}
+
+/** The explanation of a lost mark, or nothing. Exported for tests. */
+export function cleanExplain(raw: unknown): LostExplained | undefined {
+  const o = raw as Record<string, unknown> | null;
+  if (!o || typeof o !== "object") return undefined;
+  const f = (k: string, n: number) => String(o[k] ?? "").trim().slice(0, n);
+  const e = { wrote: f("wrote", 200), expected: f("expected", 300), why: f("why", 400), next: f("next", 300) };
+  return e.why || e.expected ? e : undefined;
+}
+
+/** "(1) first line\n(2) second line": answers as the marker sees them on the pen-checked copy. */
+export function numberedReadings(readings: QuestionReading[]): { q: string; text: string; illegible: boolean }[] {
+  return readings.map((r) => ({
+    q: r.q,
+    illegible: r.illegible,
+    text: r.text.split("\n").filter((x) => x.trim()).map((x, i) => `(${i + 1}) ${x.trim()}`).join("\n"),
+  }));
+}
 
 /** Step marks that agree with the question's marks, or nothing. Exported for tests. */
 export function cleanSteps(raw: unknown, awarded: number, max: number): StepMark[] | undefined {
@@ -238,14 +292,16 @@ export async function markCopy(ai: AIProvider, ctx: MarkContext): Promise<Markin
       conventionsText(ctx.scheme),
       MARKING_RULES,
       `Rules for checking chosen by the teacher. Follow them; where one conflicts with the general guidance above, the teacher's rule wins:\n${checking}`,
-      `Student's answers as transcribed (JSON; [?] = unreadable word):\n${JSON.stringify(ctx.readings)}`,
+      `Student's answers as transcribed (JSON; [?] = unreadable word):\n${
+        JSON.stringify(ctx.rich ? numberedReadings(ctx.readings) : ctx.readings)
+      }`,
       `Past corrections by teachers for similar questions. Follow them where they apply:\n${memoryText}`,
       `This teacher's marking preferences:\n${rules}`,
       'For every scheme question return {"q", "awarded", "confidence" (0-1, how sure you are of the mark), "lost" (one short sentence saying what was missing or wrong, e.g. "Explained what photosynthesis makes, but not that it needs sunlight"; empty if full marks), "good" (one short sentence)}. If an answer is missing, award 0 with confidence 1.',
       'Also return "handwriting_score" (1-5, legibility and presentation), "weakest_topic" (a few words) and "practice_questions" (3 short questions on the weakest topic, at the same level).',
       ctx.rich ? RICH_MARKING : "",
       ctx.rich
-        ? 'Return JSON {"marks": [...], "handwriting_score": n, "weakest_topic": "...", "practice_questions": [...], "presentation_tip": "..."}.'
+        ? 'Return JSON {"marks": [...], "handwriting_score": n, "weakest_topic": "...", "practice_questions": [...], "presentation_tip": "...", "pen_lang": "en", "pen_tip": "..."}.'
         : 'Return JSON {"marks": [...], "handwriting_score": n, "weakest_topic": "...", "practice_questions": [...]}.',
     ].filter(Boolean).join("\n\n"),
   });
@@ -260,6 +316,9 @@ export function finaliseMarks(raw: RawMarking, ctx: MarkContext): MarkingResult 
   const round = (n: number) => (halves ? roundHalf(n) : Math.round(n));
   const agreeByQ = new Map(ctx.agreement.map((a) => [a.q.toLowerCase(), a]));
   const rawByQ = new Map(raw.marks.map((m) => [String(m.q).toLowerCase(), m]));
+  const readByQ = new Map((ctx.readings ?? []).map((r) => [r.q.toLowerCase(), r]));
+  const lineCount = (q: string) =>
+    (readByQ.get(q.toLowerCase())?.text ?? "").split("\n").filter((x) => x.trim()).length;
 
   const marks: QuestionMark[] = ctx.scheme.map((item) => {
     const r = rawByQ.get(item.q.toLowerCase());
@@ -290,6 +349,8 @@ export function finaliseMarks(raw: RawMarking, ctx: MarkContext): MarkingResult 
         ? {
           steps: cleanSteps(r.steps, awarded, item.max),
           kind: (MISTAKE_KINDS as readonly string[]).includes(String(r.kind)) ? r.kind as MistakeKind : null,
+          pen: cleanPen(r.pen, lineCount(item.q)),
+          explain: cleanExplain(r.explain),
         }
         : {}),
     };
@@ -332,7 +393,13 @@ export function finaliseMarks(raw: RawMarking, ctx: MarkContext): MarkingResult 
     handwriting_score: Math.max(1, Math.min(5, Math.round(Number(raw.handwriting_score) || 3))),
     weakest_topic: raw.weakest_topic ?? "",
     practice_questions: (raw.practice_questions ?? []).slice(0, 3),
-    ...(ctx.rich ? { presentation_tip: String(raw.presentation_tip ?? "").trim().slice(0, 200) } : {}),
+    ...(ctx.rich
+      ? {
+        presentation_tip: String(raw.presentation_tip ?? "").trim().slice(0, 200),
+        pen_lang: (["en", "mr", "hi"] as const).find((l) => l === raw.pen_lang) ?? "en",
+        pen_tip: String(raw.pen_tip ?? raw.presentation_tip ?? "").trim().slice(0, 200),
+      }
+      : {}),
   };
 }
 

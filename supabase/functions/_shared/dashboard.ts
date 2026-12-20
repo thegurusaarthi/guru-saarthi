@@ -32,6 +32,8 @@ export interface DashboardDeps {
   now: Date;
   /** Download link for a copy kept in Google Drive. */
   fileLink?: (fileId: string, name: string) => Promise<string>;
+  /** The short link to a pen-checked copy (works as long as the copy is kept). */
+  copyLink?: (copyId: string) => Promise<string>;
 }
 
 export async function teacherDashboard(teacherId: string, d: DashboardDeps) {
@@ -146,8 +148,17 @@ export async function parentDashboard(parentId: string, d: DashboardDeps) {
         max: r.max_total,
         pct: pct(r.total, r.max_total),
         weakest_topic: r.weakest_topic,
-        download: r.drive_file_id && d.fileLink ? await d.fileLink(r.drive_file_id, r.drive_name ?? "copy.pdf") : null,
+        download: r.checked && r.copy_id && d.copyLink
+          ? await d.copyLink(r.copy_id)
+          : r.drive_file_id && d.fileLink
+          ? await d.fileLink(r.drive_file_id, r.drive_name ?? "copy.pdf")
+          : null,
       })))).reverse(),
+      // Class tests the teacher is still looking at: no marks until they send them.
+      checking: (await d.accounts.heldTests(l.student.id)).map((h) => ({
+        subject: h.subject,
+        date: h.created_at.slice(0, 10),
+      })),
       repeated_weak_topics: [...topics.entries()].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1])
         .map(([topic, times]) => ({ topic, times })),
       mistakes: mistakeSummary(results, d.now),
@@ -157,6 +168,7 @@ export async function parentDashboard(parentId: string, d: DashboardDeps) {
       const c = children.find((x) => x.key === childKey)!;
       c.mistakes = mergeMistakes(c.mistakes, entry.mistakes);
       c.results.push(...entry.results);
+      c.checking.push(...entry.checking);
       c.results.sort((a, b) => a.date.localeCompare(b.date));
       continue;
     }

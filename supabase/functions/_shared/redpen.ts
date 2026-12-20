@@ -1,9 +1,16 @@
-// Red-pen marks on a checked copy: a tick where an answer got full marks, and a circle with the marks and what was
-// missing where it lost marks. Positions come from the first reading (families on a plan only). The website draws
-// them over the photos; the archived PDF has them drawn in.
+// Red-pen marks on a checked copy: a tick where an answer got full marks, and the marks and a numbered note on the
+// line where marks were lost. Positions come from the first reading (families on a plan only). The website draws
+// them over the photos; the pen-checked PDF (checked_copy.ts) draws them beside the photos.
 
-import { type PDFFont, type PDFPage, rgb } from "npm:pdf-lib@1.17.1";
-import type { MarkingResult, MistakeKind, QuestionReading } from "./types.ts";
+import type { LostExplained, MarkingResult, MistakeKind, QuestionReading } from "./types.ts";
+
+/** A numbered note on one line of an answer. */
+export interface PenAt {
+  n: number; // number shown on the copy and on the "where marks were lost" page
+  page: number;
+  box: [number, number, number, number]; // the line: top, left, bottom, right in 0-1000
+  text: string;
+}
 
 export interface Pen {
   page: number; // from 1
@@ -14,9 +21,20 @@ export interface Pen {
   max: number;
   note: string; // what was missing (empty when full marks)
   kind: MistakeKind | null;
+  /** Notes on the exact lines (pen-checked copy), numbered in page order across the copy. */
+  notes?: PenAt[];
+  explain?: LostExplained;
 }
 
 const norm = (q: string) => q.toLowerCase().replace(/^q\.?\s*/, "").replace(/\s+/g, "");
+
+/** A short note from a longer sentence: up to `n` characters, ending at a word. */
+function short(text: string, n = 60): string {
+  const t = text.trim().split(/(?<=[.!?।])\s/)[0];
+  if (t.length <= n) return t;
+  const cut = t.slice(0, n);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), n - 12)).trim()}…`;
+}
 
 /** The red-pen marks for a copy, in page order. Empty when the copy has no positions. */
 export function pensFor(
@@ -24,83 +42,48 @@ export function pensFor(
   result: MarkingResult | null | undefined,
 ): Pen[] {
   if (!reading?.length || !result) return [];
-  const where = new Map(reading.filter((r) => r.where).map((r) => [norm(r.q), r.where!]));
+  const byQ = new Map(reading.filter((r) => r.where).map((r) => [norm(r.q), r]));
   const out: Pen[] = [];
+  const local = (result.pen_lang ?? "en") !== "en";
   for (const m of result.marks) {
     if (m.counted === false) continue;
-    const w = where.get(norm(m.q));
+    const r = byQ.get(norm(m.q));
+    const w = r?.where;
     if (!w) continue;
-    out.push({
+    const ok = m.awarded >= m.max;
+    const pen: Pen = {
       page: w.page,
       box: w.box,
       q: m.q,
-      ok: m.awarded >= m.max,
+      ok,
       awarded: m.awarded,
       max: m.max,
-      note: m.awarded >= m.max ? "" : (m.lost || "").slice(0, 140),
+      note: ok ? "" : (m.lost || "").slice(0, 140),
       kind: m.kind ?? null,
-    });
-  }
-  return out.sort((a, b) => a.page - b.page || a.box[0] - b.box[0]);
-}
-
-const RED = rgb(0.87, 0.23, 0.23);
-
-/** The standard PDF fonts only have Western letters: keep the note readable without them. */
-const pdfText = (s: string) =>
-  s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-").replace(/×/g, "x").replace(/[^\x20-\x7E]/g, "");
-
-function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
-  const words = text.split(/\s+/).filter(Boolean);
-  const lines: string[] = [];
-  let line = "";
-  for (const w of words) {
-    const next = line ? `${line} ${w}` : w;
-    if (font.widthOfTextAtSize(next, size) > width && line) {
-      lines.push(line);
-      line = w;
-    } else line = next;
-  }
-  if (line) lines.push(line);
-  return lines.slice(0, 3);
-}
-
-/** Draws the pens of one photo page onto a PDF page of width w and height h. */
-export function drawPens(page: PDFPage, pens: Pen[], w: number, h: number, font: PDFFont, bold: PDFFont) {
-  for (const p of pens) {
-    const [top, left, bottom, right] = p.box;
-    const x0 = (left / 1000) * w, x1 = (right / 1000) * w;
-    const y0 = h - (bottom / 1000) * h, y1 = h - (top / 1000) * h; // PDF y runs upwards
-    if (p.ok) {
-      // A tick at the right of the answer.
-      const tx = Math.min(w - 26, x1 + 6), ty = y1 - 14;
-      page.drawLine({ start: { x: tx, y: ty }, end: { x: tx + 6, y: ty - 7 }, thickness: 2.4, color: RED });
-      page.drawLine({ start: { x: tx + 6, y: ty - 7 }, end: { x: tx + 18, y: ty + 9 }, thickness: 2.4, color: RED });
-      continue;
-    }
-    page.drawEllipse({
-      x: (x0 + x1) / 2,
-      y: (y0 + y1) / 2,
-      xScale: Math.max(12, (x1 - x0) / 2 + 6),
-      yScale: Math.max(10, (y1 - y0) / 2 + 6),
-      borderColor: RED,
-      borderWidth: 1.6,
-      opacity: 0,
-      borderOpacity: 0.9,
-    });
-    const score = `${p.awarded}/${p.max}`;
-    const sx = Math.min(w - bold.widthOfTextAtSize(score, 14) - 4, x1 + 4);
-    page.drawText(score, { x: sx, y: y1 - 14, size: 14, font: bold, color: RED });
-    const note = pdfText(p.note);
-    if (note) {
-      const size = 8.5, width = Math.min(220, w - 20);
-      const lines = wrap(note, font, size, width);
-      let ny = Math.max(12 + lines.length * 10, y0 - 4);
-      const nx = Math.max(6, Math.min(x0, w - width - 6));
-      for (const l of lines) {
-        ny -= 10;
-        page.drawText(l, { x: nx, y: ny, size, font, color: RED });
+    };
+    if (!ok) {
+      const [, left, , right] = w.box;
+      const notes: PenAt[] = [];
+      for (const p of m.pen ?? []) {
+        const line = r?.lines?.[p.line - 1];
+        // Without line positions the note goes at the top of the answer.
+        const box: PenAt["box"] = line
+          ? [line[1], line[0] === w.page ? left : 40, line[2], line[0] === w.page ? right : 960]
+          : [w.box[0], left, Math.min(1000, w.box[0] + 30), right];
+        notes.push({ n: 0, page: line ? line[0] : w.page, box, text: p.note });
       }
+      if (!notes.length) {
+        const text = local && m.explain?.why ? short(m.explain.why) : short(m.lost || "");
+        if (text) notes.push({ n: 0, page: w.page, box: [w.box[0], left, Math.min(1000, w.box[0] + 30), right], text });
+      }
+      pen.notes = notes;
+      if (m.explain) pen.explain = m.explain;
     }
+    out.push(pen);
   }
+  out.sort((a, b) => a.page - b.page || a.box[0] - b.box[0]);
+  // Number the notes in reading order: page, then from the top.
+  const all = out.flatMap((p) => p.notes ?? []).sort((a, b) => a.page - b.page || a.box[0] - b.box[0]);
+  all.forEach((x, i) => (x.n = i + 1));
+  return out;
 }

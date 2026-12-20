@@ -171,7 +171,13 @@ Deno.test("WhatsApp never gives admin links; parents and teachers get copy links
     fileLink: async (id: string, name: string) => `https://flairbary.in/files/${id}?${name}`,
     keptCopies: async (sid: string) =>
       sid
-        ? [{ drive_file_id: `drv-${sid}`, drive_name: "Roll 12 Science.pdf", created_at: "2026-12-12T10:00:00Z" }]
+        ? [{
+          id: `c-${sid}`,
+          drive_file_id: `drv-${sid}`,
+          drive_name: "Roll 12 Science.pdf",
+          created_at: "2026-12-12T10:00:00Z",
+          checked: false,
+        }]
         : [],
   };
   let n = 0;

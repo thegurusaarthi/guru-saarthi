@@ -14,6 +14,7 @@ import { SupabasePapers } from "../_shared/supabase_papers.ts";
 import { SupabaseUsers } from "../_shared/supabase_users.ts";
 import { SupabaseParents } from "../_shared/supabase_parents.ts";
 import { AuthError } from "../_shared/user_auth.ts";
+import { checkedLink, linkForView } from "../_shared/checked_store.ts";
 
 const ALLOWED = (Deno.env.get("DASHBOARD_ORIGINS") ?? "https://flairbary.in,https://www.flairbary.in").split(",");
 
@@ -78,6 +79,8 @@ Deno.serve(async (req) => {
       },
       outline: outlineFn(s.ai, papers),
       loginLink: (contactId) => loginLinkFor(users, contactId, "app", s.siteUrl, now),
+      checkedLink: (copyId) => linkForView(copyId, s.checked),
+      copyLink: (copyId) => checkedLink(copyId, s.checked),
     });
     return new Response(JSON.stringify(out), { headers: h });
   } catch (e) {

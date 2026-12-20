@@ -13,7 +13,14 @@ import type { Lang } from "./types.ts";
 import { type PaymentGateway, StaticLinks, ZohoPayments } from "./payments.ts";
 import { GeminiBatch } from "./batch.ts";
 import { SupabaseAccounts } from "./supabase_accounts.ts";
-import { serviceClient, SupabaseMedia, SupabaseRepo } from "./supabase_repo.ts";
+import {
+  serviceClient,
+  SupabaseCheckedFiles,
+  SupabaseCopyLinks,
+  SupabaseMedia,
+  SupabaseRepo,
+} from "./supabase_repo.ts";
+import { type CheckedDeps, describeCopy } from "./checked_store.ts";
 import { synthesize } from "./tts.ts";
 import { WhatsAppClient } from "./whatsapp.ts";
 
@@ -271,6 +278,25 @@ export function services() {
   const templates = {
     nightly: Deno.env.get("WA_TEMPLATE_NIGHTLY") || undefined,
     nightlySunday: Deno.env.get("WA_TEMPLATE_NIGHTLY_SUNDAY") || undefined,
+    // A report with the pen-checked copy, and the teacher's morning reminder, outside the 24 hours.
+    report: Deno.env.get("WA_TEMPLATE_REPORT") || undefined,
+    held: Deno.env.get("WA_TEMPLATE_HELD") || undefined,
+  };
+  // Pen-checked copies: kept in Drive (or Supabase storage until Drive is connected), opened from flairbary.in/c/.
+  const checkedFiles = new SupabaseCheckedFiles(db);
+  const copyLinks = new SupabaseCopyLinks(db);
+  const checked: CheckedDeps = {
+    repo,
+    media,
+    drive,
+    files: checkedFiles,
+    links: copyLinks,
+    siteUrl,
+    describe: (copy) =>
+      describeCopy(copy, repo, async (divisionId) => {
+        const d = await accounts.getDivision(divisionId);
+        return d ? (await accounts.getInstitution(d.institution_id))?.name ?? null : null;
+      }),
   };
   // Set GST_RATE (e.g. 0.18) as a GitHub variable once Flairbary is GST-registered: commission is then paid on the
   // price excluding GST, as the partner agreements say.
@@ -301,5 +327,8 @@ export function services() {
     drive,
     driveSettings,
     fileLink,
+    checked,
+    copyLinks,
+    checkedFiles,
   };
 }

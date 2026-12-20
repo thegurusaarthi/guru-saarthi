@@ -56,6 +56,18 @@ export interface Copy {
   created_at?: string;
   priority?: "instant" | "batch";
   mini_test_id?: string | null; // a weekly home mini-test (its scheme lives on mini_tests)
+  /** The copy as a PDF in Google Drive: the pen-checked copy, or the kept copy. */
+  drive_file_id?: string | null;
+  drive_name?: string | null;
+  archived_at?: string | null;
+  /** The pen-checked copy in Supabase storage, until Drive is connected. */
+  checked_path?: string | null;
+  checked_at?: string | null;
+  checked_for?: string | null; // the marks it shows
+  checked_taste?: boolean; // made only for a parent's free first full report (kept 7 days)
+  /** "teacher": a class test whose reports wait for the teacher's "Send to parents". */
+  report_hold?: string | null;
+  report_released_at?: string | null;
 }
 
 export interface Correction {
@@ -111,6 +123,8 @@ export interface ParentOfStudent {
   course_subjects?: string[];
   keep_year?: boolean;
   free_report_used?: boolean;
+  /** When the parent last wrote to us (WhatsApp delivers free-form messages only within 24 hours of it). */
+  last_inbound_at?: string | null;
 }
 
 export interface Repo {
@@ -167,6 +181,8 @@ export interface Repo {
   latestPaper(teacherId: string, batchId?: string | null): Promise<Paper | null>;
   createCopy(fields: Partial<Copy> & { uploaded_by: string }): Promise<Copy>;
   getCopy(id: string): Promise<Copy | null>;
+  /** Copies of a class test waiting for the teacher's "Send to parents". */
+  heldCopies(paperId: string): Promise<Copy[]>;
   updateCopy(id: string, patch: Partial<Copy>): Promise<void>;
   latestCopyForStudent(studentId: string): Promise<Copy | null>;
 

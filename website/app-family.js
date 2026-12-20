@@ -139,6 +139,10 @@
     const tabs = `<div class="kids" role="group" aria-label="Your children">${kids.map((c, i) => `<button data-kid="${i}" aria-pressed="${i === childIdx}">${esc(c.name)}</button>`).join("")}
       <button data-kid-add>${icon("plus", ' style="width:15px;height:15px;vertical-align:-2px"')} Add a child</button></div>`;
     let html = tabs;
+    // Class tests the teacher hasn't sent yet: no marks until then.
+    for (const h of (k.dash && k.dash.checking) || []) {
+      html += `<div class="notice" style="margin-top:12px"><p>The teacher is still looking at the <b>${esc(subjectName(h.subject))}</b> test of ${esc(dt(h.date, { day: "numeric", month: "short" }))}. You'll get the marks and the checked copy when they send them.</p></div>`;
+    }
     if (chk) {
       const o = chk;
       if (o.plan) {
@@ -166,7 +170,7 @@
       html += `<section class="sheet" style="margin-top:18px"><header><h2>Results</h2><span class="side-note">tap a test for its marks</span></header><div class="table-wrap" style="border:0"><table class="data"><thead><tr><th>Date</th><th>Subject</th><th class="r">Marks</th><th>Needs practice</th><th></th></tr></thead><tbody>
         ${[...k.dash.results].reverse().map((r) => `<tr data-copy="${esc(r.copy_id || "")}"><td style="white-space:nowrap">${esc(dt(r.date))}</td><td>${esc(subjectName(r.subject))}</td>
           <td class="r"><b style="color:${tcol(r.pct)}">${r.total}/${r.max}</b></td><td>${r.weakest_topic ? esc(r.weakest_topic) : '<span class="faint">–</span>'}</td>
-          <td>${r.download ? `<a href="${esc(r.download)}">Download copy</a>` : ""}</td></tr>`).join("")}</tbody></table></div></section>`;
+          <td>${r.download ? `<a href="${esc(r.download)}" target="_blank" rel="noopener">Checked copy</a>` : ""}</td></tr>`).join("")}</tbody></table></div></section>`;
     } else if (!k.own && P.locked) html += lockedHtml(null);
     else if (chk && chk.plan && !chk.uploads.length) html += `<section class="sheet empty" style="margin-top:18px"><h3>No tests checked yet</h3><p>Press <b>Check a test</b> after ${esc(k.name)}'s next test, or when the school returns a corrected paper.</p></section>`;
     if (k.own) html += ownCards(k.own);
@@ -404,7 +408,8 @@
     $(".body", d).innerHTML = pct == null ? `<div class="wait"><span class="spin"></span>${esc(statusWord(r.status))}… marks come back in a few minutes.</div>`
       : `<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">${FB.redmark(`${r.total}/${r.max_total}`, `${pct}% · ${dt(r.created_at)}`, "")}
           <div style="display:grid;gap:8px">${r.weakest_topic ? `<span class="chip mango">Needs practice: ${esc(r.weakest_topic)}</span>` : ""}</div></div>
-        ${r.pages && r.pages.length ? `<section class="sheet"><header><h2>Corrections on the copy</h2><span class="side-note">tap a page to zoom</span></header>${FB.redpen(r.pages, r.pens)}</section>` : r.download ? `<p><a class="btn ghost small" href="${esc(r.download)}">Download the corrected copy (PDF)</a></p>` : ""}
+        ${r.download ? `<p><a class="btn small" href="${esc(r.download)}" target="_blank" rel="noopener">${icon("papers")}Open the checked copy (PDF)</a> <span class="muted">every lost mark explained</span></p>` : ""}
+        ${r.pages && r.pages.length ? `<section class="sheet"><header><h2>Corrections on the copy</h2><span class="side-note">tap a page to zoom</span></header>${FB.redpen(r.pages, r.pens)}</section>` : ""}
         <section class="sheet"><header><h2>Question by question</h2></header><div class="marks">${r.marks.map((m) => `<div class="mk${m.unsure ? " flag" : ""}">
           <span class="q">Q${esc(String(m.q).replace(/^q/i, ""))}</span><div>${m.question ? `<p style="color:var(--sea)">${esc(m.question)}</p>` : ""}<p>${esc(m.lost || m.good || "")}${m.kind && FB.KINDS[m.kind] ? `<span class="kind">${esc(FB.KINDS[m.kind])}</span>` : ""}${m.unsure ? ` <b style="color:#b42323">(handwriting unclear: this mark may change)</b>` : ""}</p>
           ${FB.steps(m.steps)}

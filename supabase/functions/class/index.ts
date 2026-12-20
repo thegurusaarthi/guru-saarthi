@@ -8,6 +8,7 @@ import { syllabusTopics } from "../_shared/papermaker.ts";
 import { SupabasePapers } from "../_shared/supabase_papers.ts";
 import { SupabaseUsers } from "../_shared/supabase_users.ts";
 import { newLoginLink } from "../_shared/user_auth.ts";
+import { linkForView } from "../_shared/checked_store.ts";
 
 const ALLOWED = (Deno.env.get("DASHBOARD_ORIGINS") ?? "https://flairbary.in,https://www.flairbary.in").split(",");
 
@@ -53,6 +54,7 @@ Deno.serve(async (req) => {
       },
       outline: outlineFn(s.ai, new SupabasePapers(s.db)),
       loginLink: (contactId) => newLoginLink(new SupabaseUsers(s.db), contactId, "trial", s.siteUrl, new Date()),
+      checkedLink: (copyId) => linkForView(copyId, s.checked),
     });
     return new Response(JSON.stringify(out), { headers: h });
   } catch (e) {

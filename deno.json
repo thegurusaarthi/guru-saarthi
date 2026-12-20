@@ -3,7 +3,8 @@
     "lineWidth": 120,
     "exclude": [
       "supabase/.temp",
-      "website/"
+      "website/",
+      "supabase/functions/_shared/fonts/"
     ]
   },
   "lint": {
@@ -14,7 +15,8 @@
       ]
     },
     "exclude": [
-      "website/"
+      "website/",
+      "supabase/functions/_shared/fonts/"
     ]
   },
   "tasks": {

@@ -2,7 +2,8 @@
 // Each run stays well under the Edge Function wall-clock limit.
 
 import { refreshConfig } from "../_shared/config.ts";
-import { pensFor } from "../_shared/redpen.ts";
+import { ensureChecked } from "../_shared/checked_store.ts";
+import { type HeldRow, remindHeld } from "../_shared/report_release.ts";
 import { env, services } from "../_shared/env.ts";
 import { runJob } from "../_shared/jobs.ts";
 import { archiveCopies, copyFileName } from "../_shared/archive.ts";
@@ -25,8 +26,17 @@ Deno.serve(async (req) => {
     // chose to keep them (privacy promise in the consent notice and Privacy Policy).
     const { data, error: purgeError } = await s.db.rpc("copies_to_purge", { p_limit: 200 });
     if (purgeError) return new Response(purgeError.message, { status: 500 });
-    for (const c of (data ?? []) as { id: string; page_paths: string[]; drive_file_id: string | null }[]) {
-      if (c.page_paths.length) await s.db.storage.from("copies").remove(c.page_paths);
+    for (
+      const c of (data ?? []) as {
+        id: string;
+        page_paths: string[];
+        drive_file_id: string | null;
+        checked_path: string | null;
+      }[]
+    ) {
+      // page_paths is empty when only a free taste's pen-checked copy is due (after 7 days).
+      const gone = [...c.page_paths, ...(c.checked_path ? [c.checked_path] : [])];
+      if (gone.length) await s.db.storage.from("copies").remove(gone);
       if (c.drive_file_id) {
         if (!s.drive) continue; // Drive switched off: try again when it is back
         try {
@@ -36,7 +46,11 @@ Deno.serve(async (req) => {
           continue;
         }
       }
-      await s.db.from("copies").update({ page_paths: [], drive_file_id: null }).eq("id", c.id);
+      await s.db.from("copies").update({
+        ...(c.page_paths.length ? { page_paths: [] } : {}),
+        drive_file_id: null,
+        checked_path: null,
+      }).eq("id", c.id);
     }
     // Scans older than 30 days: files of pages that never became part of a copy, and every preview.
     const { data: scans, error: scanError } = await s.db.rpc("scan_files_to_purge", { p_limit: 50 });
@@ -61,16 +75,27 @@ Deno.serve(async (req) => {
       },
       drive: s.drive,
       nameOf: (id) => copyFileName(s.repo, id, (x) => subjectName("en", x as Subject)),
-      pensOf: async (id) => {
-        const c = await s.repo.getCopy(id);
-        return pensFor(c?.reading_a ?? null, c?.result ?? null);
-      },
+      // Kept copies are of students on a plan: the pen-checked copy is kept the normal time.
+      ensureChecked: (id) => ensureChecked(id, s.checked, { taste: false }),
       update: async (id, patch) => {
         const { error: e } = await s.db.from("copies").update(patch).eq("id", id);
         if (e) throw new Error(e.message);
       },
     }, new Date());
     return Response.json(out);
+  }
+
+  if (url.searchParams.get("task") === "held") {
+    // 8:31 am India time: teachers whose class-test reports are waiting for "Send to parents".
+    const { data, error: heldError } = await s.db.rpc("held_reports");
+    if (heldError) return new Response(heldError.message, { status: 500 });
+    const sent = await remindHeld((data ?? []) as HeldRow[], {
+      repo: s.repo,
+      send: (m) => s.sender.send(m),
+      template: s.templates.held,
+      now: new Date(),
+    });
+    return Response.json({ reminded: sent });
   }
 
   const { data: jobs, error } = await s.db.rpc("claim_jobs", { n: BATCH });

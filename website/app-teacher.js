@@ -210,6 +210,7 @@
     if (!p.scheme_approved) return `<span class="chip mango">Approve marks</span>`;
     if (p.copies.to_confirm) return `<span class="chip red">${p.copies.to_confirm} to check</span>`;
     if (p.copies.checking) return `<span class="chip">${p.copies.checking} checking</span>`;
+    if (p.copies.to_send) return `<span class="chip mango">${p.copies.to_send} to send</span>`;
     return p.copies.all ? `<span class="chip ok">${p.copies.done} marked</span>` : `<span class="chip">No copies yet</span>`;
   }
 
@@ -290,11 +291,21 @@
         ${statusChip(p)}</div>
       ${!p.scheme ? `<div class="wait"><span class="spin"></span><span>Reading your question paper and working out the marks for each question. This takes about a minute; this page updates by itself.${Date.now() - new Date(p.created_at).getTime() > 6 * 60e3 ? ` Taking too long? <button class="btn quiet small" id="pp-reread">Read it again</button>` : ""}</span></div>` : ""}
       ${p.copies.to_confirm ? `<div class="notice red"><p><b>${plural(p.copies.to_confirm, "copy", "copies")}</b> ${p.copies.to_confirm === 1 ? "has an answer" : "have answers"} Flairbary wasn't sure about. Check them so parents get the marks.</p><a class="btn small" href="#/papers/${p.id}/results">Check now</a></div>` : ""}
+      ${p.copies.to_send ? `<div class="notice"><p><b>${plural(p.copies.to_send, "report")}</b> ${p.copies.to_send === 1 ? "is" : "are"} ready. Parents get the marks and the checked copy after you send them.${p.copies.held_check ? ` ${plural(p.copies.held_check, "copy", "copies")} still ${p.copies.held_check === 1 ? "needs" : "need"} your check and will wait.` : ""}</p><button class="btn small" id="pp-send">Send to parents</button></div>` : ""}
       <div class="tabs" role="tablist">${tabs.map(([k, v]) => `<button role="tab" aria-selected="${k === t}" data-tab="${k}">${v}${k === "questions" && !pro() ? ` ${icon("lock", ' style="width:13px;height:13px;vertical-align:-1px"')}` : ""}</button>`).join("")}</div>
       <div id="tabbody"></div>`;
     pane.querySelector(".tabs").addEventListener("click", (e) => {
       const b = e.target.closest("[data-tab]");
       if (b) FB.go(`#/papers/${p.id}/${b.dataset.tab}`);
+    });
+    const send = $("#pp-send", pane);
+    if (send) send.addEventListener("click", async () => {
+      send.disabled = true;
+      const r = await act("send_reports", { paper_id: p.id });
+      if (r) {
+        toast(r.sent ? `Sent ${plural(r.sent, "report")} to parents` : "Nothing was ready to send");
+        await papers($("#view"), [p.id, tab || "results"]);
+      } else send.disabled = false;
     });
     if (!has) {
       // A paper with no copies yet can be taken away (added by mistake, or the wrong photos).
@@ -591,7 +602,7 @@
         return `<tr data-copy="${x.id}" tabindex="0"><td><b>${esc(x.roll)}</b></td><td>${esc(x.name || "")}</td>
           <td>${pc == null ? `<span class="muted">${esc(statusText(x.status))}</span>` : `<div class="scorebar"><span class="track2"><i style="width:${pc}%;background:${col(pc)}"></i></span><b>${x.total}/${x.max_total}</b></div>`}</td>
           <td><div class="qcells">${cellsOf(x).map((q) => { const m = byQ.get(nqOf(q)); return `<i style="background:${m ? tint(m.max ? m.awarded / m.max : null) : "#eef4f5"};${m && m.flagged ? "outline:2px solid #de3b3b;outline-offset:-2px" : ""}" title="Q${esc(String(q).replace(/^q/i, ""))}${m ? `: ${m.awarded}/${m.max}` : ""}">${esc(shortQ(q))}</i>`; }).join("")}</div></td>
-          <td>${x.to_confirm ? `<span class="chip red">Check</span>` : x.status === "done" ? `<span class="chip ok">Sent</span>` : `<span class="chip">${esc(statusText(x.status))}</span>`}</td></tr>`;
+          <td>${x.to_confirm ? `<span class="chip red">Check</span>` : x.held && x.status === "done" ? `<span class="chip mango">Not sent yet</span>` : x.status === "done" ? `<span class="chip ok">Sent</span>` : `<span class="chip">${esc(statusText(x.status))}</span>`}</td></tr>`;
       }).join("") || `<tr><td colspan="5" class="muted" style="text-align:center;padding:24px">No copies match.</td></tr>`;
     };
     draw();
@@ -644,10 +655,11 @@
         const r = await act("copy_fix", { copy_id: x.id, q: b.dataset.fix, mark: Number(row.querySelector("input[type=number]").value), reason: row.querySelector("input[type=text]").value }, "Mark saved");
         if (r) refreshAfterFix(p, x.id, !r.to_confirm && x.to_confirm);
       } else if (e.target.closest("[data-ok]")) {
-        if (await act("copy_ok", { copy_id: x.id }, "Marks accepted; the parent gets them now")) refreshAfterFix(p, x.id, true);
+        if (await act("copy_ok", { copy_id: x.id }, x.held ? "Marks accepted" : "Marks accepted; the parent gets them now")) refreshAfterFix(p, x.id, true);
       } else if (e.target.closest("[data-pages]")) {
         const r = await act("copy_pages", { copy_id: x.id });
-        if (r) $("#pages", d).innerHTML = r.pages.length ? FB.redpen(r.pages, r.pens) : `<p class="muted">The photos of this copy are no longer kept.</p>`;
+        if (r) $("#pages", d).innerHTML = (r.checked ? `<p><a class="btn small" href="${esc(r.checked)}" target="_blank" rel="noopener">${icon("papers")}Open the checked copy (PDF)</a> <span class="muted">what ${x.held ? "parents will get" : "parents got"}</span></p>` : "") +
+          (r.pages.length ? FB.redpen(r.pages, r.pens) : `<p class="muted">The photos of this copy are no longer kept.</p>`);
       }
     });
   }

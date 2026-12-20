@@ -9,6 +9,7 @@
 import { OFF, on } from "./live_values.ts";
 import { CORRECTED_REPORT_DELAY_S, correctedReportDue } from "./report_again.ts";
 import { pensFor } from "./redpen.ts";
+import { releaseReports } from "./report_release.ts";
 import { type Owner, type StaffStore, subjectAllowed } from "./staff.ts";
 import { ensureBatches } from "./batches.ts";
 import { hashToken, newToken } from "./accounts.ts";
@@ -76,6 +77,9 @@ export interface CopyRow {
   result: MarkingResult | null;
   page_paths: string[];
   created_at: string;
+  /** "teacher": waiting for "Send to parents". */
+  report_hold?: string | null;
+  checked_at?: string | null;
 }
 
 export interface TrialStore {
@@ -136,6 +140,8 @@ export interface TrialDeps {
   loginLink?: (contactId: string) => Promise<{ link: string; expires_at: string }>;
   /** Staff seats: open during a class or school trial. */
   staff?: StaffStore;
+  /** The short link to a copy's pen-checked PDF, made if needed; null when it can't be drawn. */
+  checkedLink?: (copyId: string) => Promise<string | null>;
 }
 
 // ---------- helpers ----------
@@ -581,6 +587,11 @@ function paperView(p: PaperRow, copies: CopyRow[]) {
       checking: copies.filter((c) => ["received", "reading", "marking", "batch_wait"].includes(c.status)).length,
       retake: by("photo_rejected"),
       over_limit: by("over_limit"),
+      // Class tests: reports wait for "Send to parents". Ready ones, and ones that still need the teacher's check.
+      to_send: copies.filter((c) => c.report_hold === "teacher" && c.status === "done" && !c.result?.needs_teacher)
+        .length,
+      held_check: copies.filter((c) => c.report_hold === "teacher" && (c.status !== "done" || c.result?.needs_teacher))
+        .length,
     },
   };
 }
@@ -885,6 +896,8 @@ export async function classActionFor(
           max_total: c.max_total,
           pages: c.page_paths.length,
           to_confirm: Boolean(c.result?.needs_teacher),
+          held: c.report_hold === "teacher",
+          checked: Boolean(c.checked_at),
           weakest_topic: c.result?.weakest_topic ?? null,
           marks: c.result?.marks.map((m) => ({
             q: m.q,
@@ -915,9 +928,18 @@ export async function classActionFor(
 
     case "copy_pages": {
       const { copy } = await ownCopy(t, b.copy_id, d);
+      let checked: string | null = null;
+      if (d.checkedLink && copy.result) {
+        try {
+          checked = await d.checkedLink(copy.id);
+        } catch (e) {
+          console.error("checked copy for teacher", copy.id, e);
+        }
+      }
       return {
         pages: copy.page_paths.length ? await scans.viewUrls(copy.page_paths, 1800) : [],
         pens: pensFor(copy.reading_a, copy.result),
+        checked,
       };
     }
 
@@ -979,7 +1001,13 @@ export async function classActionFor(
       copy.result.needs_teacher = false;
       await repo.updateCopy(copy.id, { result: copy.result, status: "done" });
       await repo.enqueue("send_report", { copy_id: copy.id });
-      return { ok: true };
+      return { ok: true, held: copy.report_hold === "teacher" };
+    }
+
+    // Class tests: the parents of every ready copy get their reports and pen-checked copies now.
+    case "send_reports": {
+      const p = await ownPaper(t, b.paper_id, d);
+      return await releaseReports(p.id, repo, d.now);
     }
 
     // ---------- what the class has been taught, and the next test ----------

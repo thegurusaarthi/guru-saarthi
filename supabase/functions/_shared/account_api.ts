@@ -79,6 +79,10 @@ export interface AccountDeps extends TrialDeps {
   profiles?: ProfileDeleter;
   /** Paper Maker: can this teacher make papers now, and why not (papermaker_api.ts). */
   paperMaker?: (teacherId: string) => Promise<{ allowed: boolean; reason?: string; used: number; limit: number }>;
+  /** The short link to a copy's pen-checked PDF (teachers' copy view, parents' results). */
+  /** The short link to a kept pen-checked copy (no new copy is made). */
+  copyLink?: (copyId: string) => Promise<string>;
+  checkedLink?: (copyId: string) => Promise<string | null>;
 }
 
 /** What an admin's view-only session may do: read, never change (switching class changes the teacher's own view). */
@@ -118,6 +122,7 @@ const CLASS_ACTIONS = new Set([
   "results",
   "copy_pages",
   "copy_fix",
+  "send_reports",
   "copy_ok",
   "taught",
   "syllabus",
@@ -368,6 +373,7 @@ const pd = (d: AccountDeps) => ({
   bank: d.bank,
   makePractice: d.makePractice,
   fileLink: d.fileLink,
+  copyLink: d.copyLink,
 });
 
 const mail = (d: AccountDeps) => ({ send: d.sendMail, siteUrl: d.siteUrl });
@@ -851,6 +857,7 @@ async function parentHome(contactId: string, d: AccountDeps) {
     accounts: d.accounts,
     now: d.now,
     fileLink: d.fileLink,
+    copyLink: d.copyLink,
   });
   const links = await d.repo.getParentLinks(parent.id);
   return {

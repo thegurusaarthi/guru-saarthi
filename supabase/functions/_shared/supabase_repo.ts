@@ -14,6 +14,7 @@ import type {
 } from "./repo.ts";
 import type { Batch, Board, Contact, Parent, Student, Subject, Teacher } from "./types.ts";
 import type { WhatsAppClient } from "./whatsapp.ts";
+import { newCode } from "./checked_store.ts";
 
 export function serviceClient(): SupabaseClient {
   return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -165,7 +166,7 @@ export class SupabaseRepo implements Repo {
     const rows = must(
       await this.db.from("parent_students")
         .select(
-          "subjects, learning_opt_out, course_subjects, keep_year, free_report_used, parents!parent_students_parent_id_fkey(*, contacts(wa_id))",
+          "subjects, learning_opt_out, course_subjects, keep_year, free_report_used, parents!parent_students_parent_id_fkey(*, contacts(wa_id, last_inbound_at))",
         )
         .eq("student_id", studentId),
     ) as unknown as {
@@ -174,7 +175,7 @@ export class SupabaseRepo implements Repo {
       course_subjects: string[];
       keep_year: boolean;
       free_report_used: boolean;
-      parents: Parent & { contacts: { wa_id: string } };
+      parents: Parent & { contacts: { wa_id: string; last_inbound_at: string | null } };
     }[];
     const out: ParentOfStudent[] = [];
     for (const r of rows) {
@@ -188,6 +189,7 @@ export class SupabaseRepo implements Repo {
         course_subjects: r.course_subjects,
         keep_year: r.keep_year,
         free_report_used: r.free_report_used,
+        last_inbound_at: contacts.last_inbound_at ?? null,
       });
     }
     return out;
@@ -219,6 +221,16 @@ export class SupabaseRepo implements Repo {
   }
   async getCopy(id: string) {
     return must(await this.db.from("copies").select("*").eq("id", id).maybeSingle()) as Copy | null;
+  }
+  async heldCopies(paperId: string) {
+    return must(
+      await this.db.from("copies").select("*").eq("paper_id", paperId).eq("report_hold", "teacher").not(
+        "result",
+        "is",
+        null,
+      )
+        .order("created_at").limit(2000),
+    ) as Copy[];
   }
   async updateCopy(id: string, patch: Partial<Copy>) {
     must(await this.db.from("copies").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id));
@@ -258,6 +270,48 @@ export class SupabaseRepo implements Repo {
         run_after: new Date(Date.now() + delaySeconds * 1000).toISOString(),
       }),
     );
+  }
+}
+
+/** Short links to pen-checked copies. */
+export class SupabaseCopyLinks {
+  constructor(private db: SupabaseClient) {}
+  async codeFor(copyId: string): Promise<string> {
+    const found = must(await this.db.from("copy_links").select("code").eq("copy_id", copyId).maybeSingle()) as
+      | { code: string }
+      | null;
+    if (found) return found.code;
+    const code = newCode();
+    const { error } = await this.db.from("copy_links").insert({ code, copy_id: copyId });
+    if (error) {
+      // Made at the same moment by another job: use that one.
+      const again = must(await this.db.from("copy_links").select("code").eq("copy_id", copyId).single()) as {
+        code: string;
+      };
+      return again.code;
+    }
+    return code;
+  }
+  async copyOf(code: string): Promise<string | null> {
+    const r = must(await this.db.from("copy_links").select("copy_id").eq("code", code).maybeSingle()) as
+      | { copy_id: string }
+      | null;
+    return r?.copy_id ?? null;
+  }
+}
+
+/** Pen-checked copies in the private "copies" bucket, until Drive is connected. */
+export class SupabaseCheckedFiles {
+  constructor(private db: SupabaseClient) {}
+  async put(path: string, bytes: Uint8Array, mime: string) {
+    must(await this.db.storage.from("copies").upload(path, bytes, { contentType: mime, upsert: true }));
+  }
+  async remove(paths: string[]) {
+    if (paths.length) must(await this.db.storage.from("copies").remove(paths));
+  }
+  async signedUrl(path: string, seconds: number) {
+    const r = must(await this.db.storage.from("copies").createSignedUrl(path, seconds)) as { signedUrl: string };
+    return r.signedUrl;
   }
 }
 

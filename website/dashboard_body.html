@@ -381,6 +381,10 @@ details summary {
     }
     for (const c of d.children) {
       const box = el("div", { class: "panel" }, el("h2", {}, `${c.name}${c.class ? " · " + c.class : ""}`));
+      // Class tests the teacher hasn't sent yet: no marks until then.
+      (c.checking || []).forEach((h) =>
+        box.append(el("p", { class: "muted" }, `The teacher is still looking at the ${h.subject || ""} test of ${h.date}. You'll get the marks when they send them.`))
+      );
       box.append(trend(c.results.map((r) => ({ label: `${r.date} ${r.subject || ""}`, value: r.pct }))));
       if (c.repeated_weak_topics.length) {
         const chips = el("div", { class: "chips" });
@@ -396,10 +400,10 @@ details summary {
       if (kept.length) {
         const list = el("ul", { class: "downloads" });
         kept.forEach((r) => {
-          const a = el("a", { href: r.download, rel: "noopener" }, `Download the copy · ${r.date} ${r.subject || ""}`);
+          const a = el("a", { href: r.download, rel: "noopener" }, `Checked copy · ${r.date} ${r.subject || ""}`);
           list.append(el("li", {}, a));
         });
-        box.append(el("h3", {}, "Kept copies"), list);
+        box.append(el("h3", {}, "Checked copies"), list);
       }
       app.append(box);
     }

@@ -4,6 +4,15 @@ import { type JobDeps, runJob, type SubscriptionRow } from "../supabase/function
 import { type OutMsg, SUBJECTS } from "../supabase/functions/_shared/types.ts";
 import { MemoryAccounts } from "./memory_accounts.ts";
 import { MemoryMedia, MemoryRepo } from "./memory_repo.ts";
+import { releaseReports, remindHeld } from "../supabase/functions/_shared/report_release.ts";
+import {
+  type CheckedDeps,
+  checkedLink,
+  ensureChecked,
+  newCode,
+  resolveCode,
+} from "../supabase/functions/_shared/checked_store.ts";
+import { PDFDocument } from "npm:pdf-lib@1.17.1";
 
 /** Fake AI that answers by recognising which step is asking. */
 class FakeAI implements AIProvider {
@@ -207,7 +216,14 @@ async function world() {
   };
 }
 
-Deno.test("mark_copy marks, tells the teacher and queues the parent report", async () => {
+/** Checks the copy and taps "Send to parents" (class tests wait for the teacher). */
+async function markAndRelease(w: Awaited<ReturnType<typeof world>>) {
+  await runJob("mark_copy", { copy_id: w.copy.id }, w.deps);
+  const c = w.repo.copies.get(w.copy.id)!;
+  if (c.paper_id) await releaseReports(c.paper_id, w.repo);
+}
+
+Deno.test("mark_copy marks and tells the teacher; class-test reports wait for Send to parents", async () => {
   const w = await world();
   await runJob("mark_copy", { copy_id: w.copy.id }, w.deps);
   const copy = w.repo.copies.get(w.copy.id)!;
@@ -215,6 +231,17 @@ Deno.test("mark_copy marks, tells the teacher and queues the parent report", asy
   assertEquals(copy.total, 2);
   assertEquals(copy.max_total, 3);
   assert(w.sent.some((m) => m.to === "91T" && m.body.includes("2/3")));
+  // A class test: held for the teacher, who is told once how parents get the reports.
+  assertEquals(copy.report_hold, "teacher");
+  assert(!w.repo.jobs.some((j) => j.kind === "send_report"));
+  const told = w.sent.find((m) => m.kind === "buttons" && m.to === "91T");
+  assert(told && told.kind === "buttons" && told.buttons[0].id === `release:${copy.paper_id}`);
+  // The report job does nothing while the test is held.
+  await runJob("send_report", { copy_id: w.copy.id }, w.deps);
+  assert(!w.sent.some((m) => m.to === "91P"));
+  // "Send to parents": the hold goes and the report is queued.
+  assertEquals(await releaseReports(copy.paper_id!, w.repo), { sent: 1, waiting: 0 });
+  assertEquals(w.repo.copies.get(w.copy.id)!.report_hold, null);
   assertEquals(w.repo.jobs.at(-1), { kind: "send_report", payload: { copy_id: w.copy.id } });
   // The two readings ran without the answer key in the prompt.
   const reads = w.ai.calls.filter((c) => c.system.includes("transcriber"));
@@ -232,7 +259,7 @@ Deno.test("blurred photos are sent back for a retake", async () => {
 
 Deno.test("send_report: free parents get it at 6 pm next day (first one full), subscribers at once", async () => {
   const w = await world();
-  await runJob("mark_copy", { copy_id: w.copy.id }, w.deps);
+  await markAndRelease(w);
   w.sent.length = 0;
   await runJob("send_report", { copy_id: w.copy.id }, w.deps);
   assertEquals(w.sent.length, 0); // nothing yet for a parent without a plan
@@ -266,7 +293,7 @@ Deno.test("send_report: free parents get it at 6 pm next day (first one full), s
 Deno.test("a parent who takes a plan before the evening gets the full report then", async () => {
   const w = await world();
   w.repo.links[0].free_report_used = true;
-  await runJob("mark_copy", { copy_id: w.copy.id }, w.deps);
+  await markAndRelease(w);
   w.sent.length = 0;
   await runJob("send_report", { copy_id: w.copy.id }, w.deps);
   w.repo.activeSubs.add(`${w.parent.id}:${w.student.id}`);
@@ -277,7 +304,7 @@ Deno.test("a parent who takes a plan before the evening gets the full report the
 Deno.test("reports skip parents who did not choose that subject", async () => {
   const w = await world();
   w.repo.links[0].subjects = ["maths"];
-  await runJob("mark_copy", { copy_id: w.copy.id }, w.deps);
+  await markAndRelease(w);
   w.sent.length = 0;
   await runJob("send_report", { copy_id: w.copy.id }, w.deps);
   await deliverDelayed(w);
@@ -402,7 +429,7 @@ Deno.test("study helper: subscribers only, 3 voice replies a day then text", asy
 
 Deno.test("result sheet with suggestions for Teacher Pro", async () => {
   const w = await world();
-  await runJob("mark_copy", { copy_id: w.copy.id }, w.deps);
+  await markAndRelease(w);
   w.sent.length = 0;
   await runJob(
     "class_sheet",
@@ -423,7 +450,7 @@ Deno.test("result sheet with suggestions for Teacher Pro", async () => {
 
 Deno.test("reports include earlier results so the AI can write a progress line", async () => {
   const w = await world();
-  await runJob("mark_copy", { copy_id: w.copy.id }, w.deps);
+  await markAndRelease(w);
   const second = await w.repo.createCopy({
     uploaded_by: w.teacher.contact_id,
     source: "teacher",
@@ -432,6 +459,7 @@ Deno.test("reports include earlier results so the AI can write a progress line",
     page_paths: w.copy.page_paths,
   });
   await runJob("mark_copy", { copy_id: second.id }, w.deps);
+  await releaseReports(second.paper_id!, w.repo);
   await runJob("send_report", { copy_id: second.id }, w.deps);
   await deliverDelayed(w);
   const call = w.ai.calls.findLast((c) => c.system.includes("reports"))!;
@@ -510,7 +538,7 @@ Deno.test("batch mode: free copies wait for the batch, then are marked from its 
     }),
   };
   await w.repo.updateCopy(w.copy.id, { priority: "batch" });
-  await runJob("mark_copy", { copy_id: w.copy.id }, w.deps);
+  await markAndRelease(w);
   assertEquals((await w.repo.getCopy(w.copy.id))!.status, "batch_wait");
   assertEquals(w.accounts.batchItems.length, 2);
   assertEquals(w.ai.calls.filter((c) => c.system.includes("transcriber")).length, 0); // nothing read yet
@@ -540,7 +568,7 @@ Deno.test("batch mode: a failed batch falls back to checking straight away", asy
     get: async () => ({ state: "failed", results: [] }),
   };
   await w.repo.updateCopy(w.copy.id, { priority: "batch" });
-  await runJob("mark_copy", { copy_id: w.copy.id }, w.deps);
+  await markAndRelease(w);
   await runJob("batch_tick", {}, w.deps);
   await runJob("batch_tick", {}, w.deps);
   const job = w.repo.jobs.findLast((j) => j.kind === "mark_copy")!;
@@ -552,7 +580,7 @@ Deno.test("batch mode: a failed batch falls back to checking straight away", asy
 Deno.test("dashboards: teacher numbers and saved suggestions, parent page locked without a plan", async () => {
   const { teacherDashboard, parentDashboard } = await import("../supabase/functions/_shared/dashboard.ts");
   const w = await world();
-  await runJob("mark_copy", { copy_id: w.copy.id }, w.deps);
+  await markAndRelease(w);
   w.accounts.paperSuggestions.set(w.copy.paper_id!, "1. Re-teach units");
   const d = { repo: w.repo, accounts: w.accounts, now: new Date("2026-12-20T00:00:00Z") };
   const t = (await teacherDashboard(w.teacher.id, d))!;
@@ -610,4 +638,201 @@ Deno.test("grant_notice: tells them about a free add-on in their language, with 
   });
   await runJob("grant_notice", { grant_id: "g2" }, w.deps);
   assert(w.sent.at(-1)!.body.includes("Teacher Pro, free until 31 Jan 2027"));
+});
+
+// ---------- pen-checked copies ----------
+
+const TINY_JPEG = Uint8Array.from(
+  atob(
+    "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACv/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AN//Z",
+  ),
+  (c) => c.charCodeAt(0),
+);
+
+/** Memory stand-ins for Drive, storage and short links. */
+function checkedWorld(w: Awaited<ReturnType<typeof world>>, driveOn = false) {
+  const files = new Map<string, Uint8Array>();
+  const drive = new Map<string, Uint8Array>();
+  const codes = new Map<string, string>(); // code -> copy
+  const checked: CheckedDeps = {
+    repo: w.repo,
+    media: w.media,
+    drive: {
+      connected: async () => driveOn,
+      upload: async (_name, bytes) => {
+        const id = `drv${drive.size + 1}`;
+        drive.set(id, bytes);
+        return id;
+      },
+      remove: async (id) => void drive.delete(id),
+      accessToken: async () => ({ token: "t", expires_in: 3600 }),
+    },
+    files: {
+      put: async (path, bytes) => void files.set(path, bytes),
+      remove: async (paths) => paths.forEach((p) => files.delete(p)),
+      signedUrl: async (path) => `https://storage/${path}?sig=1`,
+    },
+    links: {
+      codeFor: async (copyId) => {
+        for (const [c, id] of codes) if (id === copyId) return c;
+        const c = newCode();
+        codes.set(c, copyId);
+        return c;
+      },
+      copyOf: async (code) => codes.get(code) ?? null,
+    },
+    siteUrl: "https://flairbary.in",
+    describe: async () => ({
+      child: "Aarav, Roll 12",
+      subject: "Science",
+      date: "10 Jan 2027",
+      brand: null,
+      file: "x.pdf",
+    }),
+  };
+  w.deps.checked = checked;
+  return { files, drive, codes, checked };
+}
+
+/** A checked copy with red-pen positions, as families on a plan get it. */
+async function withPens(w: Awaited<ReturnType<typeof world>>) {
+  w.media.files.set(w.copy.page_paths[0], { bytes: TINY_JPEG, mime: "image/jpeg" });
+  await markAndRelease(w);
+  const c = w.repo.copies.get(w.copy.id)!;
+  c.reading_a = [
+    {
+      q: "1",
+      text: "speed = distance / time",
+      illegible: false,
+      where: { page: 1, box: [100, 50, 200, 900] },
+      lines: [[1, 100, 200]],
+    },
+    {
+      q: "2",
+      text: "v = 5\nv = 10",
+      illegible: false,
+      where: { page: 1, box: [300, 50, 500, 900] },
+      lines: [[1, 300, 380], [1, 400, 480]],
+    },
+  ];
+  const m2 = c.result!.marks.find((m) => m.q === "2")!;
+  m2.pen = [{ line: 2, note: "Unit missing" }];
+  m2.explain = { wrote: "v = 10", expected: "v = 10 m/s", why: "No unit.", next: "Write the unit." };
+  c.result!.pen_lang = "en";
+}
+
+Deno.test("pen-checked copy: made with the report, kept in storage until Drive is on, one short link per copy", async () => {
+  const w = await world();
+  const cw = checkedWorld(w);
+  await withPens(w);
+  w.repo.activeSubs.add(`${w.parent.id}:${w.student.id}`);
+  await w.repo.updateContact(w.pc.id, { last_inbound_at: new Date("2027-01-10T08:00:00Z").toISOString() });
+  w.sent.length = 0;
+  await runJob("send_report", { copy_id: w.copy.id }, w.deps);
+  const msg = w.sent.find((m) => m.to === "91P")!;
+  const code = [...cw.codes.keys()][0];
+  assert(msg.kind === "text" && msg.body.includes(`https://flairbary.in/c/${code}`), msg.body);
+  assert(cw.files.has(`checked/${w.copy.id}.pdf`)); // Drive not connected: kept in storage
+  const c = w.repo.copies.get(w.copy.id)!;
+  assert(c.checked_at && c.checked_for && !c.checked_taste);
+  // The PDF: the copy page, "where marks were lost", the summary.
+  assertEquals((await PDFDocument.load(cw.files.get(`checked/${w.copy.id}.pdf`)!)).getPageCount(), 3);
+  // Same marks: not drawn again; the link stays the same.
+  const at = c.checked_at;
+  assert(await ensureChecked(w.copy.id, cw.checked));
+  assertEquals(w.repo.copies.get(w.copy.id)!.checked_at, at);
+  assertEquals(await checkedLink(w.copy.id, cw.checked), `https://flairbary.in/c/${code}`);
+  assertEquals(await resolveCode(code, cw.checked), {
+    url: `https://storage/checked/${w.copy.id}.pdf?sig=1`,
+    name: "x.pdf",
+  });
+  assertEquals(await resolveCode("nope", cw.checked), null);
+  assertEquals(await resolveCode("abcdefghjk", cw.checked), null); // well formed, unknown
+});
+
+Deno.test("pen-checked copy: redrawn when marks change; moved into Drive once it is connected", async () => {
+  const w = await world();
+  const cw = checkedWorld(w);
+  await withPens(w);
+  assert(await ensureChecked(w.copy.id, cw.checked));
+  const c = w.repo.copies.get(w.copy.id)!;
+  const first = c.checked_for;
+  c.result!.marks[0].awarded = 0; // a teacher's correction
+  c.result!.total = 1;
+  assert(await ensureChecked(w.copy.id, cw.checked));
+  assert(w.repo.copies.get(w.copy.id)!.checked_for !== first);
+  // Drive connected: drawn again into Drive, and the storage copy goes.
+  const cw2 = checkedWorld(w, true);
+  cw2.files.set(`checked/${w.copy.id}.pdf`, new Uint8Array([1]));
+  assert(await ensureChecked(w.copy.id, cw2.checked));
+  const after = w.repo.copies.get(w.copy.id)!;
+  assertEquals([after.drive_file_id, after.checked_path, cw2.files.size], ["drv1", null, 0]);
+  assertEquals(await resolveCode(await cw2.checked.links.codeFor(w.copy.id), cw2.checked), {
+    drive: "drv1",
+    name: "x.pdf",
+  });
+});
+
+Deno.test("free taste: a parent without a plan gets the pen-checked copy once, with the first full report", async () => {
+  const w = await world();
+  const cw = checkedWorld(w);
+  await withPens(w);
+  await w.repo.updateContact(w.pc.id, { last_inbound_at: new Date("2027-01-10T08:00:00Z").toISOString() });
+  w.sent.length = 0;
+  await runJob("send_report", { copy_id: w.copy.id }, w.deps); // the evening job is queued
+  await deliverDelayed(w);
+  assert(w.sent[0].body.includes("/c/"));
+  assert(w.repo.copies.get(w.copy.id)!.checked_taste); // kept 7 days
+  // The next report is the free summary, without a link.
+  w.sent.length = 0;
+  await runJob("send_report", { copy_id: w.copy.id }, w.deps);
+  await deliverDelayed(w);
+  assertEquals(w.sent[0].kind, "buttons");
+  assert(!w.sent[0].body.includes("/c/"));
+  void cw;
+});
+
+Deno.test("outside the 24 hours: the report template with the copy's link and a Full report button", async () => {
+  const w = await world();
+  const cw = checkedWorld(w);
+  await withPens(w);
+  w.repo.activeSubs.add(`${w.parent.id}:${w.student.id}`);
+  w.deps.templates = { report: "copy_checked" };
+  w.sent.length = 0;
+  await runJob("send_report", { copy_id: w.copy.id }, w.deps); // never wrote to us: no 24-hour window
+  const m = w.sent.find((x) => x.to === "91P")!;
+  const code = [...cw.codes.keys()][0];
+  assert(m.kind === "template");
+  if (m.kind !== "template") return;
+  assertEquals([m.name, m.params], ["copy_checked", ["Aarav", "विज्ञान", "2", "3"]]);
+  assertEquals(m.buttons, [{ type: "url", param: code }, { type: "quick_reply", payload: `report:${w.copy.id}` }]);
+  assertEquals(w.voices, []);
+  // "Full report": the report and voice note now, as free-form messages.
+  w.sent.length = 0;
+  await runJob("send_report", { copy_id: w.copy.id, parent_id: w.parent.id, full: true }, w.deps);
+  assert(w.sent[0].kind === "text" && w.sent[0].body.startsWith("FULL REPORT 2/3"));
+  assertEquals(w.voices, ["91P"]);
+});
+
+Deno.test("morning reminder: one message per teacher with a Send button for each waiting test", async () => {
+  const w = await world();
+  await runJob("mark_copy", { copy_id: w.copy.id }, w.deps);
+  await w.repo.updateContact(w.teacher.contact_id, { last_inbound_at: "2027-01-10T02:00:00Z" });
+  const sent: OutMsg[] = [];
+  const rows = [{ paper_id: w.copy.paper_id!, teacher_id: w.teacher.id, copies: 1, oldest: "2027-01-09T12:00:00Z" }];
+  assertEquals(
+    await remindHeld(rows, {
+      repo: w.repo,
+      send: async (m) => void sent.push(m),
+      now: new Date("2027-01-10T03:01:00Z"),
+    }),
+    1,
+  );
+  assert(sent[0].kind === "buttons" && sent[0].buttons[0].id === `release:${w.copy.paper_id}`);
+  // Checked only last night: no reminder yet.
+  rows[0].oldest = "2027-01-09T22:00:00Z";
+  assertEquals(
+    await remindHeld(rows, { repo: w.repo, send: async () => {}, now: new Date("2027-01-10T03:01:00Z") }),
+    0,
+  );
 });

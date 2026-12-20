@@ -105,14 +105,22 @@ export function toPayload(msg: OutMsg): Record<string, unknown> {
       template: {
         name: msg.name,
         language: { code: msg.lang },
-        components: [{
-          type: "body",
-          // Template parameters may not contain line breaks, tabs or more than 4 spaces in a row.
-          parameters: msg.params.map((p) => ({
-            type: "text",
-            text: clip(p.replace(/[\n\t]+/g, " ").replace(/ {4,}/g, "   ").trim() || "–", 1024),
+        components: [
+          {
+            type: "body",
+            // Template parameters may not contain line breaks, tabs or more than 4 spaces in a row.
+            parameters: msg.params.map((p) => ({
+              type: "text",
+              text: clip(p.replace(/[\n\t]+/g, " ").replace(/ {4,}/g, "   ").trim() || "–", 1024),
+            })),
+          },
+          ...(msg.buttons ?? []).map((b, i) => ({
+            type: "button",
+            sub_type: b.type,
+            index: String(i),
+            parameters: [b.type === "url" ? { type: "text", text: b.param } : { type: "payload", payload: b.payload }],
           })),
-        }],
+        ],
       },
     };
   }
