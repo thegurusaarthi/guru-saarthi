@@ -537,3 +537,124 @@ dl.facts dd { margin: 0; }
 .pp-remove { margin: 18px 0 0; text-align: right; }
 /* Sections added inside a wrapper (the account sections) keep the same gap as the rest of Settings. */
 .settings > div:not(.sheet) { display: grid; gap: 18px; }
+
+/* ---------- live updates ---------- */
+.live { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; font-size: 12.5px; font-weight: 700; color: var(--ok); vertical-align: 1px; }
+.live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 0 rgba(15,138,95,.45); animation: livepulse 2.4s ease-out infinite; }
+.live.flash::before { animation: liveflash .9s ease-out 1, livepulse 2.4s ease-out .9s infinite; }
+@keyframes livepulse { 0% { box-shadow: 0 0 0 0 rgba(15,138,95,.45); } 70%, 100% { box-shadow: 0 0 0 7px rgba(15,138,95,0); } }
+@keyframes liveflash { 0% { transform: scale(1); } 35% { transform: scale(1.8); background: var(--lagoon); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .live::before, .live.flash::before { animation: none; } }
+.live-pill { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 120; display: inline-flex; align-items: center; gap: 8px;
+  border: 0; border-radius: 999px; padding: 10px 18px; background: var(--sea); color: #fff; font: 600 15px/1.2 var(--body); cursor: pointer; box-shadow: 0 10px 30px -10px rgba(8,49,63,.6); }
+.live-pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--lagoon); }
+@media (max-width: 860px) { .live-pill { bottom: calc(84px + env(safe-area-inset-bottom)); } }
+
+/* ---------- pages one at a time (question paper, answer key, answer pages) ---------- */
+.pager { display: grid; gap: 10px; min-width: 0; }
+.pg-stage { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 8px; align-items: center; }
+.pg-page { min-width: 0; touch-action: pan-y pinch-zoom; display: flex; justify-content: center; }
+/* The figure wraps the photo exactly, so red-pen marks placed in percentages land on the right lines. */
+.pg-page .pg-fig { display: inline-block; position: relative; margin: 0; width: auto; max-width: 100%; }
+.pg-page .pg-fig img { display: block; width: auto; max-width: 100%; height: auto; max-height: 78vh; background: #fff; }
+.pg-page .pg-file { flex: 1; }
+.pg-nav { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: #fff; color: var(--sea); font-size: 26px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+.pg-nav:hover:not(:disabled) { border-color: var(--sea); }
+.pg-nav:disabled { opacity: .35; cursor: default; }
+.pg-foot { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; font-size: 14px; }
+.pg-foot .pg-pos { font-weight: 700; color: var(--sea); }
+.pg-foot .pg-open { margin-left: auto; }
+.pg-strip { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; }
+.pg-strip button { flex: none; width: 54px; height: 72px; border-radius: 8px; border: 2px solid var(--line); background: #fff; padding: 0; overflow: hidden; cursor: pointer; display: grid; place-items: center; font-weight: 700; color: var(--muted); }
+.pg-strip button img { width: 100%; height: 100%; object-fit: cover; }
+.pg-strip button[aria-selected="true"] { border-color: var(--sea); box-shadow: 0 0 0 2px #cdeef2; }
+.pg-file { display: grid; justify-items: center; gap: 10px; padding: 46px 18px; border: 1px dashed #9fd7de; border-radius: 12px; background: #f3fbfc; text-align: center; }
+.pg-ext { font: 800 13px/1 var(--display); letter-spacing: .04em; color: #fff; background: var(--sea-2); border-radius: 6px; padding: 6px 9px; }
+@media (max-width: 640px) {
+  .pg-stage { grid-template-columns: minmax(0, 1fr); }
+  .pg-nav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; background: rgba(255,255,255,.9); }
+  .pg-nav.prev { left: 4px; }
+  .pg-nav.next { right: 4px; }
+}
+.viewer { position: fixed; inset: 0; z-index: 140; background: rgba(5,30,38,.94); display: flex; flex-direction: column; animation: fade .15s; }
+.viewer > header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; color: #fff; }
+.viewer > header b { font-size: 17px; }
+.viewer > header .x { margin-left: auto; color: #fff; }
+.viewer-body { flex: 1; min-height: 0; overflow: auto; padding: 0 16px 16px; }
+.viewer .pg-page .pg-fig img { max-height: calc(100vh - 210px); }
+.viewer .pg-foot, .viewer .pg-foot a { color: #e9fbfd; }
+.viewer .pg-foot .pg-pos { color: #fff; }
+.viewer .faint { color: #9bbfc7; }
+.viewer .pg-strip button { background: #0d4a5c; border-color: #145b70; color: #cdeef2; }
+.viewer .pg-strip button[aria-selected="true"] { border-color: var(--lagoon); box-shadow: none; }
+
+/* ---------- the paper and its answer key ---------- */
+.files { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+.files button { all: unset; box-sizing: border-box; cursor: pointer; border: 1px solid var(--line); border-radius: 10px; background: #fff; overflow: hidden; display: grid; grid-template-rows: 150px auto; }
+.files button:hover, .files button:focus-visible { border-color: var(--sea); }
+.files img { width: 100%; height: 150px; object-fit: cover; object-position: top; display: block; background: #f7fafb; }
+.files .ft { display: grid; place-items: center; height: 150px; background: #f3fbfc; }
+.files small { padding: 6px 10px; color: var(--muted); font-size: 13px; }
+
+/* ---------- copies waiting for the teacher ---------- */
+.waitlist { display: grid; gap: 0; }
+.waitlist a { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 4px; border-bottom: 1px solid var(--line-2); text-decoration: none; color: inherit; }
+.waitlist a:last-child { border-bottom: 0; }
+.waitlist a:hover { background: #fff7f7; }
+.waitlist .roll { background: #fde8e8; color: var(--redpen-ink); }
+.sheet.attn { border-color: #f6caca; box-shadow: inset 4px 0 0 var(--redpen); }
+.scanrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line-2); }
+.scanrow:last-child { border-bottom: 0; }
+.scanrow .spin { width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; }
+
+/* ---------- checking one copy (#/check/<copy>) ---------- */
+.ck-top { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+.ck-top .grow { flex: 1; }
+.ck-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); gap: 18px; align-items: start; }
+.ck-pages { position: sticky; top: 12px; }
+.ck-side { display: grid; gap: 14px; }
+.ckq { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 8px; }
+.ckq.flag { border-color: #f1b8b8; background: #fffafa; box-shadow: inset 4px 0 0 var(--redpen); }
+.ckq.done { opacity: .9; }
+.ckq header { display: flex; gap: 10px; align-items: baseline; }
+.ckq header .q { font: 750 17px/1.2 var(--display); }
+.ckq header .m { margin-left: auto; font-family: var(--hand); font-size: 28px; line-height: 1; color: var(--redpen); font-weight: 700; }
+.ckq header .m.full { color: var(--ok); }
+.ckq .why { color: var(--redpen-ink); font-weight: 600; margin: 0; }
+.ckq .qtext { margin: 0; color: var(--sea); }
+.ckq dl { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 4px 10px; margin: 0; font-size: 14.5px; }
+.ckq dt { color: var(--muted); }
+.ckq dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ckq .read { font-family: var(--hand); font-size: 19px; line-height: 1.25; color: #1f3f9a; }
+.ckq .set { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.ckq .set button.mk-v { min-width: 44px; min-height: 40px; border-radius: 10px; border: 1px solid var(--line); background: #fff; font-weight: 700; cursor: pointer; }
+.ckq .set button.mk-v[aria-pressed="true"] { background: var(--sea); color: #fff; border-color: var(--sea); }
+.ckq .set input[type=number] { width: 84px; }
+.ckq .set input[type=text] { flex: 1 1 180px; min-width: 0; }
+.ckq .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.ck-more summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+.ck-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.ck-bar .grow { flex: 1; min-width: 160px; }
+.ck-crop { all: unset; box-sizing: border-box; display: block; position: relative; overflow: hidden; width: 100%; aspect-ratio: 3; border-radius: 10px; border: 1px solid #f1d3d3; background: #fff; cursor: zoom-in; }
+.ck-crop img { position: absolute; max-width: none; height: auto; display: block; }
+.ck-crop:focus-visible { outline: 3px solid var(--mango); outline-offset: 2px; }
+.ck-edit summary { cursor: pointer; color: var(--lagoon-ink); font-weight: 700; font-size: 14.5px; padding: 2px 0; list-style: none; }
+.ck-edit summary::-webkit-details-marker { display: none; }
+.ck-edit[open] summary { margin-bottom: 8px; }
+.ck-edit > :not(summary) { margin-top: 8px; }
+.rp-ring.focus { border-color: var(--mango); border-width: 3.5px; box-shadow: 0 0 0 6px rgba(255,178,30,.25); }
+.ck-done { text-align: center; padding: 40px 18px; }
+.ck-done .big { font: 800 30px/1.15 var(--display); margin: 6px 0 8px; }
+@media (max-width: 1080px) {
+  .ck-grid { grid-template-columns: minmax(0, 1fr); }
+  .ck-pages { position: static; }
+  /* One column: the answers to check first (with the cut-out of each), the full pages below; the main button last
+     in the column and always in reach while the answers are on screen. */
+  .ck-side { order: -1; }
+  .ck-side > .ck-bar { order: 99; position: sticky; bottom: 0; z-index: 5; box-shadow: 0 -10px 30px -18px rgba(8,49,63,.55); }
+}
+@media (max-width: 860px) {
+  .ck-side > .ck-bar { bottom: calc(70px + env(safe-area-inset-bottom)); padding: 10px 12px; }
+  .ck-side > .ck-bar .grow { font-size: 14.5px; min-width: 0; flex-basis: 100%; }
+  .ck-side > .ck-bar .btn { flex: 1; justify-content: center; }
+}

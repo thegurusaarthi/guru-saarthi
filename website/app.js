@@ -183,6 +183,235 @@
     }
   }
 
+  // ---------- live updates ----------
+  // The page keeps one question open with the server: "has anything on this page changed?" The server holds it for up
+  // to 40 seconds and answers as soon as something changes (a question paper, an answer key or a scan sent on
+  // WhatsApp, a copy checked). The page is then drawn again out of sight and swapped in, keeping the scroll. While a
+  // drawer or a page viewer is open, or a form has changes, a small "New updates" button waits instead. Nothing is
+  // asked while the tab is hidden or nobody has touched the page for 20 minutes.
+  const LIVE = { stamp: null, role: null, on: false, pending: false, busy: false, again: false, last: Date.now(), quick: true, wait: 40 };
+  const IDLE_MS = 20 * 60e3;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const touched = () => {
+    if (Date.now() - LIVE.last > IDLE_MS) LIVE.quick = true; // back after a pause: ask at once
+    LIVE.last = Date.now();
+  };
+  ["pointerdown", "keydown", "touchstart", "wheel"].forEach((ev) => addEventListener(ev, touched, { passive: true, capture: true }));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) LIVE.quick = true; });
+  /** Routes of the current role that redraw by themselves. */
+  const liveHere = () => {
+    const def = FB.views[FB.role];
+    const route = (location.hash.replace(/^#\/?/, "") || "today").split("/")[0].split("?")[0];
+    return Boolean(def && (def.live || []).includes(route));
+  };
+  function liveDot(state) {
+    const el = $("#live");
+    if (!el) return;
+    el.hidden = state !== "on" || !liveHere();
+  }
+  async function liveLoop() {
+    if (LIVE.on) return;
+    LIVE.on = true;
+    let fails = 0;
+    for (;;) {
+      if (document.hidden || Date.now() - LIVE.last > IDLE_MS || !FB.role) { liveDot("paused"); await sleep(1500); continue; }
+      const role = FB.role;
+      if (LIVE.role !== role) { LIVE.role = role; LIVE.stamp = null; }
+      let r;
+      const wait = LIVE.stamp && !LIVE.quick ? LIVE.wait : 0;
+      const t0 = Date.now();
+      try {
+        LIVE.quick = false;
+        r = await api("pulse", { role, since: LIVE.stamp || "", wait });
+        fails = 0;
+      } catch (e) {
+        if (e.message === "signin") return;
+        fails++;
+        // A connection cut while waiting (some networks drop quiet requests): wait less next time.
+        if (wait && Date.now() - t0 > 15000) LIVE.wait = 20;
+        liveDot("paused");
+        await sleep(Math.min(60000, 3000 * 2 ** Math.min(fails, 5)));
+        continue;
+      }
+      // An answer that came back at once with nothing new (the server didn't wait): don't ask again straight away.
+      if (wait && r && r.stamp === LIVE.stamp && Date.now() - t0 < 2000) await sleep(5000);
+      if (role !== FB.role) continue; // switched to another role meanwhile
+      if (!r || !r.stamp) { liveDot("off"); await sleep(60000); continue; } // nothing to watch on this side
+      liveDot("on");
+      if (FB.liveCounts) FB.liveCounts(r);
+      const changed = Boolean(LIVE.stamp) && r.stamp !== LIVE.stamp;
+      LIVE.stamp = r.stamp;
+      if (changed) changedNow();
+    }
+  }
+  /** A form on the page with something typed, ticked or chosen that isn't saved. */
+  function formChanged(root) {
+    return $$("input, textarea, select", root).some((el) => {
+      if (el.type === "search" || el.type === "hidden" || el.disabled || el.dataset.live === "skip") return false;
+      if (el.type === "file") return el.files && el.files.length > 0;
+      if (el.type === "checkbox" || el.type === "radio") return el.checked !== el.defaultChecked;
+      if (el.tagName === "SELECT") return [...el.options].some((o) => o.selected !== o.defaultSelected);
+      return el.value !== el.defaultValue;
+    });
+  }
+  function liveBlocked() {
+    if (document.querySelector(".drawer, .viewer")) return true;
+    const a = document.activeElement;
+    if (a && a.closest && a.closest("#view") && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== "search") return true;
+    const view = $("#view");
+    if (view && formChanged(view)) return true;
+    return Boolean(FB.busy && FB.busy());
+  }
+  function pill(show) {
+    let el = $("#live-pill");
+    if (!show) { if (el) el.remove(); return; }
+    if (el) return;
+    el = document.createElement("button");
+    el.id = "live-pill";
+    el.className = "live-pill";
+    el.type = "button";
+    el.innerHTML = `<i></i>New updates · Show`;
+    el.onclick = () => { closeDrawer(); $$(".viewer").forEach((v) => v.remove()); LIVE.pending = false; pill(false); softRefresh(true); };
+    document.body.appendChild(el);
+  }
+  function changedNow() {
+    if (!liveHere()) return;
+    if (liveBlocked()) { LIVE.pending = true; pill(true); return; }
+    softRefresh();
+  }
+  // While something holds the redraw back, try again every 2 seconds (the drawer was closed, the form saved).
+  setInterval(() => { if (LIVE.pending && liveHere() && !liveBlocked()) softRefresh(); }, 2000);
+  /** Draws the current page again out of sight and swaps it in, keeping the scroll position. */
+  async function softRefresh(force = false) {
+    if (LIVE.busy) { LIVE.again = true; return; }
+    LIVE.busy = true;
+    LIVE.pending = false;
+    pill(false);
+    try {
+      const parts = (location.hash.replace(/^#\/?/, "") || "today").split("/");
+      const def = FB.views[FB.role];
+      const fn = def && (def.routes[parts[0]] || def.routes.today);
+      const old = $("#view");
+      if (!fn || !old) return;
+      const hash = location.hash;
+      const y = window.scrollY;
+      const fresh = old.cloneNode(false);
+      fresh.style.cssText = `position:absolute;left:-99999px;top:0;width:${old.getBoundingClientRect().width}px;visibility:hidden;box-sizing:border-box`;
+      fresh.setAttribute("aria-hidden", "true");
+      // Placed before the old page, so the page's own lookups by id find the new one while it is drawn.
+      old.before(fresh);
+      const head = [$("#title").textContent, $("#subtitle").innerHTML, $("#acts").innerHTML];
+      FB.soft = true;
+      try {
+        await fn(fresh, parts.slice(1));
+      } catch {
+        fresh.remove();
+        [$("#title").textContent, $("#subtitle").innerHTML, $("#acts").innerHTML] = head;
+        return;
+      } finally {
+        FB.soft = false;
+      }
+      if (location.hash !== hash || !old.isConnected || (!force && liveBlocked())) {
+        fresh.remove();
+        if (location.hash === hash && old.isConnected) { LIVE.pending = true; pill(true); }
+        return;
+      }
+      fresh.removeAttribute("style");
+      fresh.removeAttribute("aria-hidden");
+      old.remove();
+      window.scrollTo(0, y);
+      const dot = $("#live");
+      if (dot) { dot.classList.remove("flash"); void dot.offsetWidth; dot.classList.add("flash"); }
+    } finally {
+      LIVE.busy = false;
+      if (LIVE.again) { LIVE.again = false; setTimeout(changedNow, 300); }
+    }
+  }
+
+  // ---------- pages one at a time: question paper, answer key, answer pages ----------
+  const FILE_WORDS = { pdf: "PDF file", word: "Word file" };
+  /**
+   * One page at a time inside `el`, with ‹ › buttons, swipe and the arrow keys. files: [{url, kind}] (image, pdf, word).
+   * draw(i) may add marks over a photo (the copy's red pen). Returns {go(i), index()}.
+   */
+  function pager(el, files, { start = 0, onChange = null, draw = null, keys = true, labelOf = null } = {}) {
+    let i = Math.max(0, Math.min(files.length - 1, start));
+    const n = files.length;
+    const label = labelOf || ((k) => `Page ${k + 1} of ${n}`);
+    el.classList.add("pager");
+    el.innerHTML = `<div class="pg-stage"><button class="pg-nav prev" aria-label="Previous page">‹</button><div class="pg-page" aria-live="polite"></div><button class="pg-nav next" aria-label="Next page">›</button></div>
+      <div class="pg-foot"><span class="pg-pos"></span>${n > 1 ? `<span class="faint pg-hint">swipe or use the arrows</span>` : ""}<a class="pg-open" target="_blank" rel="noopener">Open alone</a></div>
+      ${n > 1 ? `<div class="pg-strip" role="tablist">${files.map((f, k) => `<button role="tab" data-k="${k}" aria-label="${esc(label(k))}">${f.kind === "image" && f.url ? `<img src="${esc(f.url)}" alt="" loading="lazy">` : `<span>${k + 1}</span>`}</button>`).join("")}</div>` : ""}`;
+    const page = $(".pg-page", el);
+    const show = () => {
+      const f = files[i] || {};
+      if (!f.url) page.innerHTML = `<div class="pg-file"><b>This page is no longer kept</b><span class="muted">Photos are deleted after a while, as the privacy policy says.</span></div>`;
+      else if (f.kind === "image") page.innerHTML = `<figure class="rp pg-fig"><img src="${esc(f.url)}" alt="${esc(label(i))}"></figure>`;
+      else page.innerHTML = `<div class="pg-file"><span class="pg-ext">${f.kind === "pdf" ? "PDF" : "DOCX"}</span><b>${FILE_WORDS[f.kind] || "File"}</b>
+        <a class="btn small" href="${esc(f.url)}" target="_blank" rel="noopener">${f.kind === "pdf" ? "Open the PDF" : "Download the Word file"}</a></div>`;
+      if (draw && f.kind === "image" && f.url) draw(i, $(".pg-fig", page));
+      $(".pg-pos", el).textContent = n ? label(i) : "No pages";
+      const open = $(".pg-open", el);
+      open.hidden = !f.url || f.kind !== "image";
+      if (f.url) open.href = f.url;
+      $(".prev", el).disabled = i <= 0;
+      $(".next", el).disabled = i >= n - 1;
+      $$(".pg-strip button", el).forEach((b) => b.setAttribute("aria-selected", String(Number(b.dataset.k) === i)));
+      // Keep the current page's thumbnail in view, scrolling only the strip (never the page itself).
+      const strip = $(".pg-strip", el);
+      const cur = $(`.pg-strip button[data-k="${i}"]`, el);
+      if (strip && cur) {
+        const s = strip.getBoundingClientRect(), b = cur.getBoundingClientRect();
+        if (b.left < s.left || b.right > s.right) strip.scrollLeft += b.left - s.left - (s.width - b.width) / 2;
+      }
+      // The next and previous photos load in the background, so turning pages is instant.
+      [i - 1, i + 1].forEach((k) => { if (files[k] && files[k].kind === "image" && files[k].url) new Image().src = files[k].url; });
+      if (onChange) onChange(i);
+    };
+    const go = (k) => { if (k >= 0 && k < n && k !== i) { i = k; show(); } };
+    $(".prev", el).onclick = () => go(i - 1);
+    $(".next", el).onclick = () => go(i + 1);
+    el.addEventListener("click", (e) => { const b = e.target.closest(".pg-strip button"); if (b) go(Number(b.dataset.k)); });
+    let x0 = null, y0 = 0;
+    page.addEventListener("touchstart", (e) => { if (e.touches.length === 1) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; } else x0 = null; }, { passive: true });
+    page.addEventListener("touchend", (e) => {
+      if (x0 === null) return;
+      const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+      x0 = null;
+      if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.4) go(i + (dx < 0 ? 1 : -1));
+    }, { passive: true });
+    if (keys) {
+      const onKey = (e) => {
+        if (!el.isConnected) { document.removeEventListener("keydown", onKey); return; }
+        if (/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "")) return;
+        if (e.key === "ArrowLeft") { e.preventDefault(); go(i - 1); }
+        if (e.key === "ArrowRight") { e.preventDefault(); go(i + 1); }
+      };
+      document.addEventListener("keydown", onKey);
+    }
+    show();
+    return { go, index: () => i, redraw: show };
+  }
+  /** The pages full screen (question paper, answer key). Escape or ✕ closes. */
+  function viewer(files, start = 0, title = "") {
+    $$(".viewer").forEach((v) => v.remove());
+    const v = document.createElement("div");
+    v.className = "viewer";
+    v.setAttribute("role", "dialog");
+    v.setAttribute("aria-modal", "true");
+    v.setAttribute("aria-label", title || "Pages");
+    v.innerHTML = `<header><b>${esc(title)}</b><button class="btn quiet x" aria-label="Close">${icon("x")}</button></header><div class="viewer-body"></div>`;
+    const before = document.activeElement;
+    const close = () => { v.remove(); document.removeEventListener("keydown", onKey); if (before && before.focus) before.focus(); };
+    const onKey = (e) => { if (e.key === "Escape") close(); };
+    document.addEventListener("keydown", onKey);
+    $(".x", v).onclick = close;
+    document.body.appendChild(v);
+    pager($(".viewer-body", v), files, { start });
+    $(".x", v).focus();
+    return v;
+  }
+
   // ---------- charts ----------
   const NS = "http://www.w3.org/2000/svg";
   const chart = {
@@ -321,6 +550,7 @@
   // ---------- frame and routing ----------
   const FB = {
     $, $$, esc, api, act, toast, tip, untip, tips, drawer, closeDrawer, chart, redmark, icon, col, tcol, n, tint, dt, plural, initials, greet, redpen, steps, KINDS,
+    pager, viewer, softRefresh, soft: false, busy: null, liveCounts: null,
     SUBJECTS, subjectName, BOARDS, views: {}, me: null, role: null,
     /** Header of the current view. */
     head(title, sub = "", acts = "") {
@@ -374,6 +604,9 @@
       view.innerHTML = `<div class="sheet empty"><h3>That didn't open</h3><p>${esc(e.message)}</p><button class="btn" onclick="location.reload()">Try again</button></div>`;
     }
     if (document.activeElement === document.body) $("#title").focus({ preventScroll: true });
+    LIVE.pending = false;
+    pill(false);
+    liveDot(LIVE.stamp ? "on" : "off");
   }
 
   function noRole() {
@@ -410,6 +643,8 @@
     const r = e.target.closest("[data-role]");
     if (r && r.closest("#roles")) {
       FB.role = r.dataset.role;
+      LIVE.stamp = null;
+      LIVE.quick = true;
       store.set(FB.role, ROLE_KEY);
       location.hash = "#/today";
       route();
@@ -447,6 +682,7 @@
     FB.role = roles.includes(saved) ? saved : roles[0];
     window.addEventListener("hashchange", route);
     await route();
+    liveLoop();
   }
   document.addEventListener("DOMContentLoaded", start);
 })();

@@ -143,6 +143,13 @@
     for (const h of (k.dash && k.dash.checking) || []) {
       html += `<div class="notice" style="margin-top:12px"><p>The teacher is still looking at the <b>${esc(subjectName(h.subject))}</b> test of ${esc(dt(h.date, { day: "numeric", month: "short" }))}. You'll get the marks and the checked copy when they send them.</p></div>`;
     }
+    // Question papers sent on WhatsApp ("Check a test") whose answer pages haven't come yet.
+    const waitingPapers = P.papers_waiting || [];
+    if (waitingPapers.length) {
+      html += `<section class="sheet" style="margin-top:12px"><header><h2>Question papers you sent</h2><span class="side-note">waiting for the answer pages</span></header>
+        <div class="people">${waitingPapers.map((w) => `<button data-wpaper="${esc(w.paper_id)}"><span class="roll" style="font-size:12px;line-height:1.1;text-align:center">${esc(dt(w.created_at, { day: "numeric" }))}<br>${esc(dt(w.created_at, { month: "short" }))}</span>
+          <span><b>${esc(subjectName(w.subject))}</b><br><small class="muted">${plural(w.question_pages, "file")}${w.key_pages ? " + answer key" : ""} · ${w.read ? "read" : "being read"} · scan the answer pages with the link on WhatsApp</small></span><span class="faint">See it</span></button>`).join("")}</div></section>`;
+    }
     if (chk) {
       const o = chk;
       if (o.plan) {
@@ -417,11 +424,27 @@
           <span class="m${m.awarded === m.max ? " full" : ""}">${m.awarded}/${m.max}</span></div>`).join("")}</div></section>
         ${r.presentation_tip ? `<div class="notice"><p><b>Presentation:</b> ${esc(r.presentation_tip)}</p></div>` : ""}
         ${r.practice.length ? `<section class="sheet"><header><h2>Practice for this week</h2></header><ol style="margin:0;padding-left:20px">${r.practice.map((q) => `<li style="margin-bottom:6px">${esc(q)}</li>`).join("")}</ol></section>` : ""}`;
+    // The question paper and answer key the parent sent, to look at beside the marks.
+    if (r.paper_files && (r.paper_files.question.length || r.paper_files.key.length)) {
+      const f = r.paper_files;
+      const tiles = (list, w) => list.map((x, i) => `<button data-pf="${w}" data-i="${i}">${x.kind === "image" && x.url ? `<img src="${esc(x.url)}" alt="" loading="lazy">` : `<span class="ft"><span class="pg-ext">${x.kind === "pdf" ? "PDF" : x.kind === "word" ? "DOCX" : "–"}</span></span>`}<small>${w === "q" ? "Paper" : "Key"} ${i + 1}</small></button>`).join("");
+      $(".body", d).insertAdjacentHTML("beforeend", `<section class="sheet"><header><h2>The paper you sent</h2><span class="side-note">tap to open</span></header><div class="files">${tiles(f.question, "q")}${tiles(f.key, "k")}</div></section>`);
+      d.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-pf]");
+        if (b) FB.viewer(b.dataset.pf === "q" ? f.question : f.key, Number(b.dataset.i), `${subjectName(r.subject)} · ${b.dataset.pf === "q" ? "question paper" : "answer key"}`);
+      });
+    }
   }
 
   function bind(view, kids) {
     view.onclick = async (e) => {
       const t = e.target;
+      const wp = t.closest("[data-wpaper]");
+      if (wp) {
+        const f = await act("p_paper_files", { paper_id: wp.dataset.wpaper });
+        if (f) FB.viewer([...f.question, ...f.key], 0, "The paper you sent");
+        return;
+      }
       const kidBtn = t.closest("[data-kid]");
       if (kidBtn) { childIdx = Number(kidBtn.dataset.kid); return parentToday(view); }
       if (t.closest("[data-kid-add], #kid-add")) {
@@ -496,15 +519,9 @@
         if (r) { toast(`Asked to link to ${r.label}. We'll check with the class and confirm.`); parentToday(view); }
       }
     };
-    // Tests being checked: refresh every 20 seconds until they're marked.
-    const own = [...(P.own_children || []), ...(P.class_checks || [])];
-    clearInterval(bind.t);
-    if (own.some((o) => o.uploads.some((u) => !["done", "needs_teacher", "photo_rejected", "cancelled"].includes(u.status)))) {
-      bind.t = setInterval(() => { if (!document.hidden && !document.querySelector(".drawer") && location.hash.startsWith("#/today")) parentToday(view); }, 20000);
-    }
+    // Tests being checked come in by themselves (app.js, live updates).
     void kids;
   }
-  window.addEventListener("hashchange", () => clearInterval(bind.t));
 
   FB.views.parent = {
     short: "Parent",
@@ -513,6 +530,8 @@
     nav: [{ id: "today", label: "My child", icon: "child" }, { id: "settings", label: "Settings", icon: "settings" }],
     tabs: [{ id: "today", label: "My child", icon: "child" }, { id: "settings", label: "Settings", icon: "settings" }],
     routes: { today: parentToday, settings: simpleSettings },
+    // Pages that follow tests and marks as they come in (app.js, live updates).
+    live: ["today"],
   };
 
   // ---------- Principals and Heads of Department ----------

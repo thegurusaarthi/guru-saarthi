@@ -33,6 +33,8 @@ export interface Paper {
   check_rules?: { on: string[]; custom: string[] } | null;
   /** A parent's own paper (they check their child's test themselves); teacher_id is then empty. */
   parent_id?: string | null;
+  /** When the teacher's next message about this test's checked copies is due (one message, not one per copy). */
+  digest_due_at?: string | null;
 }
 
 export interface Copy {
@@ -68,6 +70,9 @@ export interface Copy {
   /** "teacher": a class test whose reports wait for the teacher's "Send to parents". */
   report_hold?: string | null;
   report_released_at?: string | null;
+  /** When the teacher was told on WhatsApp that this copy is checked. */
+  teacher_told_at?: string | null;
+  updated_at?: string;
 }
 
 export interface Correction {
@@ -185,6 +190,13 @@ export interface Repo {
   getCopy(id: string): Promise<Copy | null>;
   /** Copies of a class test waiting for the teacher's "Send to parents". */
   heldCopies(paperId: string): Promise<Copy[]>;
+  /** Every copy of a paper (without the readings), oldest first. */
+  copiesOfPaper(paperId: string): Promise<Copy[]>;
+  /**
+   * Marks the paper's checked copies the teacher hasn't been told about as told, and returns them. One statement, so
+   * two messages about the same copies can't go out.
+   */
+  claimUntold(paperId: string, at: string): Promise<Copy[]>;
   updateCopy(id: string, patch: Partial<Copy>): Promise<void>;
   latestCopyForStudent(studentId: string): Promise<Copy | null>;
 

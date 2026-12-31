@@ -94,6 +94,8 @@ Deno.serve(async (req) => {
       send: (m) => s.sender.send(m),
       template: s.templates.held,
       now: new Date(),
+      siteUrl: s.siteUrl,
+      siteLink: s.siteLink,
     });
     return Response.json({ reminded: sent });
   }
@@ -101,12 +103,14 @@ Deno.serve(async (req) => {
   const { data: jobs, error } = await s.db.rpc("claim_jobs", { n: BATCH });
   if (error) return new Response(error.message, { status: 500 });
 
-  const results = [];
-  for (const job of jobs ?? []) {
+  // The claimed jobs run side by side: they mostly wait on the checker, so a run ends sooner and a class's copies
+  // come back faster, with the same work per run.
+  type Job = { id: number; kind: string; payload: Record<string, unknown>; attempts: number };
+  const results = await Promise.all(((jobs ?? []) as Job[]).map(async (job) => {
     try {
       await runJob(job.kind, job.payload, s);
       await s.db.from("jobs").update({ status: "done", updated_at: new Date().toISOString() }).eq("id", job.id);
-      results.push({ id: job.id, ok: true });
+      return { id: job.id, ok: true };
     } catch (e) {
       const failed = job.attempts >= MAX_ATTEMPTS;
       await s.db.from("jobs").update({
@@ -115,8 +119,8 @@ Deno.serve(async (req) => {
         run_after: new Date(Date.now() + 60_000 * job.attempts).toISOString(),
         updated_at: new Date().toISOString(),
       }).eq("id", job.id);
-      results.push({ id: job.id, ok: false, error: String(e) });
+      return { id: job.id, ok: false, error: String(e) };
     }
-  }
+  }));
   return Response.json({ ran: results.length, results });
 });

@@ -3,6 +3,7 @@
 import { hashToken, newToken } from "./accounts.ts";
 import { checkCopyLimit } from "./conversation.ts";
 import { t } from "./i18n.ts";
+import { dashLink } from "./teacher_notice.ts";
 import type { JobDeps } from "./jobs.ts";
 import { readPages, type ScanSession, sortPages } from "./scan.ts";
 import { monthStartIST, parentUploads, TESTS_ADDON } from "./billing.ts";
@@ -187,6 +188,10 @@ export async function jobScanSort(sessionId: string, final: boolean, deps: JobDe
       lines.push(t(lang, "scan_missing", { rolls }));
     }
     lines.push(t(lang, "scan_check", { link }));
+    // The marks come in on the dashboard as the copies are checked.
+    lines.push(
+      t(lang, "scan_watch", { link: await dashLink(deps, contact.id, `/papers/${session.paper_id}/results`) }),
+    );
   }
   if (blocked.length) {
     lines.push(t(lang, "scan_over_limit", { rolls: blocked.map((b) => b.roll).join(", ") }));

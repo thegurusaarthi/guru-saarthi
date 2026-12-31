@@ -1,7 +1,7 @@
 // Supabase implementation of ParentStore (parents' own children, papers, link and plan requests).
 
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
-import type { ChildDetails, LinkRequest, OwnChild, ParentStore, UploadRow } from "./parent_api.ts";
+import type { ChildDetails, LinkRequest, OwnChild, ParentStore, UploadRow, WaitingPaper } from "./parent_api.ts";
 import type { Board, Subject } from "./types.ts";
 
 function must<T>(r: { data: T; error: { message: string } | null }): T {
@@ -87,6 +87,36 @@ export class SupabaseParents implements ParentStore {
       max_total: r.max_total,
       created_at: r.created_at,
     }));
+  }
+  async papersWaiting(parentId: string, sinceIso: string) {
+    const rows = must(
+      await this.db.from("papers").select(
+        "id, subject, subject_name, created_at, question_image_paths, key_image_paths, scheme, copies(id, status)",
+      ).eq("parent_id", parentId).gte("created_at", sinceIso).order("created_at", { ascending: false }).limit(20),
+    ) as unknown as {
+      id: string;
+      subject: string | null;
+      subject_name: string | null;
+      created_at: string;
+      question_image_paths: string[];
+      key_image_paths: string[];
+      scheme: unknown[] | null;
+      copies: { id: string; status: string }[] | null;
+    }[];
+    return rows.filter((r) => !(r.copies ?? []).some((c) => c.status !== "cancelled") && r.question_image_paths.length)
+      .map((r): WaitingPaper => ({
+        paper_id: r.id,
+        subject: r.subject_name ?? r.subject,
+        created_at: r.created_at,
+        question_pages: r.question_image_paths.length,
+        key_pages: r.key_image_paths.length,
+        read: Boolean(r.scheme?.length),
+      }));
+  }
+  async pulse(parentId: string) {
+    const { data, error } = await this.db.rpc("parent_pulse", { p_parent: parentId });
+    if (error) throw new Error(`parent_pulse: ${error.message}`);
+    return { stamp: String((data as { stamp?: string } | null)?.stamp ?? "") };
   }
   async classByCode(code: string) {
     // A tuition batch's own code first: the request then names the batch.

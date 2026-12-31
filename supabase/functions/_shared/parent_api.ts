@@ -11,6 +11,8 @@ import type { Accounts } from "./accounts.ts";
 import { monthStartIST, PARENT_UPLOADS, parentUploads, PLANS, TESTS_ADDON } from "./billing.ts";
 import { hashPassword } from "./passwords.ts";
 import type { Repo } from "./repo.ts";
+import type { Pulse } from "./live.ts";
+import { filesWithLinks } from "./paper_files.ts";
 import type { ScanStore } from "./scan_api.ts";
 import { type Board, BOARDS, type Subject, SUBJECTS } from "./types.ts";
 import {
@@ -43,6 +45,17 @@ export interface OwnChild {
   board: Board | null;
   track: "school" | "degree";
   details: ChildDetails | null;
+}
+
+/** A question paper the parent sent (WhatsApp "Check a test") whose answer pages haven't come yet. */
+export interface WaitingPaper {
+  paper_id: string;
+  subject: string | null;
+  created_at: string;
+  question_pages: number;
+  key_pages: number;
+  /** The marking scheme has been read from it. */
+  read: boolean;
 }
 
 export interface UploadRow {
@@ -92,6 +105,10 @@ export interface ParentStore {
   ): Promise<{ id: string }>;
   /** Copies on the parent's own papers since a date, newest first. */
   uploads(parentId: string, sinceIso: string): Promise<UploadRow[]>;
+  /** The parent's own question papers since a date that have no copy yet (answers not scanned), newest first. */
+  papersWaiting(parentId: string, sinceIso: string): Promise<WaitingPaper[]>;
+  /** Fingerprint of everything the parent's dashboard shows (live.ts). */
+  pulse(parentId: string): Promise<Pulse>;
   /** A class or school division by the code on its join link. */
   classByCode(
     code: string,
@@ -303,6 +320,8 @@ export async function ownSide(contactId: string, d: ParentDeps) {
   return {
     own_children: children,
     class_checks: classChecks,
+    // Question papers sent on WhatsApp ("Check a test") whose answer pages haven't been scanned yet.
+    papers_waiting: await d.parents.papersWaiting(parent.id, new Date(d.now.getTime() - 30 * 864e5).toISOString()),
     limits: PARENT_UPLOADS,
     addon: { rupees: TESTS_ADDON.paise / 100, tests: TESTS_ADDON.tests },
   };
@@ -507,8 +526,18 @@ export async function copyDetail(contactId: string, b: Record<string, unknown>, 
     : !pages.length && copy.drive_file_id && d.fileLink
     ? await d.fileLink(copy.drive_file_id, copy.drive_name ?? "copy.pdf")
     : null;
+  // The parent's own test: the question paper and answer key they sent, to look at beside the marks.
+  const sent = own && paper ? [...paper.question_image_paths, ...paper.key_image_paths] : [];
+  const sentUrls = sent.length ? await d.scans.viewUrls(sent, 1800) : [];
+  const nq = own && paper ? paper.question_image_paths.length : 0;
   return {
     subject: copy.subject_name ?? copy.subject ?? paper?.subject_name ?? paper?.subject ?? null,
+    paper_files: own && paper
+      ? {
+        question: filesWithLinks(paper.question_image_paths, sentUrls.slice(0, nq)),
+        key: filesWithLinks(paper.key_image_paths, sentUrls.slice(nq)),
+      }
+      : null,
     status: copy.status,
     total: copy.total,
     max_total: copy.max_total,

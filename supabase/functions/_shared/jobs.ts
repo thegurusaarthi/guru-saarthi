@@ -35,7 +35,8 @@ import { expandDocs } from "./doc_pages.ts";
 import { type CheckedDeps, checkedLink, ensureChecked, hasPens } from "./checked_store.ts";
 import type { PaymentGateway } from "./payments.ts";
 import type { MediaStore, Repo } from "./repo.ts";
-import { teacherSummary, writeReport } from "./report.ts";
+import { writeReport } from "./report.ts";
+import { dashLink, noteCopyChecked, sendDigest } from "./teacher_notice.ts";
 import { type Lang, type OutMsg, type SchemeItem, SUBJECTS } from "./types.ts";
 import type { PlanCode, TeacherAddon } from "./billing.ts";
 import type { ScanStore } from "./scan_api.ts";
@@ -92,6 +93,8 @@ export interface JobDeps {
   email?: (to: string, subject: string, html: string) => Promise<void>;
   /** Links in emails: website and Supabase functions base. */
   siteUrl?: string;
+  /** A link to a page of the person's dashboard, e.g. "/check/<copy id>" (teacher_notice.ts). */
+  siteLink?: (contactId: string, route: string) => Promise<string>;
   apiBase?: string;
   /** Business WhatsApp number, for class join links in messages. */
   businessNumber?: string;
@@ -179,8 +182,11 @@ export async function runJob(kind: string, payload: Record<string, unknown>, dep
     case "draft_scheme": {
       // A safety net queued by "Check a test": read the paper only if nobody asked for it since.
       if (payload.if_missing && (await deps.repo.getPaper(payload.paper_id as string))?.scheme?.length) return;
-      return await jobDraftScheme(payload.paper_id as string, deps);
+      return await jobDraftScheme(payload.paper_id as string, deps, Boolean(payload.force));
     }
+    // One message to the teacher about a test's checked copies (teacher_notice.ts).
+    case "teacher_digest":
+      return await sendDigest(payload.paper_id as string, deps);
     case "mark_copy":
       return await jobMarkCopy(payload.copy_id as string, Number(payload.waits ?? 0), deps, {
         fromBatch: Boolean(payload.from_batch),
@@ -312,10 +318,13 @@ const planName = (lang: Lang, code: string | null) =>
 
 // ---------- scheme ----------
 
-async function jobDraftScheme(paperId: string, deps: JobDeps) {
+async function jobDraftScheme(paperId: string, deps: JobDeps, force = false) {
   const { repo, media, ai, sender } = deps;
   const paper = await repo.getPaper(paperId);
   if (!paper) return;
+  // Questions and marks the teacher approved (and perhaps changed) are never replaced by a background read. The
+  // website's "Read the paper again" clears the approval first; force: the teacher added a key and said "done".
+  if (paper.scheme_approved && !force) return;
   const drafted = await draftScheme(
     ai,
     await loadPages(media, paper.question_image_paths),
@@ -347,19 +356,23 @@ async function jobDraftScheme(paperId: string, deps: JobDeps) {
       return;
     }
   }
-  const total = drafted.items.reduce((s, i) => s + i.max, 0);
-  const lines = drafted.items.slice(0, 25).map((i) =>
-    `${i.q} (${i.max}) ${i.type}${i.exact ? ", exact wording" : ""}: ${i.points.join("; ").slice(0, 90)}`
-  );
+  // A short summary with a link to the questions and marks on the dashboard, where every one can be changed.
+  const { lang } = await waOf(repo, teacher.contact_id);
+  const total = Math.round(drafted.items.reduce((s, i) => s + i.max, 0) * 2) / 2;
+  const marks = drafted.items.map((i) => `Q${i.q.replace(/^q\.?\s*/i, "")} ${i.max}`).join(" · ");
+  const subject = paper.subject_name ??
+    ((paper.subject ?? drafted.subject) ? subjectName(lang, (paper.subject ?? drafted.subject)!) : t(lang, "the_test"));
   await sender.send({
     kind: "buttons",
     to: wa,
-    body:
-      `${drafted.title || "Paper"} · ${drafted.board ?? ""} Std ${drafted.standard ?? ""} ${
-        drafted.subject ?? ""
-      } · ${total} marks\n\n${lines.join("\n")}`.slice(0, 860) +
-      "\n\nAnswers in the student's own words get full marks when the idea is right. To need exact wording for a question (definitions), send *exact 3*.",
-    buttons: [{ id: `scheme_ok:${paperId}`, title: "Approve ✅" }],
+    body: t(lang, "scheme_read", {
+      subject,
+      n: drafted.items.length,
+      total,
+      marks: marks.length > 300 ? `${marks.slice(0, 297)}…` : marks,
+      link: await dashLink(deps, teacher.contact_id, `/papers/${paperId}/scheme`),
+    }),
+    buttons: [{ id: `scheme_ok:${paperId}`, title: t(lang, "btn_approve") }],
   });
 }
 
@@ -513,22 +526,9 @@ async function jobMarkCopy(
   if (classTest) await repo.updateCopy(copyId, { report_hold: "teacher" });
   if (deps.checked && (copy.priority === "instant" || taste)) await repo.enqueue("checked_copy", { copy_id: copyId });
 
-  if (copy.source === "teacher" && student) {
-    await sender.send({ kind: "text", to: uploader.wa, body: teacherSummary(student.roll_no, out.result) });
-  }
   if (classTest && paper) {
-    // The first copy of a test that waits: tell the teacher how parents get the reports.
-    const held = await repo.heldCopies(paper.id);
-    if (held.length === 1 && copy.source === "teacher") {
-      await sender.send({
-        kind: "buttons",
-        to: uploader.wa,
-        body: t(uploader.lang, "held_first", {
-          subject: paper.subject_name ?? (paper.subject ? subjectName(uploader.lang, paper.subject) : ""),
-        }),
-        buttons: [{ id: `release:${paper.id}`, title: t(uploader.lang, "btn_send_parents") }],
-      });
-    }
+    // The teacher hears once per test (not once per copy), with a link to any copy that needs their check.
+    await noteCopyChecked(paper.id, deps);
     return;
   }
   // Parents' own tests and mini-tests go straight out, with flagged answers marked as uncertain in the report.

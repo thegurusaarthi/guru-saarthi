@@ -88,6 +88,8 @@ export class MemTrials implements TrialStore {
       result: c.result,
       page_paths: c.page_paths,
       created_at: c.created_at ?? this.now().toISOString(),
+      report_hold: c.report_hold ?? null,
+      checked_at: c.checked_at ?? null,
     }));
   }
   async sessions(tid: string, _limit = 20, cls?: { division_id?: string | null; batch_id?: string | null }) {
@@ -95,6 +97,48 @@ export class MemTrials implements TrialStore {
       s.teacher_id === tid &&
       (cls?.division_id ? s.division_id === cls.division_id : !cls?.batch_id || s.batch_id === cls.batch_id)
     );
+  }
+  async scanCounts(sessionIds: string[]) {
+    const out = new Map<string, { pages: number; copies: number }>();
+    for (const id of sessionIds) {
+      const rows = this.scans.pageRows.get(id) ?? [];
+      out.set(id, {
+        pages: rows.filter((p) => p.uploaded && !p.removed && !p.not_page).length,
+        copies: new Set(rows.filter((p) => p.copy_id && !p.removed).map((p) => p.copy_id)).size,
+      });
+    }
+    return out;
+  }
+  async classPulse(tid: string, divisionId: string | null, batchId: string | null) {
+    const cls = { division_id: divisionId, batch_id: batchId };
+    const papers = await this.papers(tid, 30, cls);
+    const ids = new Set(papers.map((p) => p.id));
+    const copies = [...this.repo.copies.values()].filter((c) => c.paper_id && ids.has(c.paper_id));
+    const sessions = await this.sessions(tid, 20, cls);
+    const pages = sessions.flatMap((x) => this.scans.pageRows.get(x.id) ?? []);
+    const roll = new Set((await this.students(tid, divisionId, batchId)).map((x) => x.id));
+    const stamp = shortHash(JSON.stringify([
+      papers.map((p) => [
+        p.id,
+        p.scheme,
+        p.scheme_approved,
+        p.question_image_paths.length,
+        p.key_image_paths.length,
+        p.subject,
+        p.subject_name,
+      ]),
+      copies.map((c) => [c.id, c.status, c.total, c.report_hold ?? null, c.checked_at ?? null]),
+      sessions.map((x) => [x.id, x.status]),
+      pages.map((x) => [x.seq, x.uploaded, x.removed, x.copy_id, x.student_id]),
+      roll.size,
+      this.repo.links.filter((l) => roll.has(l.student_id)).length,
+    ]));
+    return {
+      stamp,
+      to_confirm: copies.filter((c) => c.status === "needs_teacher").length,
+      checking: copies.filter((c) => ["received", "queued", "reading", "marking", "batch_wait"].includes(c.status))
+        .length,
+    };
   }
   async copyCount(tid: string) {
     const ids = new Set((await this.papers(tid)).map((p) => p.id));
@@ -168,4 +212,11 @@ export class MemTrials implements TrialStore {
     const p = c ? [...this.repo.parents.values()].find((p) => p.contact_id === c.id) : null;
     return p && c ? { parent_id: p.id, contact_id: c.id, name: c.name ?? null } : null;
   }
+}
+
+/** A short fingerprint, like the database's md5, so pages can send it back. */
+function shortHash(s: string): string {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return `${(h >>> 0).toString(16)}${s.length.toString(16)}`;
 }

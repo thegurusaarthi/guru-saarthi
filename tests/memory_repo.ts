@@ -356,7 +356,28 @@ export class MemoryRepo implements Repo {
     return c ? structuredClone(c) : null;
   }
   async updateCopy(cid: string, patch: Partial<Copy>) {
-    Object.assign(this.copies.get(cid)!, structuredClone(patch));
+    Object.assign(this.copies.get(cid)!, structuredClone(patch), { updated_at: this.copyClock() });
+  }
+  /** When copies were last changed: a test can set the clock; otherwise a time that moves on with every change. */
+  clock: (() => Date) | null = null;
+  private ticks = 0;
+  private copyClock() {
+    return (this.clock ? this.clock() : new Date(Date.UTC(2027, 0, 1) + ++this.ticks * 1000)).toISOString();
+  }
+  async copiesOfPaper(paperId: string) {
+    return [...this.copies.values()].filter((c) => c.paper_id === paperId).sort((a, b) => a.created - b.created)
+      .map((c) => structuredClone(c));
+  }
+  async claimUntold(paperId: string, at: string) {
+    const out = [];
+    for (const c of this.copies.values()) {
+      if (c.paper_id !== paperId || c.teacher_told_at || !c.result || !["done", "needs_teacher"].includes(c.status)) {
+        continue;
+      }
+      c.teacher_told_at = at;
+      out.push(structuredClone(c));
+    }
+    return out;
   }
   async latestCopyForStudent(studentId: string) {
     const all = [...this.copies.values()].filter((c) => c.student_id === studentId).sort((a, b) =>

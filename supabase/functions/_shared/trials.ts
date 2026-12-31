@@ -18,6 +18,8 @@ import { AdminError } from "./admin_auth.ts";
 import type { Copy, Paper, Repo } from "./repo.ts";
 import { SCAN_LINK_DAYS, type ScanStore } from "./scan_api.ts";
 import type { ScanSession } from "./scan.ts";
+import type { Pulse } from "./live.ts";
+import { filesWithLinks } from "./paper_files.ts";
 import { type Board, BOARDS, type MarkingResult, type Subject, SUBJECTS } from "./types.ts";
 import { dayIST, teacherIsPro } from "./billing.ts";
 import { LESSON_LOOKBACK_DAYS, lessonForClass, type OutlineFn, testedTopics } from "./lessonplan.ts";
@@ -39,6 +41,19 @@ export const MAX_PAPER_PAGES = 12;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Ids of papers, copies and scans: UUIDs in the database (looser here so tests can use short ids). */
 const ROW_ID = /^[0-9a-z_-]{1,64}$/i;
+
+/** Files a question paper or answer key can be uploaded as on the website: photos, a PDF or a Word file. */
+const PAPER_FILES = new Set(["jpg", "png", "pdf", "docx"]);
+/** The file kinds the page asked to upload, e.g. ["jpg", "pdf"]; null when it sent counts only (older pages). */
+function paperFiles(v: unknown, max: number): string[] | null {
+  if (!Array.isArray(v)) return null;
+  const list = v.map((x) => String(x).toLowerCase().replace(/^jpeg$/, "jpg"));
+  if (list.length > max || list.some((x) => !PAPER_FILES.has(x))) {
+    throw new ClassError(400, `Up to ${max} files: photos, PDF or Word (.docx).`);
+  }
+  return list;
+}
+const numeric = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
 
 export type TrialKind = "class" | "school" | "parent";
 export const TRIAL_KINDS: TrialKind[] = ["class", "school", "parent"];
@@ -106,6 +121,10 @@ export interface TrialStore {
   papers(teacherId: string, limit: number, cls?: ClassScope): Promise<PaperRow[]>;
   copies(paperId: string): Promise<CopyRow[]>;
   sessions(teacherId: string, limit: number, cls?: ClassScope): Promise<ScanSession[]>;
+  /** Pages of scans, counted for the Scans list: all captured, uploaded, removed and placed in a copy. */
+  scanCounts(sessionIds: string[]): Promise<Map<string, { pages: number; copies: number }>>;
+  /** Fingerprint of everything the class's dashboard shows (live.ts), with the counts beside the menu. */
+  classPulse(teacherId: string, divisionId: string | null, batchId: string | null): Promise<Pulse>;
   copyCount(teacherId: string): Promise<number>;
   /** Gives the Complete plan to every family the trial covers that doesn't have it yet; returns how many. */
   cover(trialId: string): Promise<number>;
@@ -595,6 +614,8 @@ function paperView(p: PaperRow, copies: CopyRow[]) {
         .length,
       held_check: copies.filter((c) => c.report_hold === "teacher" && (c.status !== "done" || c.result?.needs_teacher))
         .length,
+      // The first copy waiting for a check: "Check now" opens it, and the page goes on to the next.
+      first_check: copies.find((c) => c.result?.needs_teacher && c.status !== "cancelled")?.id ?? null,
     },
   };
 }
@@ -685,14 +706,21 @@ export async function classActionFor(
         students: students.map((s) => ({ id: s.id, roll: s.roll_no, name: s.display_name }))
           .sort((a, b) => a.roll.localeCompare(b.roll, undefined, { numeric: true })),
         papers: views,
-        scans: sessions.map((s) => ({
-          id: s.id,
-          paper_id: s.paper_id,
-          label: s.label,
-          status: s.status,
-          created_at: s.created_at,
-          open: s.status === "open" && new Date(s.expires_at) > d.now,
-        })),
+        scans: await (async () => {
+          // Pages and copies of the last few days' scans, so a scan in progress shows its pages coming in.
+          const recent = sessions.filter((s) => d.now.getTime() - new Date(s.created_at).getTime() < 3 * 864e5);
+          const counts = await trials.scanCounts(recent.map((s) => s.id));
+          return sessions.map((s) => ({
+            id: s.id,
+            paper_id: s.paper_id,
+            label: s.label,
+            status: s.status,
+            created_at: s.created_at,
+            open: s.status === "open" && new Date(s.expires_at) > d.now,
+            pages: counts.get(s.id)?.pages ?? null,
+            copies: counts.get(s.id)?.copies ?? null,
+          }));
+        })(),
       };
     }
 
@@ -744,8 +772,10 @@ export async function classActionFor(
     }
 
     case "paper_new": {
-      const q = Math.round(Number(b.question_pages));
-      const k = Math.round(Number(b.key_pages) || 0);
+      const qFiles = paperFiles(b.question_files, MAX_PAPER_PAGES);
+      const kFiles = paperFiles(b.key_files, MAX_PAPER_PAGES);
+      const q = qFiles ? qFiles.length : Math.round(Number(b.question_pages));
+      const k = kFiles ? kFiles.length : Math.round(Number(b.key_pages) || 0);
       if (!(q >= 1 && q <= MAX_PAPER_PAGES) || !(k >= 0 && k <= MAX_PAPER_PAGES)) {
         throw new ClassError(400, `Add 1 to ${MAX_PAPER_PAGES} pages of the question paper.`);
       }
@@ -768,8 +798,8 @@ export async function classActionFor(
         batch_id: t.batch_id ?? null,
       });
       const base = `t/${t.teacher_id}/web/${paper.id}`;
-      const qPaths = Array.from({ length: q }, (_, i) => `${base}/q${i + 1}.jpg`);
-      const kPaths = Array.from({ length: k }, (_, i) => `${base}/k${i + 1}.jpg`);
+      const qPaths = Array.from({ length: q }, (_, i) => `${base}/q${i + 1}.${qFiles?.[i] ?? "jpg"}`);
+      const kPaths = Array.from({ length: k }, (_, i) => `${base}/k${i + 1}.${kFiles?.[i] ?? "jpg"}`);
       await repo.updatePaper(paper.id, { question_image_paths: qPaths, key_image_paths: kPaths });
       const urls = await scans.uploadUrls([...qPaths, ...kPaths]);
       return { paper_id: paper.id, question_urls: urls.slice(0, q), key_urls: urls.slice(q) };
@@ -791,6 +821,48 @@ export async function classActionFor(
       }
       await repo.deletePaper(p.id);
       return { ok: true };
+    }
+
+    // The question paper and answer key as they were sent (photos, PDF or Word), for the paper's page.
+    case "paper_files": {
+      const p = await ownPaper(t, b.paper_id, d);
+      const all = [...p.question_image_paths, ...p.key_image_paths];
+      const urls = all.length ? await scans.viewUrls(all, 1800) : [];
+      const n = p.question_image_paths.length;
+      return {
+        question: filesWithLinks(p.question_image_paths, urls.slice(0, n)),
+        key: filesWithLinks(p.key_image_paths, urls.slice(n)),
+      };
+    }
+
+    // An answer key added later on the website: upload links first, then key_save with the paths that uploaded.
+    case "key_add": {
+      const p = await ownPaper(t, b.paper_id, d);
+      const files = paperFiles(b.files, MAX_PAPER_PAGES) ?? [];
+      if (!files.length) throw new ClassError(400, "Choose the photos, PDF or Word file of the answer key.");
+      if (files.length + p.key_image_paths.length > MAX_PAPER_PAGES) {
+        throw new ClassError(400, `An answer key can have up to ${MAX_PAPER_PAGES} files.`);
+      }
+      const at = d.now.getTime().toString(36);
+      const paths = files.map((ext, i) => `t/${t.teacher_id}/web/${p.id}/k${at}-${i + 1}.${ext}`);
+      return { paths, urls: await scans.uploadUrls(paths) };
+    }
+    case "key_save": {
+      const p = await ownPaper(t, b.paper_id, d);
+      const mine = `t/${t.teacher_id}/web/${p.id}/k`;
+      const paths = (Array.isArray(b.paths) ? b.paths : []).map(String)
+        .filter((x) => x.startsWith(mine) && !p.key_image_paths.includes(x) && PAPER_FILES.has(x.split(".").pop()!));
+      if (!paths.length) throw new ClassError(400, "Upload the answer key again.");
+      const key = [...p.key_image_paths, ...paths].slice(0, MAX_PAPER_PAGES);
+      // The marks for each question are read again with the key, unless the teacher has approved them (then only
+      // when they ask: their own changes would be replaced).
+      const again = !p.scheme_approved || b.read_again === true;
+      await repo.updatePaper(p.id, {
+        key_image_paths: key,
+        ...(again ? { scheme: null, scheme_approved: false } : {}),
+      });
+      if (again) await repo.enqueue("draft_scheme", { paper_id: p.id, teacher_contact_id: t.contact_id });
+      return { key_pages: key.length, reading: again };
     }
 
     case "scheme_save": {
@@ -949,6 +1021,91 @@ export async function classActionFor(
         pages: copy.page_paths.length ? await scans.viewUrls(copy.page_paths, 1800) : [],
         pens: pensFor(copy.reading_a, copy.result),
         checked,
+      };
+    }
+
+    // One copy to check on the website (the link in the teacher's WhatsApp message): the answer pages with the
+    // red-pen marks, every question's marks and what Flairbary read, the questions and expected answers, and the
+    // other copies of the test that wait for a check.
+    case "copy_view": {
+      const { copy, paper } = await ownCopy(t, b.copy_id, d);
+      if (!subjectAllowed(t.subjects, paper.subject, paper.subject_name ?? null)) {
+        throw new ClassError(404, "No such copy.");
+      }
+      const [copies, students] = await Promise.all([
+        trials.copies(paper.id),
+        trials.students(t.teacher_id, paper.division_id ?? t.division_id, paper.batch_id ?? t.batch_id),
+      ]);
+      const who = new Map(students.map((s) => [s.id, s]));
+      const me = copy.student_id ? who.get(copy.student_id) ?? await repo.getStudentById(copy.student_id) : null;
+      const rollOf = (c: { student_id: string | null }) =>
+        (c.student_id ? who.get(c.student_id)?.roll_no : null) ?? "?";
+      const list = copies.filter((c) => c.status !== "cancelled")
+        .map((c) => ({
+          id: c.id,
+          roll: c.id === copy.id && me ? me.roll_no : rollOf(c),
+          check: Boolean(c.result?.needs_teacher),
+        }))
+        .sort((x, y) => numeric(x.roll, y.roll));
+      const pens = pensFor(copy.reading_a, copy.result);
+      let checked: string | null = null;
+      if (copy.checked_at && d.checkedLink) {
+        try {
+          checked = await d.checkedLink(copy.id);
+        } catch (e) {
+          console.error("checked copy for teacher", copy.id, e);
+        }
+      }
+      const held = copies.filter((c) => c.report_hold === "teacher");
+      const read = new Map((copy.reading_a ?? []).map((r) => [r.q.toLowerCase().replace(/^q\.?\s*/, ""), r]));
+      return {
+        paper: {
+          id: paper.id,
+          subject: paper.subject_name ?? paper.subject,
+          created_at: (paper as Partial<PaperRow>).created_at ?? null,
+          scheme_total: paper.scheme ? schemeTotal(paper.scheme) : null,
+          scheme: (paper.scheme ?? []).map((x) => ({
+            q: x.q,
+            max: x.max,
+            type: x.type,
+            question: x.question ?? null,
+            answer: x.answer ?? null,
+            points: x.points.slice(0, 10),
+          })),
+          // Class tests: reports ready to go with "Send to parents", and those still waiting for a check.
+          to_send: held.filter((c) => c.status === "done" && !c.result?.needs_teacher).length,
+          held: held.length,
+        },
+        copy: {
+          id: copy.id,
+          roll: me?.roll_no ?? "?",
+          name: me?.display_name ?? null,
+          student_id: copy.student_id,
+          status: copy.status,
+          total: copy.total,
+          max_total: copy.max_total,
+          to_confirm: Boolean(copy.result?.needs_teacher),
+          held: copy.report_hold === "teacher",
+          created_at: copy.created_at ?? null,
+          weakest_topic: copy.result?.weakest_topic ?? null,
+          marks: (copy.result?.marks ?? []).map((m) => ({
+            q: m.q,
+            awarded: m.awarded,
+            max: m.max,
+            lost: m.lost,
+            good: m.good,
+            flagged: m.needs_teacher,
+            why: m.reason_for_flag ?? null,
+            steps: m.steps ?? null,
+            kind: m.kind ?? null,
+            counted: m.counted !== false,
+            read: read.get(m.q.toLowerCase().replace(/^q\.?\s*/, ""))?.text ?? null,
+          })),
+        },
+        pages: copy.page_paths.length ? await scans.viewUrls(copy.page_paths, 3600) : [],
+        pens,
+        checked,
+        copies: list,
       };
     }
 

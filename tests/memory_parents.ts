@@ -6,6 +6,7 @@ import type {
   OwnChild,
   ParentStore,
   UploadRow,
+  WaitingPaper,
 } from "../supabase/functions/_shared/parent_api.ts";
 import type { Board, Subject } from "../supabase/functions/_shared/types.ts";
 import type { MemoryRepo } from "./memory_repo.ts";
@@ -61,6 +62,40 @@ export class MemoryParents implements ParentStore {
     const p = await this.repo.createPaper(null as unknown as string, { ...f, parent_id: parentId });
     return { id: p.id };
   }
+  async papersWaiting(parentId: string, sinceIso: string) {
+    return [...this.repo.papers.values()].filter((p) => {
+      const at = (p as { created_at?: string }).created_at ?? this.now().toISOString();
+      return p.parent_id === parentId && at >= sinceIso && p.question_image_paths.length &&
+        ![...this.repo.copies.values()].some((c) => c.paper_id === p.id && c.status !== "cancelled");
+    }).map((p): WaitingPaper => ({
+      paper_id: p.id,
+      subject: p.subject_name ?? p.subject,
+      created_at: (p as { created_at?: string }).created_at ?? this.now().toISOString(),
+      question_pages: p.question_image_paths.length,
+      key_pages: p.key_image_paths.length,
+      read: Boolean(p.scheme?.length),
+    }));
+  }
+  async pulse(parentId: string) {
+    const kids = new Set([
+      ...this.repo.links.filter((l) => l.parent_id === parentId).map((l) => l.student_id),
+      ...[...this.repo.students.values()].filter((s) => (s as unknown as { parent_id?: string }).parent_id === parentId)
+        .map((s) => s.id),
+    ]);
+    const papers = [...this.repo.papers.values()].filter((p) => p.parent_id === parentId);
+    const ids = new Set(papers.map((p) => p.id));
+    const copies = [...this.repo.copies.values()].filter((c) =>
+      (c.student_id && kids.has(c.student_id)) || (c.paper_id && ids.has(c.paper_id))
+    );
+    return {
+      stamp: shortHash(JSON.stringify([
+        papers.map((p) => [p.id, p.question_image_paths.length, p.key_image_paths.length, Boolean(p.scheme)]),
+        copies.map((c) => [c.id, c.status, c.total, c.report_hold ?? null]),
+        kids.size,
+        [...this.plans.entries()].filter(([k]) => k.startsWith(`${parentId}:`)),
+      ])),
+    };
+  }
   async uploads(parentId: string, sinceIso: string) {
     return [...this.repo.copies.values()].filter((c) => {
       const p = c.paper_id ? this.repo.papers.get(c.paper_id) : null;
@@ -100,4 +135,11 @@ export class MemoryParents implements ParentStore {
     return this.planRequests.filter((r) => r.parent_id === parentId && !r.handled)
       .map(({ student_id, plan }) => ({ student_id, plan }));
   }
+}
+
+/** A short fingerprint, like the database's md5, so pages can send it back. */
+function shortHash(s: string): string {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return `${(h >>> 0).toString(16)}${s.length.toString(16)}`;
 }

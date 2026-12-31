@@ -4,6 +4,8 @@
 // paper's marking scheme are the only AI work, exactly as on the trial class page.
 
 import { OFF, on } from "./live_values.ts";
+import { type Pulse, waitForChange } from "./live.ts";
+import { filesWithLinks } from "./paper_files.ts";
 import { BLOCKED_TEXT, type ProfileDeleter } from "./profile_delete.ts";
 import { verifyPassword } from "./passwords.ts";
 import type { MakePractice, PracticeBank } from "./practice_papers.ts";
@@ -90,6 +92,10 @@ export interface AccountDeps extends TrialDeps {
 const VIEW_ONLY_ACTIONS = new Set([
   "me",
   "signout",
+  "pulse",
+  "copy_view",
+  "paper_files",
+  "p_paper_files",
   "p_home",
   "p_copy",
   "i_home",
@@ -114,6 +120,10 @@ const VIEW_ONLY_ACTIONS = new Set([
 /** Class-page actions a signed-in teacher can use (the same as the trial class page). */
 const CLASS_ACTIONS = new Set([
   "info",
+  "copy_view",
+  "paper_files",
+  "key_add",
+  "key_save",
   "students_save",
   "parents",
   "students_remove",
@@ -190,6 +200,9 @@ export async function accountAction(action: string, b: Record<string, unknown>, 
   switch (action) {
     case "me":
       return await me(contactId, d);
+    // Live dashboards: has anything on the page changed? (live.ts)
+    case "pulse":
+      return await pulseFor(contactId, b, d);
     case "signout":
       await signOut(d.users, token, b.everywhere === true, contactId);
       return { ok: true };
@@ -264,6 +277,20 @@ export async function accountAction(action: string, b: Record<string, unknown>, 
       return await uploadReady(contactId, b, pd(d));
     case "p_copy":
       return await copyDetail(contactId, b, pd(d));
+    // A question paper the parent sent ("Check a test"), with its answer key: to look at on the website.
+    case "p_paper_files": {
+      const parent = await d.repo.getParentByContact(contactId);
+      const id = String(b.paper_id ?? "");
+      const paper = parent && /^[\w-]{1,64}$/.test(id) ? await d.repo.getPaper(id) : null;
+      if (!parent || !paper || paper.parent_id !== parent.id) throw new AuthError(404, "No such paper.");
+      const all = [...paper.question_image_paths, ...paper.key_image_paths];
+      const urls = all.length ? await d.scans.viewUrls(all, 1800) : [];
+      const n = paper.question_image_paths.length;
+      return {
+        question: filesWithLinks(paper.question_image_paths, urls.slice(0, n)),
+        key: filesWithLinks(paper.key_image_paths, urls.slice(n)),
+      };
+    }
     case "p_link_request":
       return await linkRequest(contactId, b, pd(d));
     case "p_plan_request":
@@ -365,6 +392,34 @@ export async function accountAction(action: string, b: Record<string, unknown>, 
     }
   }
   throw new AuthError(400, "unknown action");
+}
+
+/**
+ * Live dashboards (live.ts): waits up to `wait` seconds for anything on the person's page to change from the
+ * fingerprint `since`, then answers with the new one. A teacher's class is the one they're working on (their batch
+ * or division, the class owner's for a tuition class's staff); a parent's page covers all their children.
+ */
+async function pulseFor(contactId: string, b: Record<string, unknown>, d: AccountDeps): Promise<Pulse> {
+  const since = String(b.since ?? "").slice(0, 200);
+  const wait = Number(b.wait) || 0;
+  if (b.role === "parent") {
+    const parent = await d.repo.getParentByContact(contactId);
+    if (!parent) return { stamp: "" };
+    return await waitForChange(() => d.parents.pulse(parent.id), since, wait);
+  }
+  if (b.role === "teacher") {
+    const teacher = await d.repo.getTeacherByContact(contactId);
+    if (!teacher) return { stamp: "" };
+    const school = Boolean(teacher.institution_id);
+    const division = school ? teacher.current_division_id ?? null : null;
+    const batch = school ? null : teacher.current_batch_id ?? null;
+    return await waitForChange(
+      () => d.trials.classPulse(teacher.class_owner_id ?? teacher.id, division, batch),
+      since,
+      wait,
+    );
+  }
+  return { stamp: "" };
 }
 
 const pd = (d: AccountDeps) => ({
@@ -698,6 +753,16 @@ async function teacherHome(_teacher: Teacher, ctx: ClassCtx, d: AccountDeps) {
   const topicLoss = new Map<string, { got: number; max: number; questions: Set<string> }>();
   let toConfirm = 0;
   let checking = 0;
+  // Copies with answers waiting for the teacher's check, newest test first: each opens on its own page.
+  const toCheck: {
+    copy_id: string;
+    paper_id: string;
+    roll: string;
+    name: string | null;
+    subject: string | null;
+    date: string;
+    questions: string[];
+  }[] = [];
   let latest: Record<string, unknown> | null = null;
   const paperRows = [];
   // Every marked copy of the class's students: for the weekly average and each student's trend.
@@ -706,6 +771,18 @@ async function teacherHome(_teacher: Teacher, ctx: ClassCtx, d: AccountDeps) {
     const copies = (await d.trials.copies(p.id)).filter((c) => c.status !== "cancelled");
     toConfirm += copies.filter((c) => c.result?.needs_teacher).length;
     checking += copies.filter((c) => CHECKING.has(c.status)).length;
+    for (const c of copies.filter((x) => x.result?.needs_teacher)) {
+      const s = c.student_id ? who.get(c.student_id) : undefined;
+      toCheck.push({
+        copy_id: c.id,
+        paper_id: p.id,
+        roll: s?.roll_no ?? "?",
+        name: s?.display_name ?? null,
+        subject: p.subject_name ?? p.subject,
+        date: p.created_at,
+        questions: (c.result?.marks ?? []).filter((m) => m.needs_teacher).map((m) => m.q),
+      });
+    }
     const marked = copies.filter((c) => c.total !== null && c.max_total);
     for (const c of marked) {
       if (c.student_id && who.has(c.student_id)) {
@@ -814,6 +891,13 @@ async function teacherHome(_teacher: Teacher, ctx: ClassCtx, d: AccountDeps) {
     latest,
     topics,
     to_confirm: toConfirm,
+    // Newest test first (papers come newest first), roll order within a test.
+    to_check: (() => {
+      const order = new Map(recent.map((p, i) => [p.id, i]));
+      return toCheck.sort((a, b) =>
+        (order.get(a.paper_id)! - order.get(b.paper_id)!) || a.roll.localeCompare(b.roll, undefined, { numeric: true })
+      ).slice(0, 8);
+    })(),
     checking,
     tests: tests.slice(0, 5),
   };

@@ -37,6 +37,17 @@
   });
 
   function stopPoll() { if (T.poll) { clearInterval(T.poll); T.poll = null; } }
+  // Live updates: the count beside Papers follows the copies waiting for a check, on any page; and the page isn't
+  // drawn again while the questions are being edited.
+  FB.liveCounts = (r) => {
+    if (FB.role !== "teacher" || r.to_confirm == null) return;
+    // Opened straight from a WhatsApp link: the count comes from here until Today is opened.
+    if (!T.home) T.home = { to_confirm: null };
+    if (T.home.to_confirm === r.to_confirm) return;
+    T.home.to_confirm = r.to_confirm;
+    FB.refreshNav();
+  };
+  FB.busy = () => Boolean(T.dirty);
   window.addEventListener("hashchange", stopPoll);
 
   async function loadInfo() { T.info = await api("info"); return T.info; }
@@ -64,7 +75,7 @@
     }
     const p = info.papers.find((x) => x.id === paperId) || info.papers[0];
     if (!p) return stop("Add the question paper first, so copies can be marked.", "#/papers/new");
-    if (!p.scheme_approved && !confirm("The marks for each question aren't approved yet. Scan anyway? Copies will wait until you approve them.")) {
+    if (p.scheme && !p.scheme_approved && !confirm("The questions and marks aren't approved yet. Scan anyway? Copies are checked with them as Flairbary read them; if you change a mark later, the copies can be checked again in one tap.")) {
       if (win) win.close();
       return;
     }
@@ -124,7 +135,7 @@
     const ledger = `<div class="ledger">
       <div><div class="v">${n(p.copies_used)}<small> / ${n(p.copies_allowed)}</small></div><div class="k">copies this month${(c.batches || []).length > 1 ? ", all your classes" : ""}${p.kind === "free" ? ", checked within 24 hours" : ""}</div>
         <div class="meter${usedPct >= 100 ? " full" : usedPct >= 80 ? " warn" : ""}"><i style="width:${Math.min(100, usedPct)}%"></i></div></div>
-      <div class="${h.to_confirm ? "red" : ""}"><a href="#/papers"><div class="v">${h.to_confirm}</div><div class="k">${h.to_confirm === 1 ? "answer waits" : "answers wait"} for your check</div></a></div>
+      <div class="${h.to_confirm ? "red" : ""}"><a href="${h.to_check && h.to_check.length ? `#/check/${esc(h.to_check[0].copy_id)}` : "#/papers"}"><div class="v">${h.to_confirm}</div><div class="k">${h.to_confirm === 1 ? "copy waits" : "copies wait"} for your check</div></a></div>
       <div><div class="v">${h.checking}</div><div class="k">${h.checking === 1 ? "copy is" : "copies are"} being checked now</div></div>
       ${h.roster
         ? `<div class="${h.needs_help.length ? "red" : ""}"><a href="#/students/low"><div class="v">${h.needs_help.length}<small> / ${h.roster}</small></div><div class="k">students below 35% on their last test</div></a></div>`
@@ -148,13 +159,21 @@
       ? `<div class="people">${h.tests.map((x) => `<a href="#/planner"><span class="roll" style="font-size:12px;line-height:1.1;text-align:center">${esc(dt(x.test_on, { day: "numeric" }))}<br>${esc(dt(x.test_on, { month: "short" }))}</span><span><b>${esc(subjectName(x.subject_key))}</b>${x.standard ? ` <small class="muted">· Std ${esc(x.standard)}</small>` : ""}<br><small class="muted">${esc((x.chapters || []).join(", ") || "Chapters not added")}</small></span><span class="faint">${esc(dt(x.test_on, { weekday: "short" }))}</span></a>`).join("")}</div>`
       : `<p class="muted">No test logged. Logging the next test lets Flairbary send parents the right practice questions before it.</p><a class="btn ghost small" href="#/planner">Log a test</a>`;
 
-    view.innerHTML = `${track}${pulse}${ledger}
+    // Copies with answers Flairbary wasn't sure about: each opens with the answer page beside its marks.
+    const qs = (list) => list.map((q) => `Q${String(q).replace(/^q\.?\s*/i, "")}`).join(", ");
+    const waitBox = h.to_check && h.to_check.length
+      ? `<section class="sheet attn" style="margin-bottom:18px"><header><h2>Waiting for your check</h2><span class="side-note">answers Flairbary wasn't sure about</span></header>
+          <div class="waitlist">${h.to_check.map((x) => `<a href="#/check/${esc(x.copy_id)}"><span class="roll">${esc(x.roll)}</span>
+            <span><b>${esc(x.name || `Roll ${x.roll}`)}</b><br><small class="muted">${esc(subjectName(x.subject))} test${x.date ? ` of ${esc(dt(x.date))}` : ""} · ${esc(qs(x.questions))}</small></span><span class="btn small">Check</span></a>`).join("")}</div>
+          ${h.to_confirm > h.to_check.length ? `<p class="muted" style="margin:10px 0 0">${plural(h.to_confirm - h.to_check.length, "more copy", "more copies")} after these: each check opens the next.</p>` : ""}</section>`
+      : "";
+    view.innerHTML = `${track}${waitBox}${pulse}${ledger}
       <div class="grid g-2"><section class="sheet"><header><h2>Class average by week</h2><span class="side-note">last 4 months</span></header>${trendBox}</section>
         <section class="sheet"><header><h2>Where marks were lost</h2><span class="side-note">score by topic</span></header>${topicBox}</section></div>
       <div class="grid g-2e" style="margin-top:18px"><section class="sheet"><header><h2>Students who need help</h2><span class="side-note">below 35% on the last test</span></header>${help}</section>
         <section class="sheet"><header><h2>Tests coming up</h2></header>${tests}</section></div>`;
 
-    if (L) chart.strip($("#strip"), L.dots, { avg: L.average_pct, onPick: (d) => d.student_id && studentDrawer(d.student_id) });
+    if (L) chart.strip($("#strip"), L.dots, { avg: L.average_pct, animate: !FB.soft, onPick: (d) => d.student_id && studentDrawer(d.student_id) });
     if (pro() && $("#trend")) {
       chart.line($("#trend"), h.trend.map((w) => ({ label: dt(w.week), y: w.average_pct, tip: `<b>${w.average_pct}%</b> week of ${esc(dt(w.week))}<br><span>${plural(w.copies, "copy", "copies")}</span>` })));
     }
@@ -186,7 +205,7 @@
     const sel = id === "new" ? null : info.papers.find((p) => p.id === id) || (id ? null : info.papers[0]);
     const list = `<div class="plist" aria-label="Question papers">${info.papers.map((p) => `<button data-paper="${p.id}" aria-current="${sel && sel.id === p.id}">
         <b>${esc(subjectName(p.subject))}</b><span class="line2"><small>${esc(dt(p.created_at, { day: "numeric", month: "short", year: "numeric" }))}</small>${statusChip(p)}</span></button>`).join("")}
-      <button data-paper="new" aria-current="${id === "new" || !info.papers.length}"><b>${icon("plus", ' style="width:16px;height:16px;vertical-align:-3px"')} New paper</b><small>Upload photos of a question paper</small></button></div>`;
+      <button data-paper="new" aria-current="${id === "new" || !info.papers.length}"><b>${icon("plus", ' style="width:16px;height:16px;vertical-align:-3px"')} New paper</b><small>Photos, a PDF or a Word file</small></button></div>`;
     view.innerHTML = info.papers.length ? `<div class="split">${list}<div id="pane"></div></div>` : `<div id="pane"></div>`;
     (view.querySelector(".plist") || document.createElement("div")).addEventListener("click", (e) => {
       const b = e.target.closest("[data-paper]");
@@ -194,16 +213,8 @@
     });
     const pane = $("#pane");
     if (!sel) return newPaper(pane, info);
+    // The page follows papers, pages, keys, scans and marks as they come in (app.js, live updates).
     await paperPane(pane, sel, tab, info);
-    if (info.papers.some((p) => !p.scheme || p.copies.checking)) {
-      T.poll = setInterval(async () => {
-        // Not while a drawer is open or the teacher has unsaved changes to the questions.
-        if (document.hidden || document.querySelector(".drawer") || T.dirty) return;
-        const before = JSON.stringify(T.info.papers.map((p) => [p.id, p.scheme_total, p.copies]));
-        const fresh = await api("info").catch(() => null);
-        if (fresh && JSON.stringify(fresh.papers.map((p) => [p.id, p.scheme_total, p.copies])) !== before) papers(view, params);
-      }, 15000);
-    }
   }
   function statusChip(p) {
     if (!p.scheme) return `<span class="chip">Reading…</span>`;
@@ -222,8 +233,8 @@
       <div class="form" style="max-width:620px">
         <div class="row2"><label class="field">Subject<select id="np-subject">${opts}<option value="other">Another subject…</option></select></label>
           <label class="field" id="np-other-w" hidden>Subject name<input id="np-other" maxlength="40" placeholder="Economics"></label></div>
-        <div class="drop-zone"><label class="field">Question paper photos <small>1 to 12 pages, in order</small><input id="np-q" type="file" accept="image/*" multiple></label></div>
-        <div class="drop-zone"><label class="field">Answer key or model answers <small>optional; marking follows them closely</small><input id="np-k" type="file" accept="image/*" multiple></label></div>
+        <div class="drop-zone"><label class="field">Question paper <small>photos (1 to 12, in order), or a PDF or Word file</small><input id="np-q" type="file" accept="${PAPER_ACCEPT}" multiple></label></div>
+        <div class="drop-zone"><label class="field">Answer key or model answers <small>optional; photos, a PDF or a Word file. Marking follows it closely</small><input id="np-k" type="file" accept="${PAPER_ACCEPT}" multiple></label></div>
         <div class="progress" id="np-bar" hidden><i></i></div>
         <div><button class="btn" id="np-go">${icon("upload")}Upload the paper</button></div>
       </div></section>`;
@@ -231,8 +242,10 @@
     $("#np-go").addEventListener("click", async (e) => {
       const q = [...$("#np-q").files];
       const k = [...$("#np-k").files];
-      if (!q.length) return toast("Choose the photos of the question paper.", true);
-      if (q.length > 12 || k.length > 12) return toast("Up to 12 photos each.", true);
+      if (!q.length) return toast("Choose the question paper: photos, a PDF or a Word file.", true);
+      if (q.length > 12 || k.length > 12) return toast("Up to 12 files each.", true);
+      let qKinds, kKinds;
+      try { qKinds = q.map(kindOfFile); kKinds = k.map(kindOfFile); } catch (err) { return toast(err.message, true); }
       const v = $("#np-subject").value;
       const subject = v === "other" ? $("#np-other").value.trim() : v;
       if (!subject) return toast("Type the subject name.", true);
@@ -242,13 +255,8 @@
       bar.hidden = false;
       let r = null;
       try {
-        r = await api("paper_new", { subject, question_pages: q.length, key_pages: k.length });
-        const jobs = [...q.map((f, i) => [f, r.question_urls[i]]), ...k.map((f, i) => [f, r.key_urls[i]])];
-        let n = 0;
-        for (const [f, url] of jobs) {
-          await put(url, await shrink(f));
-          $("i", bar).style.width = `${Math.round((++n / jobs.length) * 100)}%`;
-        }
+        r = await api("paper_new", { subject, question_files: qKinds, key_files: kKinds });
+        await uploadAll([...q, ...k], [...qKinds, ...kKinds], [...r.question_urls, ...r.key_urls], bar);
         await api("paper_ready", { paper_id: r.paper_id });
         toast("Paper uploaded. Reading it now; this takes about a minute.");
         FB.go(`#/papers/${r.paper_id}/scheme`);
@@ -276,21 +284,47 @@
     g.drawImage(bmp, 0, 0, c.width, c.height);
     return await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.85));
   }
-  async function put(url, blob) {
-    const r = await fetch(url, { method: "PUT", headers: { "content-type": "image/jpeg", "x-upsert": "true" }, body: blob });
-    if (!r.ok) throw new Error("A photo didn't upload. Check your internet and try again.");
+  async function put(url, blob, type = "image/jpeg") {
+    const r = await fetch(url, { method: "PUT", headers: { "content-type": type, "x-upsert": "true" }, body: blob });
+    if (!r.ok) throw new Error("A file didn't upload. Check your internet and try again.");
+  }
+  // Question papers and answer keys: photos (made smaller here), PDFs and Word files, as sent on WhatsApp.
+  const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  const PAPER_ACCEPT = `image/*,application/pdf,.pdf,.docx,${DOCX}`;
+  function kindOfFile(f) {
+    const name = (f.name || "").toLowerCase();
+    if (f.type === "application/pdf" || name.endsWith(".pdf")) {
+      if (f.size > 15e6) throw new Error(`${f.name} is larger than 15 MB. Send a smaller PDF or photos.`);
+      return "pdf";
+    }
+    if (f.type === DOCX || name.endsWith(".docx")) {
+      if (f.size > 15e6) throw new Error(`${f.name} is larger than 15 MB.`);
+      return "docx";
+    }
+    if (name.endsWith(".doc")) throw new Error(`${f.name} is an old Word file. Save it as .docx or PDF, or send photos.`);
+    if ((f.type || "").startsWith("image/") || /\.(jpe?g|png|heic|webp)$/.test(name)) return "jpg";
+    throw new Error(`${f.name} can't be read. Use photos, a PDF or a Word (.docx) file.`);
+  }
+  async function uploadAll(files, kinds, urls, bar) {
+    let n = 0;
+    for (let i = 0; i < files.length; i++) {
+      const k = kinds[i];
+      if (k === "jpg") await put(urls[i], await shrink(files[i]));
+      else await put(urls[i], files[i], k === "pdf" ? "application/pdf" : DOCX);
+      if (bar) $("i", bar).style.width = `${Math.round((++n / files.length) * 100)}%`;
+    }
   }
 
   function paperPane(pane, p, tab, info) {
     const has = p.copies.all > 0;
     const t = tab || (!p.scheme_approved ? "scheme" : has ? "results" : "scan");
-    const tabs = [["results", "Results"], ["questions", "Question analysis"], ["scheme", "Questions and marks"], ["scan", "Scans"]];
+    const tabs = [["results", "Results"], ["questions", "Question analysis"], ["scheme", "Questions and marks"], ["paper", "Paper and key"], ["scan", "Scans"]];
     const scanBlocked = !info.students.length ? (school() ? "This division has no roll list yet." : "Add the roll list first.") : "";
     pane.innerHTML = `<div class="ph"><div class="grow"><h2>${esc(subjectName(p.subject))} test</h2>
-        <p class="muted" style="margin:4px 0 0">${esc(dt(p.created_at, { weekday: "short", day: "numeric", month: "short", year: "numeric" }))}${p.scheme_total ? ` · out of ${p.scheme_total} marks` : ""} · ${p.question_pages} page${p.question_pages === 1 ? "" : "s"}${p.key_pages ? ` + answer key` : ""}</p></div>
+        <p class="muted" style="margin:4px 0 0">${esc(dt(p.created_at, { weekday: "short", day: "numeric", month: "short", year: "numeric" }))}${p.scheme_total ? ` · out of ${p.scheme_total} marks` : ""} · <a href="#/papers/${p.id}/paper">${p.question_pages} ${p.question_pages === 1 ? "file" : "files"}${p.key_pages ? ` + answer key` : ""}</a></p></div>
         ${statusChip(p)}</div>
       ${!p.scheme ? `<div class="wait"><span class="spin"></span><span>Reading your question paper and working out the marks for each question. This takes about a minute; this page updates by itself.${Date.now() - new Date(p.created_at).getTime() > 6 * 60e3 ? ` Taking too long? <button class="btn quiet small" id="pp-reread">Read it again</button>` : ""}</span></div>` : ""}
-      ${p.copies.to_confirm ? `<div class="notice red"><p><b>${plural(p.copies.to_confirm, "copy", "copies")}</b> ${p.copies.to_confirm === 1 ? "has an answer" : "have answers"} Flairbary wasn't sure about. Check them so parents get the marks.</p><a class="btn small" href="#/papers/${p.id}/results">Check now</a></div>` : ""}
+      ${p.copies.to_confirm ? `<div class="notice red"><p><b>${plural(p.copies.to_confirm, "copy", "copies")}</b> ${p.copies.to_confirm === 1 ? "has an answer" : "have answers"} Flairbary wasn't sure about. Check them so parents get the marks.</p><a class="btn small" href="${p.copies.first_check ? `#/check/${p.copies.first_check}` : `#/papers/${p.id}/results`}">Check now</a></div>` : ""}
       ${p.copies.to_send ? `<div class="notice"><p><b>${plural(p.copies.to_send, "report")}</b> ${p.copies.to_send === 1 ? "is" : "are"} ready. Parents get the marks and the checked copy after you send them.${p.copies.held_check ? ` ${plural(p.copies.held_check, "copy", "copies")} still ${p.copies.held_check === 1 ? "needs" : "need"} your check and will wait.` : ""}</p><button class="btn small" id="pp-send">Send to parents</button></div>` : ""}
       <div class="tabs" role="tablist">${tabs.map(([k, v]) => `<button role="tab" aria-selected="${k === t}" data-tab="${k}">${v}${k === "questions" && !pro() ? ` ${icon("lock", ' style="width:13px;height:13px;vertical-align:-1px"')}` : ""}</button>`).join("")}</div>
       <div id="tabbody"></div>`;
@@ -320,6 +354,7 @@
     const body = $("#tabbody");
     if (t === "scheme") return schemeTab(body, p);
     if (t === "scan") return scanTab(body, p, info, scanBlocked);
+    if (t === "paper") return paperTab(body, p);
     if (t === "questions") return questionsTab(body, p);
     return resultsTab(body, p);
   }
@@ -381,7 +416,8 @@
     };
     const draw = () => {
       body.innerHTML = `${rulesLine()}<section class="sheet">
-        <p class="muted">Check what Flairbary read from the paper. Open a question to change its kind, marks, how it's marked, the answer or what earns the marks. Students answer in their own words wherever a question is marked by ideas.</p>
+        <p class="muted">Check what Flairbary read from the paper. Open a question to change its kind, marks, how it's marked, the answer or what earns the marks. Students answer in their own words wherever a question is marked by ideas.
+          <button type="button" class="btn quiet small" id="sc-paper" style="padding:0 4px;min-height:0">Open the question paper</button></p>
         <div class="qlist">${items.map(card).join("")}</div>
         <p style="margin:12px 0 0"><button class="btn ghost small" id="sc-add">${icon("plus")}Add a question</button></p>
         <div class="qsave"><span class="muted" id="sc-total">Out of <b class="num">${total()}</b> marks · ${plural(items.length, "question")}</span>
@@ -454,6 +490,10 @@
           if (q) toast(`Marking ${plural(q.queued, "copy", "copies")} again; new marks appear in a minute or two.`);
         }
         FB.go(`#/papers/${p.id}/${p.copies.all ? "results" : "scan"}`);
+      } else if (e.target.closest("#sc-paper")) {
+        // The paper beside the questions as read, full screen (the key's pages follow the paper's).
+        const f = await act("paper_files", { paper_id: p.id });
+        if (f) FB.viewer([...f.question, ...f.key], 0, `${subjectName(p.subject)} · question paper${f.key.length ? " and answer key" : ""}`);
       } else if (e.target.closest("#sc-re")) {
         if (!confirm("Read the question paper again? Your changes to the questions will be replaced.")) return;
         if (await act("paper_ready", { paper_id: p.id }, "Reading the paper again…")) FB.go(`#/papers/${p.id}/scheme`);
@@ -538,10 +578,14 @@
         ${blocked ? `<div class="notice"><p>${esc(blocked)} The scanner needs it to sort copies by roll number.</p>${school() ? "" : `<a class="btn small" href="#/students/add">Add students</a>`}</div>` : ""}
         <p style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn scan" data-scan="${p.id}"${blocked ? " disabled" : ""}>${icon("camera")}Open the scanner</button>
         <a class="btn ghost" href="/how-it-works.html" target="_blank" rel="noopener">How scanning works</a></p>
-        ${!p.scheme_approved && p.scheme ? `<p class="muted" style="font-size:14px">The marks per question aren't approved yet: copies you scan wait until you approve them.</p>` : ""}</section>
+        ${!p.scheme_approved && p.scheme ? `<p class="muted" style="font-size:14px">The questions and marks aren't approved yet. Copies are checked with them as Flairbary read them; if you change a mark later, the copies can be checked again in one tap.</p>` : ""}</section>
       <section class="sheet"><header><h2>Scans of this test</h2></header>${scans.length
-        ? `<div class="people">${scans.map((s) => `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line-2)">
-            <span><b>${esc(s.label)}</b><br><small class="muted">${esc(dt(s.created_at, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }))} · ${s.open ? "scanning" : s.status === "sorted" ? "sorted" : "sorting…"}</small></span>
+        ? `<div>${scans.map((s) => `<div class="scanrow">
+            <span><b>${esc(s.label)}</b><br><small class="muted">${esc(dt(s.created_at, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }))} · ${s.open
+              ? `<span class="spin"></span>scanning${s.pages ? ` · ${plural(s.pages, "page")} so far` : ""}`
+              : s.status === "sorted"
+              ? `sorted${s.copies != null ? ` into ${plural(s.copies, "copy", "copies")}` : ""}${s.pages ? ` from ${plural(s.pages, "page")}` : ""}`
+              : `<span class="spin"></span>sorting${s.pages ? ` ${plural(s.pages, "page")}` : ""}…`}</small></span>
             ${s.open ? "" : `<button class="btn ghost small" data-review="${s.id}">Check the sorting</button>`}</div>`).join("")}</div>`
         : `<p class="muted">No scans yet.</p>`}</section></div>`;
     body.addEventListener("click", async (e) => {
@@ -551,6 +595,61 @@
       const r = await act("review_link", { session_id: b.dataset.review });
       if (!r) { if (win) win.close(); return; }
       if (win) win.location.href = r.link; else location.href = r.link;
+    });
+  }
+
+  // ---------- the question paper and answer key, as they were sent (WhatsApp or here) ----------
+  async function paperTab(body, p) {
+    body.innerHTML = `<div class="loading"><span class="spin"></span>Opening the paper…</div>`;
+    const f = await api("paper_files", { paper_id: p.id });
+    const word = (x) => (x.kind === "pdf" ? "PDF file" : x.kind === "word" ? "Word file" : "");
+    const tiles = (list, what) => list.map((x, i) => `<button data-f="${what}" data-i="${i}" aria-label="${what === "q" ? "Question paper" : "Answer key"}, file ${i + 1}">
+        ${x.kind === "image" && x.url ? `<img src="${esc(x.url)}" alt="" loading="lazy">` : `<span class="ft"><span class="pg-ext">${x.kind === "pdf" ? "PDF" : x.kind === "word" ? "DOCX" : "–"}</span></span>`}
+        <small>${x.url ? (word(x) || `Page ${i + 1}`) : "No longer kept"}</small></button>`).join("");
+    body.innerHTML = `<div class="grid g-2">
+      <section class="sheet"><header><h2>Question paper</h2><span class="side-note">${plural(f.question.length, "file")} · tap one to open it</span></header>
+        ${f.question.length ? `<div class="files">${tiles(f.question, "q")}</div>` : `<p class="muted">No pages yet.</p>`}
+        ${!p.scheme ? `<p class="muted" style="margin:12px 0 0;font-size:14px">Flairbary is reading it; the questions and marks appear under <a href="#/papers/${p.id}/scheme">Questions and marks</a>.</p>` : ""}</section>
+      <section class="sheet"><header><h2>Answer key</h2><span class="side-note">${f.key.length ? plural(f.key.length, "file") : "optional"}</span></header>
+        ${f.key.length ? `<div class="files">${tiles(f.key, "k")}</div>` : `<p class="muted">No answer key. With one, marking follows your answers closely; it's kept with this paper only.</p>`}
+        <div class="drop-zone" style="margin-top:12px"><label class="field">${f.key.length ? "Add more pages to the key" : "Add the answer key"} <small>photos, or a PDF or Word file</small>
+          <input id="pk-files" type="file" accept="${PAPER_ACCEPT}" multiple></label></div>
+        <div class="progress" id="pk-bar" hidden><i></i></div>
+        <p style="margin:10px 0 0"><button class="btn small" id="pk-go" disabled>${icon("upload")}Upload the key</button></p></section></div>`;
+    body.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-f]");
+      if (!b) return;
+      const list = b.dataset.f === "q" ? f.question : f.key;
+      FB.viewer(list, Number(b.dataset.i), `${subjectName(p.subject)} · ${b.dataset.f === "q" ? "question paper" : "answer key"}`);
+    });
+    const input = $("#pk-files", body);
+    const go = $("#pk-go", body);
+    const bar = $("#pk-bar", body);
+    input.addEventListener("change", () => (go.disabled = !input.files.length));
+    go.addEventListener("click", async () => {
+      const files = [...input.files];
+      if (!files.length) return;
+      let kinds;
+      try { kinds = files.map(kindOfFile); } catch (err) { return toast(err.message, true); }
+      // Approved questions and marks stay unless the teacher wants the paper read again with the key.
+      const again = !p.scheme_approved || confirm("You've approved the questions and marks. Read the paper again with this key? Your changes to the questions would be replaced. (Cancel keeps them and only adds the key.)");
+      go.disabled = true;
+      bar.hidden = false;
+      const up = await act("key_add", { paper_id: p.id, files: kinds });
+      if (!up) { go.disabled = false; bar.hidden = true; return; }
+      try {
+        await uploadAll(files, kinds, up.urls, bar);
+      } catch (err) {
+        toast(err.message, true);
+        go.disabled = false;
+        bar.hidden = true;
+        return;
+      }
+      const r = await act("key_save", { paper_id: p.id, paths: up.paths, read_again: again });
+      if (!r) { go.disabled = false; return; }
+      input.value = "";
+      toast(r.reading ? "Answer key added. Reading the paper again with it; this takes about a minute." : "Answer key added.");
+      FB.go(`#/papers/${p.id}/${r.reading ? "scheme" : "paper"}`);
     });
   }
 
@@ -623,7 +722,14 @@
       th.setAttribute("aria-sort", state.dir === 1 ? "ascending" : "descending");
       draw();
     });
-    const open = (e) => { const tr = e.target.closest("tr[data-copy]"); if (tr) copyDrawer(p, r.rows.find((x) => x.id === tr.dataset.copy)); };
+    const open = (e) => {
+      const tr = e.target.closest("tr[data-copy]");
+      if (!tr) return;
+      const x = r.rows.find((y) => y.id === tr.dataset.copy);
+      // A copy waiting for a check opens with its answer pages beside the marks; the others in the drawer.
+      if (x && x.to_confirm) FB.go(`#/check/${x.id}`);
+      else if (x) copyDrawer(p, x);
+    };
     $("#rs-body").addEventListener("click", open);
     $("#rs-body").addEventListener("keydown", (e) => { if (e.key === "Enter") open(e); });
   }
@@ -635,6 +741,7 @@
         <div style="display:grid;gap:8px">${x.weakest_topic ? `<span class="chip mango">Needs practice: ${esc(x.weakest_topic)}</span>` : ""}${x.to_confirm ? `<span class="chip red">Waiting for your check</span>` : ""}</div></div>`
         : `<div class="wait">${esc(statusText(x.status))}</div>`}
       ${x.to_confirm ? `<div class="notice red"><p>Flairbary wasn't sure about the answers marked in red. Change a mark if it's wrong, or accept them all.</p><button class="btn small" data-ok>Marks are right</button></div>` : ""}
+      <p style="margin:0"><a class="btn ghost small" href="#/check/${esc(x.id)}">${icon("papers")}Open the copy with its pages</a></p>
       <section class="sheet"><header><h2>Marks</h2><span class="side-note">tap Change to fix a mark</span></header><div class="marks">${x.marks.map((m) => `<div class="mk${m.flagged ? " flag" : ""}">
         <span class="q">Q${esc(String(m.q).replace(/^q/i, ""))}</span>
         <div><p>${m.flagged && m.why ? `<b style="color:#b42323">${esc(m.why)}</b><br>` : ""}${m.lost ? esc(m.lost) : m.good ? esc(m.good) : ""}${m.kind && FB.KINDS[m.kind] ? `<span class="kind">${esc(FB.KINDS[m.kind])}</span>` : ""}</p>${FB.steps(m.steps)}
@@ -1424,6 +1531,190 @@
       ${why[1] ? `<p style="margin:6px 0 0"><a class="btn scan" href="${why[1]}" target="_blank" rel="noopener">${icon("wa")}Ask us to switch it on</a></p>` : ""}</section>`;
   }
 
+  // ---------- checking one copy (#/check/<copy>; the link in the teacher's WhatsApp message) ----------
+  // The answer pages on one side (one page at a time, swipe or arrows, red-pen marks where Flairbary knows the
+  // place), the answers it wasn't sure about on the other: the question, what the student wrote as Flairbary read
+  // it, the expected answer and the marks. Accept, or change a mark; then the next copy that needs a check opens.
+  T.ck = {};
+  async function checkView(view, params) {
+    const id = params[0];
+    if (!id) return FB.go("#/papers");
+    let v;
+    try {
+      v = await api("copy_view", { copy_id: id });
+    } catch (e) {
+      if (e.message === "signin") throw e;
+      FB.head("Check a copy", "");
+      view.innerHTML = `<div class="sheet empty"><h3>This copy didn't open</h3><p>${esc(e.message)}</p><p>If it belongs to another class, switch class first.</p><a class="btn" href="#/papers">Papers and results</a></div>`;
+      return;
+    }
+    const c = v.copy;
+    const p = v.paper;
+    const st = T.ck[id] = T.ck[id] || { page: null, focus: null };
+    const scheme = new Map(p.scheme.map((x) => [nqOf(x.q), x]));
+    const penOf = new Map(v.pens.map((x) => [nqOf(x.q), x]));
+    const flagged = c.marks.filter((m) => m.flagged);
+    const others = c.marks.filter((m) => !m.flagged);
+    const pos = v.copies.findIndex((x) => x.id === id);
+    const prev = pos > 0 ? v.copies[pos - 1] : null;
+    const next = pos >= 0 && pos < v.copies.length - 1 ? v.copies[pos + 1] : null;
+    const waiting = v.copies.filter((x) => x.check);
+    const nextWaiting = () => [...v.copies.slice(pos + 1), ...v.copies.slice(0, Math.max(0, pos))].find((x) => x.check && x.id !== id) || null;
+    const label = (q) => String(q).replace(/^q\.?\s*/i, "");
+    FB.head(`Roll ${c.roll}${c.name ? ` · ${c.name}` : ""}`,
+      `${esc(subjectName(p.subject))} test${p.created_at ? ` · ${esc(dt(p.created_at))}` : ""} · ${c.total != null ? `<b>${esc(c.total)}/${esc(c.max_total)}</b>` : esc(statusText(c.status))}${waiting.length ? ` · <span style="color:#b42323;font-weight:700">${plural(waiting.length, "copy", "copies")} to check</span>` : ""}`,
+      `<a class="btn ghost" href="#/papers/${esc(p.id)}/results">Result sheet</a>`);
+
+    const marksSet = (m) => {
+      const whole = m.max <= 6 ? Array.from({ length: Math.floor(m.max) + 1 }, (_, k) => k) : [0, m.max];
+      return `<div class="set" role="group" aria-label="Marks for Q${esc(label(m.q))}">${whole.map((x) => `<button type="button" class="mk-v" data-v="${x}" aria-pressed="${x === m.awarded}">${x}</button>`).join("")}
+        <input type="number" min="0" max="${m.max}" step="0.5" value="${m.awarded}" aria-label="Marks for Q${esc(label(m.q))}"> <span class="muted">of ${esc(m.max)}</span></div>`;
+    };
+    // The answer itself, cut out of the page (where Flairbary knows its place): beside the marks, on any screen.
+    const crop = (m) => {
+      const pen = penOf.get(nqOf(m.q));
+      const url = pen && v.pages[pen.page - 1];
+      if (!url) return "";
+      const [t, l, b, r] = pen.box;
+      const box = [Math.max(0, t - 30), Math.max(0, l - 25), Math.min(1000, b + 30), Math.min(1000, r + 25)];
+      return `<button type="button" class="ck-crop" data-show data-box="${box.join(",")}" aria-label="Q${esc(label(m.q))} on page ${pen.page}: show on the page"><img src="${esc(url)}" alt=""></button>`;
+    };
+    const edit = (m) => `${marksSet(m)}
+        <input type="text" class="reason" maxlength="200" placeholder="Why, if you change it (optional, helps Flairbary learn)" aria-label="Why the mark changed">
+        <div class="acts"><button type="button" class="btn small" data-save>Save Q${esc(label(m.q))}</button>${penOf.get(nqOf(m.q)) ? `<button type="button" class="btn quiet small" data-show>Show on the page</button>` : ""}</div>`;
+    const card = (m) => {
+      const s = scheme.get(nqOf(m.q)) || {};
+      return `<article class="ckq${m.flagged ? " flag" : ""}" data-q="${esc(m.q)}">
+        <header><span class="q">Q${esc(label(m.q))}</span>${m.flagged ? `<span class="chip red">Check</span>` : ""}${m.counted ? "" : `<span class="chip">not counted</span>`}<span class="m${m.awarded >= m.max ? " full" : ""}">${esc(m.awarded)}/${esc(m.max)}</span></header>
+        ${m.flagged && m.why ? `<p class="why">${esc(m.why)}</p>` : ""}
+        ${s.question ? `<p class="qtext">${esc(s.question)}</p>` : ""}
+        ${m.flagged ? crop(m) : ""}
+        <dl>${m.read ? `<dt>The answer</dt><dd class="read">${esc(m.read)}</dd>` : ""}
+          ${s.answer ? `<dt>Expected</dt><dd>${esc(s.answer)}</dd>` : ""}
+          ${s.points && s.points.length ? `<dt>Marks for</dt><dd>${esc(s.points.join("\n"))}</dd>` : ""}
+          ${m.lost ? `<dt>Marks lost</dt><dd>${esc(m.lost)}${m.kind && FB.KINDS[m.kind] ? ` <span class="kind">${esc(FB.KINDS[m.kind])}</span>` : ""}</dd>` : m.good ? `<dt>Done well</dt><dd>${esc(m.good)}</dd>` : ""}</dl>
+        ${FB.steps(m.steps)}
+        ${m.flagged ? edit(m) : `<details class="ck-edit"><summary>Change the marks</summary>${edit(m)}</details>`}</article>`;
+    };
+    const bar = c.to_confirm
+      ? `<span class="grow"><b>${plural(flagged.length, "answer")}</b> ${flagged.length === 1 ? "waits" : "wait"} for your check: accept the marks, or change one.</span><button class="btn" id="ck-ok">${icon("check")}Marks are right</button>`
+      : nextWaiting()
+      ? `<span class="grow">This copy is checked.</span><a class="btn" href="#/check/${esc(nextWaiting().id)}">Next copy to check · roll ${esc(nextWaiting().roll)}</a>`
+      : `<span class="grow">${waiting.length ? "" : "Every copy of this test is checked."}${p.to_send ? ` ${plural(p.to_send, "report")} ${p.to_send === 1 ? "is" : "are"} ready for parents.` : ""}</span>${p.to_send ? `<button class="btn" id="ck-send">Send to parents</button>` : `<a class="btn ghost" href="#/papers/${esc(p.id)}/results">Result sheet</a>`}`;
+    view.innerHTML = `<div class="ck-top">${prev ? `<a class="btn quiet small" href="#/check/${esc(prev.id)}">‹ Roll ${esc(prev.roll)}</a>` : `<span></span>`}
+        <span class="grow muted" style="text-align:center">Copy ${pos + 1} of ${v.copies.length}, in roll order</span>
+        ${next ? `<a class="btn quiet small" href="#/check/${esc(next.id)}">Roll ${esc(next.roll)} ›</a>` : `<span></span>`}</div>
+      <div class="ck-grid"><section class="sheet ck-pages"><header><h2>The answer pages</h2><span class="side-note">${plural(v.pages.length, "page")}</span></header>
+          ${v.pages.length ? `<div id="ck-pager"></div>` : `<p class="muted">The photos of this copy are no longer kept.</p>`}
+          ${v.checked ? `<p style="margin:12px 0 0"><a class="btn ghost small" href="${esc(v.checked)}" target="_blank" rel="noopener">${icon("papers")}The pen-checked copy (PDF)</a> <span class="muted">${c.held ? "what parents will get" : "what parents got"}</span></p>` : ""}</section>
+        <div class="ck-side">
+          <div class="ck-bar">${bar}</div>
+          ${flagged.length ? flagged.map(card).join("") : ""}
+          ${others.length ? (flagged.length ? `<details class="ck-more"><summary>The other answers (${others.length})</summary><div class="ck-side" style="margin-top:8px">${others.map(card).join("")}</div></details>` : others.map(card).join("")) : ""}
+          ${!c.marks.length ? `<div class="wait">${esc(statusText(c.status))}: the marks appear here when it's checked.</div>` : ""}
+        </div></div>`;
+    // Each cut-out shows just its answer: the photo is sized and moved so the box fills the frame.
+    $$(".ck-crop", view).forEach((b) => {
+      const [t, l, bt, r] = b.dataset.box.split(",").map(Number);
+      const fw = (r - l) / 1000, fh = (bt - t) / 1000;
+      const img = $("img", b);
+      img.style.width = `${100 / fw}%`;
+      img.style.left = `${-(l / 10) / fw}%`;
+      img.style.top = `${-(t / 10) / fh}%`;
+      // A tall answer is shown narrower rather than cut off: at most 420 pixels high.
+      const fit = () => {
+        if (!img.naturalWidth) return;
+        const ar = (img.naturalWidth * fw) / (img.naturalHeight * fh);
+        b.style.aspectRatio = String(ar);
+        b.style.maxWidth = `${Math.round(420 * ar)}px`;
+      };
+      if (img.complete) fit(); else img.addEventListener("load", fit);
+    });
+
+    // The pages, with the red pen where Flairbary knows the place of each answer.
+    let pg = null;
+    const pct = (x) => `${(x / 10).toFixed(2)}%`;
+    const drawPens = (i, fig) => {
+      for (const pen of v.pens.filter((x) => x.page === i + 1)) {
+        const [t, l, b, r] = pen.box;
+        if (pen.ok) fig.insertAdjacentHTML("beforeend", `<span class="rp-tick" style="top:${pct(t)};left:min(${pct(r)},92%)" title="Q${esc(label(pen.q))}: full marks">✓</span>`);
+        else {
+          const focus = st.focus && nqOf(pen.q) === nqOf(st.focus);
+          fig.insertAdjacentHTML("beforeend", `<span class="rp-ring${focus ? " focus" : ""}" style="top:${pct(t)};left:${pct(l)};width:${pct(r - l)};height:${pct(b - t)}" title="Q${esc(label(pen.q))}"></span>
+            <span class="rp-score" style="top:${pct(t)};left:min(${pct(r)},86%)">${esc(pen.awarded)}/${esc(pen.max)}</span>`);
+        }
+      }
+    };
+    if (v.pages.length) {
+      const firstFlag = flagged.map((m) => penOf.get(nqOf(m.q))).find(Boolean);
+      const start = st.page != null ? st.page : firstFlag ? firstFlag.page - 1 : 0;
+      if (!st.focus && flagged.length) st.focus = flagged[0].q;
+      pg = FB.pager($("#ck-pager", view), v.pages.map((url) => ({ url, kind: "image" })), {
+        start: Math.min(start, v.pages.length - 1),
+        draw: drawPens,
+        onChange: (i) => (st.page = i),
+      });
+    }
+
+    // After a copy is settled, the next one that needs a check opens.
+    const settled = () => {
+      const n = nextWaiting();
+      delete T.ck[id];
+      if (n) { toast(`Saved. Next copy to check: roll ${n.roll}`); FB.go(`#/check/${n.id}`); }
+      else { toast("Saved. Every copy of this test is checked."); FB.softRefresh(true); }
+    };
+    view.addEventListener("click", async (e) => {
+      const art = e.target.closest(".ckq");
+      const vbtn = e.target.closest(".mk-v");
+      if (vbtn && art) {
+        $$(".mk-v", art).forEach((b) => b.setAttribute("aria-pressed", String(b === vbtn)));
+        $("input[type=number]", art).value = vbtn.dataset.v;
+        return;
+      }
+      if (e.target.closest("[data-show]") && art) {
+        const pen = penOf.get(nqOf(art.dataset.q));
+        st.focus = art.dataset.q;
+        if (pen && pg) {
+          // The page with this answer, its ring standing out.
+          if (pg.index() !== pen.page - 1) pg.go(pen.page - 1);
+          else pg.redraw();
+          $("#ck-pager", view).scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+        return;
+      }
+      if (e.target.closest("[data-save]") && art) {
+        const m = c.marks.find((x) => x.q === art.dataset.q);
+        const mark = Number($("input[type=number]", art).value);
+        if (!Number.isFinite(mark) || mark < 0 || mark > m.max) return toast(`Enter marks from 0 to ${m.max}.`, true);
+        const btn = e.target.closest("[data-save]");
+        btn.disabled = true;
+        const r = await act("copy_fix", { copy_id: id, q: m.q, mark, reason: $(".reason", art).value }, mark === m.awarded ? "Kept" : "Mark saved");
+        btn.disabled = false;
+        if (!r) return;
+        // Saving clears the changed fields, so the page can be drawn again with the new marks.
+        $$("input", view).forEach((x) => { x.value = x.defaultValue; });
+        if (c.to_confirm && !r.to_confirm) return settled();
+        return FB.softRefresh(true);
+      }
+      if (e.target.closest("#ck-ok")) {
+        const b = e.target.closest("#ck-ok");
+        b.disabled = true;
+        if (await act("copy_ok", { copy_id: id }, c.held ? "Marks accepted" : "Marks accepted; the parent gets them now")) return settled();
+        b.disabled = false;
+      }
+      if (e.target.closest("#ck-send")) {
+        const b = e.target.closest("#ck-send");
+        b.disabled = true;
+        const r = await act("send_reports", { paper_id: p.id });
+        if (r) { toast(r.sent ? `Sent ${plural(r.sent, "report")} to parents` : "Nothing was ready to send"); FB.softRefresh(true); } else b.disabled = false;
+      }
+    });
+    view.addEventListener("input", (e) => {
+      const art = e.target.closest(".ckq");
+      if (art && e.target.type === "number") $$(".mk-v", art).forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.v) === Number(e.target.value))));
+    });
+  }
+
   FB.views.teacher = {
     short: "Teacher",
     ident: (me) => { const t = me.teacher; const sw = switcher(t); return `<b>${esc(t.institution ? t.institution.name : t.class_name)}</b>${sw || `<span>${esc([stdLabel(t), FB.BOARDS[t.board]].filter(Boolean).join(" · "))}</span>`}<span class="chip">${esc(t.plan.kind === "trial" ? "Free trial" : t.plan.kind === "institution" ? "School plan" : t.plan.name)}</span>`; },
@@ -1451,9 +1742,12 @@
       { id: "planner", label: "Planner", icon: "planner" },
     ],
     counts: () => (T.home && T.home.to_confirm ? { papers: T.home.to_confirm } : {}),
+    // Pages that follow papers, scans and marks as they come in (app.js, live updates).
+    live: ["today", "papers", "students", "check"],
     routes: {
       today,
       papers,
+      check: checkView,
       students,
       planner,
       papermaker: paperMakerView,

@@ -5,6 +5,7 @@ import { OFF, on } from "./live_values.ts";
 import { planHolder, tuitionAccess } from "./papermaker.ts";
 import { CORRECTED_REPORT_DELAY_S, correctedReportDue } from "./report_again.ts";
 import { releaseReports } from "./report_release.ts";
+import { dashLink } from "./teacher_notice.ts";
 import { readableUpload } from "./doc_pages.ts";
 import { chooseSubjects, seatState, type StaffStore } from "./staff.ts";
 import { AuthError } from "./user_auth.ts";
@@ -88,6 +89,8 @@ export interface EngineDeps {
   copyLink?: (copyId: string) => Promise<string>;
   /** A one-time link to set a password for the website ("login"). */
   loginLink?: (contactId: string) => Promise<{ link: string }>;
+  /** A link to a page of the person's dashboard, e.g. "/papers/<id>/results" (teacher_notice.ts). */
+  siteLink?: (contactId: string, route: string) => Promise<string>;
 }
 
 const SITE = "https://flairbary.in";
@@ -348,7 +351,10 @@ async function scanCommand(
     expires_at: new Date(now.getTime() + SCAN_LINK_DAYS * 864e5).toISOString(),
   });
   const link = `${deps.siteUrl ?? SITE}/scan.html#t=${token}&api=${encodeURIComponent(deps.apiBase ?? "")}`;
-  return [text(contact.wa_id, t(lang, forPaper ? "check_scan_link" : "scan_link", { label, link }))];
+  // The marks come in on the dashboard while the copies are being checked.
+  const dash = await dashLink(deps, contact.id, `/papers/${paper.id}/results`);
+  if (forPaper) return [text(contact.wa_id, t(lang, "check_scan_link", { label, link, dash }))];
+  return [text(contact.wa_id, `${t(lang, "scan_link", { label, link })}\n\n${t(lang, "scan_watch", { link: dash })}`)];
 }
 
 // ---------- "Check a test", step by step ----------
@@ -411,12 +417,14 @@ function paperSubject(lang: Lang, p: Paper): string {
 }
 
 /** "Science question paper received. More pages? Send them now. Then:" [Answer key] [Scan answers] */
-function paperNext(contact: Contact, p: Paper, pages: number): OutMsg {
+async function paperNext(contact: Contact, p: Paper, pages: number, deps: EngineDeps): Promise<OutMsg> {
   const lang = contact.ui_lang;
+  // The paper is on the dashboard at once: a teacher's opens on its own page; a parent's is on their home page.
+  const link = await dashLink(deps, contact.id, p.teacher_id ? `/papers/${p.id}/paper` : "/today");
   return {
     kind: "buttons",
     to: contact.wa_id,
-    body: t(lang, "check_paper_got", { subject: paperSubject(lang, p), n: pages }),
+    body: t(lang, "check_paper_got", { subject: paperSubject(lang, p), n: pages, link }),
     buttons: [
       { id: `check_key:${p.id}`, title: t(lang, "btn_check_key") },
       { id: `check_scan:${p.id}`, title: t(lang, "btn_check_scan") },
@@ -503,7 +511,7 @@ async function guidedPage(
       open: { type: "paper", id: created.id, pages: 1 },
     },
   });
-  if (known) return [paperNext(contact, created, 1)];
+  if (known) return [await paperNext(contact, created, 1, deps)];
   if (degree) return [text(contact.wa_id, t(lang, "check_subject_type"))];
   const choices = await subjectChoices(owner, deps);
   return [{
@@ -528,7 +536,9 @@ async function checkSubject(contact: Contact, owner: CheckOwner, picked: string,
   await deps.repo.updateContact(contact.id, {
     state_data: { ...contact.state_data, check: { ...g, awaiting_subject: false } },
   });
-  return [paperNext(contact, { ...paper, ...patch } as Paper, g.pages ?? paper.question_image_paths.length)];
+  return [
+    await paperNext(contact, { ...paper, ...patch } as Paper, g.pages ?? paper.question_image_paths.length, deps),
+  ];
 }
 
 async function checkKey(contact: Contact, owner: CheckOwner, paperId: string, deps: EngineDeps): Promise<OutMsg[]> {
@@ -555,9 +565,14 @@ async function checkScan(contact: Contact, owner: CheckOwner, paperId: string, d
     const blocked = await parentTestsLeft(owner.parentId, owner.link, deps, lang);
     if (blocked) return [text(contact.wa_id, blocked)];
   }
+  // Flairbary reads the question paper (and the key) now, while the answers are being scanned: unless it has read it
+  // already and no key came since, or the teacher has approved the questions and marks on the dashboard.
+  const g = contact.state_data.check as GuidedCheck | undefined;
+  const keyAdded = g?.step === "key" && g.paper_id === paper.id && (g.pages ?? 0) > 0;
   await deps.repo.updateContact(contact.id, { state_data: {} });
-  // Flairbary reads the question paper (and the key) now, while the answers are being scanned.
-  await deps.repo.enqueue("draft_scheme", { paper_id: paper.id, teacher_contact_id: contact.id });
+  if (!paper.scheme_approved && (!paper.scheme?.length || keyAdded)) {
+    await deps.repo.enqueue("draft_scheme", { paper_id: paper.id, teacher_contact_id: contact.id });
+  }
   if (!deps.scans || !on("scanner")) {
     return [text(contact.wa_id, t(lang, owner.kind === "parent" ? "check_no_scanner_parent" : "check_no_scanner"))];
   }
@@ -1187,7 +1202,12 @@ async function teacherFlow(
         text(to, t(lang, batch ? "copy_queued_free" : "copy_done", { roll: open.roll ?? "", pages: open.pages })),
       ];
     }
-    await repo.enqueue("draft_scheme", { paper_id: open.id, teacher_contact_id: contact.id });
+    // A key added to a paper: read it again with the key, even if the questions were approved.
+    await repo.enqueue("draft_scheme", {
+      paper_id: open.id,
+      teacher_contact_id: contact.id,
+      force: open.type === "key",
+    });
     return [text(to, t(lang, "paper_done"))];
   }
   if (msg.replyId?.startsWith("scheme_ok:")) {

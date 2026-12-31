@@ -98,6 +98,17 @@ const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…"
 export function toPayload(msg: OutMsg): Record<string, unknown> {
   const base = { messaging_product: "whatsapp", recipient_type: "individual", to: msg.to };
   if (msg.kind === "text") return { ...base, type: "text", text: { body: clip(msg.body, 4096), preview_url: true } };
+  if (msg.kind === "link") {
+    return {
+      ...base,
+      type: "interactive",
+      interactive: {
+        type: "cta_url",
+        body: { text: clip(msg.body, 1024) },
+        action: { name: "cta_url", parameters: { display_text: clip(msg.button, 20), url: msg.url } },
+      },
+    };
+  }
   if (msg.kind === "template") {
     return {
       ...base,
@@ -180,7 +191,17 @@ export class WhatsAppClient {
   }
 
   async send(msg: OutMsg): Promise<void> {
-    await this.post(`${this.cfg.phoneNumberId}/messages`, toPayload(msg));
+    try {
+      await this.post(`${this.cfg.phoneNumberId}/messages`, toPayload(msg));
+    } catch (e) {
+      // A link button that WhatsApp refuses still gets through as text with the address in it.
+      if (msg.kind !== "link") throw e;
+      console.error("link button refused, sending as text", e);
+      await this.post(
+        `${this.cfg.phoneNumberId}/messages`,
+        toPayload({ kind: "text", to: msg.to, body: `${msg.body}\n\n${msg.url}` }),
+      );
+    }
   }
 
   async sendMedia(

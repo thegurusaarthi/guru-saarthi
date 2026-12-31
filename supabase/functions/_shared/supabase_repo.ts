@@ -22,6 +22,11 @@ export function serviceClient(): SupabaseClient {
   });
 }
 
+/** A copy without its readings (large), for lists of a paper's copies. */
+const COPY_LIST_COLS =
+  "id, paper_id, student_id, uploaded_by, source, subject, subject_name, page_paths, status, result, total, max_total, " +
+  "priority, mini_test_id, report_hold, report_released_at, teacher_told_at, created_at, updated_at";
+
 function must<T>(res: { data: T | null; error: { message: string } | null }): T {
   if (res.error) throw new Error(res.error.message);
   return res.data as T;
@@ -231,6 +236,17 @@ export class SupabaseRepo implements Repo {
       )
         .order("created_at").limit(2000),
     ) as Copy[];
+  }
+  async copiesOfPaper(paperId: string) {
+    return must(
+      await this.db.from("copies").select(COPY_LIST_COLS).eq("paper_id", paperId).order("created_at").limit(2000),
+    ) as unknown as Copy[];
+  }
+  async claimUntold(paperId: string, at: string) {
+    return must(
+      await this.db.from("copies").update({ teacher_told_at: at }).eq("paper_id", paperId).is("teacher_told_at", null)
+        .in("status", ["done", "needs_teacher"]).not("result", "is", null).select(COPY_LIST_COLS),
+    ) as unknown as Copy[];
   }
   async updateCopy(id: string, patch: Partial<Copy>) {
     must(await this.db.from("copies").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id));

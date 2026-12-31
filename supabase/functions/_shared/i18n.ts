@@ -240,7 +240,7 @@ const en: Dict = {
   m_privacy: "Privacy",
   m_privacy_d: "Opt out or delete your data",
   howto_check:
-    "📄 *Check a test in 3 steps*\n1. Send the question paper photo with the caption *paper*. Have an answer key? Send it with the caption *key*.\n2. Send each student's pages with their roll number as the caption, for example *12*. Extra pages need no caption.\n3. Type *done* after each student.\n\nMarks come in a few minutes. To change one: *fix 12 q3 2* (roll 12, question 3, 2 marks).",
+    "📄 *Check a test in 3 steps*\n1. Send the question paper photo with the caption *paper*. Have an answer key? Send it with the caption *key*.\n2. Send each student's pages with their roll number as the caption, for example *12*. Extra pages need no caption.\n3. Type *done* after each student.\n\nMarks come in a few minutes. Any answer that needs your check comes with a link: the copy opens on your dashboard. Or change a mark here: *fix 12 q3 2* (roll 12, question 3, 2 marks).",
   howto_tests:
     "🗓️ Tell Flairbary what you've taught and when tests are, so parents get practice on the right topics:\n• *taught maths Fractions*\n• *test maths 20 dec Fractions*\nSend *taught* alone to see the list.",
   howto_ask:
@@ -295,19 +295,17 @@ const en: Dict = {
     "Paper Maker comes with your class's Teacher Pro and Paper Maker add-on. Please ask your class owner to switch it on.",
   the_test: "the test",
   checked_copy_line: "📄 *{subject}, {total}/{max}*: the checked copy, with the reason for every lost mark:\n{link}",
-  held_first:
-    "Parents get the *{subject}* reports after you look through the checked copies and tap *Send to parents*. Until then, nothing goes to them.\n\nYou can also send them from your dashboard.",
   btn_send_parents: "Send to parents",
   btn_send: "Send",
   held_reminder:
-    "Good morning! These tests are checked and waiting for you:\n{tests}\n\nParents get the reports after you tap *Send*. Copies that need your check will wait.",
+    "Good morning! These tests are checked and waiting for you:\n{tests}\n\nParents get the reports after you tap *Send*. Copies that need your check will wait.\n\nSee them on your dashboard: {link}",
   released: "✅ Sent {n} {subject} reports to parents.",
   released_none: "Nothing is ready to send for {subject} yet.",
   released_waiting: "{n} copies still need your check. They go to parents once you settle them and tap Send again.",
   check_start:
     "📄 *Check a test*\nSend the question paper: photos (one per page), or one PDF or Word file.\nAdd the subject as the caption, for example *Science*.",
   check_paper_got:
-    "📄 *{subject}* question paper received ({n} so far). It's saved on your dashboard too.\n\nMore pages? Send them now. Then choose:",
+    "📄 *{subject}* question paper received ({n} so far). It's on your dashboard too:\n{link}\n\nMore pages? Send them now. Then choose:",
   btn_check_key: "Add answer key",
   btn_check_scan: "Scan answers",
   btn_subject: "Choose subject",
@@ -319,7 +317,7 @@ const en: Dict = {
     "🔑 Send the answer key for *{subject}*: photos, or one PDF or Word file. It's kept with this question paper only.",
   check_key_got: "🔑 Answer key for *{subject}* received. More pages? Send them now. Then:",
   check_scan_link:
-    "📷 *Scan the answer papers: {label}*\nOpen this link on any phone and scan each student's pages, one copy after another:\n{link}\n\nEverything scanned with this link is checked against this question paper only. You can forward it to a helper. Flairbary is reading the question paper now.",
+    "📷 *Scan the answer papers: {label}*\nOpen this link on any phone and scan each student's pages, one copy after another:\n{link}\n\nEverything scanned with this link is checked against this question paper only. You can forward it to a helper. Flairbary is reading the question paper now.\n\nMarks appear on your dashboard as copies are checked:\n{dash}",
   check_no_scanner:
     "The scanner is switched off right now. Send each student's pages with their roll number as the caption (for example *12*), then *done*.",
   check_bad_file:
@@ -331,6 +329,23 @@ const en: Dict = {
   check_no_scanner_parent:
     "The scanner is switched off right now. Send the answer pages here with the subject as the caption, for example *Science*.",
   parent_scan_done: "✅ *{label}*: {n} pages received. Marks come in a few minutes.",
+  // The teacher's messages when copies are checked (one per test, not one per copy) and when a paper is read.
+  notice_one: "📄 *Roll {roll}{name}* · {subject}: *{total}/{max}*",
+  notice_one_check:
+    "⚠️ *Roll {roll}{name}* · {subject}: {total}/{max}\nFlairbary wasn't sure about {qs}. Open the copy, then accept the marks or change them.",
+  notice_many: "✅ *{subject}*: {n} copies checked. Class average: {avg}%.",
+  notice_many_check:
+    "⚠️ {k} copies have answers Flairbary wasn't sure about. They open one after another: accept the marks or change them.",
+  notice_see_copy: "See the checked copy: {link}",
+  notice_see_results: "See the result sheet: {link}",
+  notice_held: "Parents get the reports after you tap *Send to parents*, here or on your dashboard.",
+  btn_check_now: "Check now",
+  btn_open_copy: "Open the copy",
+  btn_see_results: "See results",
+  btn_approve: "Approve ✅",
+  scheme_read:
+    "📄 *{subject}* paper read: {n} questions, {total} marks.\n{marks}\n\nCheck the questions and marks on your dashboard and change anything that's wrong:\n{link}\n\nAll right? Tap *Approve*.",
+  scan_watch: "Marks appear on your dashboard as copies are checked: {link}",
 };
 
 const mr: Dict = {
@@ -554,7 +569,7 @@ const mr: Dict = {
   m_privacy: "गोपनीयता",
   m_privacy_d: "नकार द्या किंवा डेटा हटवा",
   howto_check:
-    "📄 *3 पायऱ्यांत चाचणी तपासा*\n1. प्रश्नपत्रिकेचा फोटो *paper* कॅप्शनसह पाठवा. उत्तरसूची असल्यास *key* कॅप्शनसह पाठवा.\n2. प्रत्येक विद्यार्थ्याची पाने रोल नंबरच्या कॅप्शनसह पाठवा, उदा. *12*. पुढील पानांना कॅप्शन नको.\n3. प्रत्येक विद्यार्थ्यानंतर *done* लिहा.\n\nकाही मिनिटांत गुण येतात. बदलण्यासाठी: *fix 12 q3 2* (रोल 12, प्रश्न 3, 2 गुण).",
+    "📄 *3 पायऱ्यांत चाचणी तपासा*\n1. प्रश्नपत्रिकेचा फोटो *paper* कॅप्शनसह पाठवा. उत्तरसूची असल्यास *key* कॅप्शनसह पाठवा.\n2. प्रत्येक विद्यार्थ्याची पाने रोल नंबरच्या कॅप्शनसह पाठवा, उदा. *12*. पुढील पानांना कॅप्शन नको.\n3. प्रत्येक विद्यार्थ्यानंतर *done* लिहा.\n\nकाही मिनिटांत गुण येतात. तुम्ही तपासायचे उत्तर असल्यास लिंक येईल: उत्तरपत्रिका तुमच्या डॅशबोर्डवर उघडेल. किंवा इथे गुण बदला: *fix 12 q3 2* (रोल 12, प्रश्न 3, 2 गुण).",
   howto_tests:
     "🗓️ काय शिकवले आणि चाचण्या कधी आहेत ते Flairbary ला सांगा, म्हणजे पालकांना योग्य धड्यांचा सराव मिळेल:\n• *taught maths Fractions*\n• *test maths 20 dec Fractions*\nयादी पाहण्यासाठी फक्त *taught* पाठवा.",
   howto_ask:
@@ -606,19 +621,17 @@ const mr: Dict = {
     "Paper Maker आपल्या क्लासच्या Teacher Pro आणि Paper Maker ॲड-ऑनसोबत मिळतो. कृपया क्लासच्या मालकांना ते सुरू करायला सांगा.",
   the_test: "चाचणी",
   checked_copy_line: "📄 *{subject}, {total}/{max}*: तपासलेली उत्तरपत्रिका, प्रत्येक कापलेल्या गुणाच्या कारणासह:\n{link}",
-  held_first:
-    "तपासलेल्या उत्तरपत्रिका पाहून तुम्ही *पालकांना पाठवा* दाबल्यावरच पालकांना *{subject}* चे अहवाल मिळतील. तोपर्यंत त्यांना काहीही जाणार नाही.\n\nतुम्ही डॅशबोर्डवरूनही पाठवू शकता.",
   btn_send_parents: "पालकांना पाठवा",
   btn_send: "पाठवा",
   held_reminder:
-    "सुप्रभात! या चाचण्या तपासून तयार आहेत:\n{tests}\n\n*पाठवा* दाबल्यावर पालकांना अहवाल मिळतील. ज्या उत्तरपत्रिका तुम्ही तपासायच्या आहेत, त्या थांबतील.",
+    "सुप्रभात! या चाचण्या तपासून तयार आहेत:\n{tests}\n\n*पाठवा* दाबल्यावर पालकांना अहवाल मिळतील. ज्या उत्तरपत्रिका तुम्ही तपासायच्या आहेत, त्या थांबतील.\n\nडॅशबोर्डवर पाहा: {link}",
   released: "✅ {subject} चे {n} अहवाल पालकांना पाठवले.",
   released_none: "{subject} साठी अजून पाठवण्यासारखे काही तयार नाही.",
   released_waiting: "{n} उत्तरपत्रिका अजून तुम्ही तपासायच्या आहेत. त्या तपासून पुन्हा पाठवा दाबल्यावर पालकांना जातील.",
   check_start:
     "📄 *चाचणी तपासा*\nप्रश्नपत्रिका पाठवा: फोटो (प्रत्येक पानाचा एक), किंवा एक PDF किंवा Word फाइल.\nकॅप्शनमध्ये विषय लिहा, उदा. *Science*.",
   check_paper_got:
-    "📄 *{subject}* ची प्रश्नपत्रिका मिळाली (आतापर्यंत {n}). ती तुमच्या डॅशबोर्डवरही जतन झाली आहे.\n\nआणखी पाने आहेत? आत्ताच पाठवा. मग निवडा:",
+    "📄 *{subject}* ची प्रश्नपत्रिका मिळाली (आतापर्यंत {n}). ती तुमच्या डॅशबोर्डवरही आहे:\n{link}\n\nआणखी पाने आहेत? आत्ताच पाठवा. मग निवडा:",
   btn_check_key: "उत्तरसूची जोडा",
   btn_check_scan: "उत्तरे स्कॅन करा",
   btn_subject: "विषय निवडा",
@@ -630,7 +643,7 @@ const mr: Dict = {
     "🔑 *{subject}* ची उत्तरसूची पाठवा: फोटो, किंवा एक PDF किंवा Word फाइल. ती फक्त याच प्रश्नपत्रिकेसोबत ठेवली जाईल.",
   check_key_got: "🔑 *{subject}* ची उत्तरसूची मिळाली. आणखी पाने आहेत? आत्ताच पाठवा. मग:",
   check_scan_link:
-    "📷 *उत्तरपत्रिका स्कॅन करा: {label}*\nही लिंक कोणत्याही फोनवर उघडा आणि प्रत्येक विद्यार्थ्याची पाने एकामागून एक स्कॅन करा:\n{link}\n\nया लिंकने स्कॅन केलेले सर्व फक्त याच प्रश्नपत्रिकेनुसार तपासले जाईल. तुम्ही ही लिंक मदतनीसाला पाठवू शकता. Flairbary आता प्रश्नपत्रिका वाचत आहे.",
+    "📷 *उत्तरपत्रिका स्कॅन करा: {label}*\nही लिंक कोणत्याही फोनवर उघडा आणि प्रत्येक विद्यार्थ्याची पाने एकामागून एक स्कॅन करा:\n{link}\n\nया लिंकने स्कॅन केलेले सर्व फक्त याच प्रश्नपत्रिकेनुसार तपासले जाईल. तुम्ही ही लिंक मदतनीसाला पाठवू शकता. Flairbary आता प्रश्नपत्रिका वाचत आहे.\n\nउत्तरपत्रिका तपासल्या जातील तसे गुण तुमच्या डॅशबोर्डवर दिसतील:\n{dash}",
   check_no_scanner: "स्कॅनर सध्या बंद आहे. प्रत्येक विद्यार्थ्याची पाने रोल नंबर कॅप्शनमध्ये लिहून पाठवा (उदा. *12*), मग *done*.",
   check_bad_file: "कृपया फोटो, PDF किंवा Word (.docx) फाइल पाठवा. जुन्या .doc फाइल्स, स्प्रेडशीट आणि स्लाइड्स वाचता येत नाहीत.",
   check_which_child: "कोणाची चाचणी आहे?",
@@ -639,6 +652,22 @@ const mr: Dict = {
     "📷 *उत्तरपत्रिका स्कॅन करा: {label}*\nही लिंक फोनवर उघडा आणि पाने क्रमाने स्कॅन करा:\n{link}\n\nया लिंकने स्कॅन केलेले सर्व फक्त याच प्रश्नपत्रिकेनुसार तपासले जाईल. झाल्यावर *Finish* दाबा; काही मिनिटांत गुण येतील. Flairbary आता प्रश्नपत्रिका वाचत आहे.",
   check_no_scanner_parent: "स्कॅनर सध्या बंद आहे. उत्तरपत्रिकेची पाने इथे पाठवा आणि कॅप्शनमध्ये विषय लिहा, उदा. *Science*.",
   parent_scan_done: "✅ *{label}*: {n} पाने मिळाली. काही मिनिटांत गुण येतील.",
+  notice_one: "📄 *रोल {roll}{name}* · {subject}: *{total}/{max}*",
+  notice_one_check:
+    "⚠️ *रोल {roll}{name}* · {subject}: {total}/{max}\n{qs} बद्दल Flairbary ला खात्री नव्हती. उत्तरपत्रिका उघडा आणि गुण मान्य करा किंवा बदला.",
+  notice_many: "✅ *{subject}*: {n} उत्तरपत्रिका तपासल्या. वर्गाची सरासरी: {avg}%.",
+  notice_many_check:
+    "⚠️ {k} उत्तरपत्रिकांमधील काही उत्तरांबद्दल Flairbary ला खात्री नव्हती. त्या एकामागून एक उघडतील: गुण मान्य करा किंवा बदला.",
+  notice_see_copy: "तपासलेली उत्तरपत्रिका पाहा: {link}",
+  notice_see_results: "निकालपत्रक पाहा: {link}",
+  notice_held: "तुम्ही *पालकांना पाठवा* दाबल्यानंतरच पालकांना अहवाल जातील, इथून किंवा डॅशबोर्डवरून.",
+  btn_check_now: "आता तपासा",
+  btn_open_copy: "उत्तरपत्रिका पाहा",
+  btn_see_results: "निकाल पाहा",
+  btn_approve: "मंजूर ✅",
+  scheme_read:
+    "📄 *{subject}* प्रश्नपत्रिका वाचली: {n} प्रश्न, {total} गुण.\n{marks}\n\nडॅशबोर्डवर प्रश्न आणि गुण तपासा आणि काही चुकले असल्यास बदला:\n{link}\n\nसर्व बरोबर? *मंजूर* दाबा.",
+  scan_watch: "उत्तरपत्रिका तपासल्या जातील तसे गुण तुमच्या डॅशबोर्डवर दिसतील: {link}",
 };
 
 const hi: Dict = {
@@ -859,7 +888,7 @@ const hi: Dict = {
   m_privacy: "निजता",
   m_privacy_d: "मना करें या अपना डेटा हटाएँ",
   howto_check:
-    "📄 *3 कदमों में टेस्ट जाँचें*\n1. प्रश्नपत्र की फ़ोटो *paper* कैप्शन के साथ भेजें। उत्तर कुंजी हो तो *key* कैप्शन के साथ भेजें।\n2. हर छात्र के पन्ने रोल नंबर के कैप्शन के साथ भेजें, जैसे *12*। अगले पन्नों पर कैप्शन नहीं चाहिए।\n3. हर छात्र के बाद *done* लिखें।\n\nकुछ मिनटों में अंक आते हैं। बदलने के लिए: *fix 12 q3 2* (रोल 12, प्रश्न 3, 2 अंक)।",
+    "📄 *3 कदमों में टेस्ट जाँचें*\n1. प्रश्नपत्र की फ़ोटो *paper* कैप्शन के साथ भेजें। उत्तर कुंजी हो तो *key* कैप्शन के साथ भेजें।\n2. हर छात्र के पन्ने रोल नंबर के कैप्शन के साथ भेजें, जैसे *12*। अगले पन्नों पर कैप्शन नहीं चाहिए।\n3. हर छात्र के बाद *done* लिखें।\n\nकुछ मिनटों में अंक आते हैं। जिस उत्तर को आपको देखना हो, उसके साथ लिंक आएगा: कॉपी आपके डैशबोर्ड पर खुलेगी। या यहीं अंक बदलें: *fix 12 q3 2* (रोल 12, प्रश्न 3, 2 अंक)।",
   howto_tests:
     "🗓️ Flairbary को बताएँ कि क्या पढ़ाया है और टेस्ट कब हैं, ताकि अभिभावकों को सही विषयों का अभ्यास मिले:\n• *taught maths Fractions*\n• *test maths 20 dec Fractions*\nसूची देखने के लिए सिर्फ़ *taught* भेजें।",
   howto_ask: "💬 अपना सवाल यहाँ लिखें या वॉइस नोट भेजें। जैसे: _घर पर भिन्न कैसे समझाऊँ?_\nजवाब वॉइस नोट में चाहिए तो *voice* लिखें।",
@@ -909,18 +938,16 @@ const hi: Dict = {
     "Paper Maker आपकी क्लास के Teacher Pro और Paper Maker ऐड-ऑन के साथ मिलता है। कृपया क्लास के मालिक से इसे चालू करने को कहें।",
   the_test: "टेस्ट",
   checked_copy_line: "📄 *{subject}, {total}/{max}*: जाँची हुई कॉपी, हर कटे अंक की वजह के साथ:\n{link}",
-  held_first:
-    "जाँची हुई कॉपियाँ देखकर आप *पेरेंट्स को भेजें* दबाएँगे, तभी पेरेंट्स को *{subject}* की रिपोर्ट मिलेगी। तब तक उन्हें कुछ नहीं जाएगा।\n\nआप डैशबोर्ड से भी भेज सकते हैं।",
   btn_send_parents: "पेरेंट्स को भेजें",
   btn_send: "भेजें",
   held_reminder:
-    "सुप्रभात! ये टेस्ट जाँचकर तैयार हैं:\n{tests}\n\n*भेजें* दबाने पर पेरेंट्स को रिपोर्ट मिलेगी। जिन कॉपियों को आपको देखना है, वे रुकी रहेंगी।",
+    "सुप्रभात! ये टेस्ट जाँचकर तैयार हैं:\n{tests}\n\n*भेजें* दबाने पर पेरेंट्स को रिपोर्ट मिलेगी। जिन कॉपियों को आपको देखना है, वे रुकी रहेंगी।\n\nडैशबोर्ड पर देखें: {link}",
   released: "✅ {subject} की {n} रिपोर्ट पेरेंट्स को भेज दी गईं।",
   released_none: "{subject} के लिए अभी भेजने को कुछ तैयार नहीं है।",
   released_waiting: "{n} कॉपियाँ अभी आपको देखनी हैं। उन्हें देखकर फिर से भेजें दबाने पर वे पेरेंट्स को जाएँगी।",
   check_start: "📄 *टेस्ट जाँचें*\nप्रश्नपत्र भेजें: फ़ोटो (हर पन्ने की एक), या एक PDF या Word फ़ाइल।\nकैप्शन में विषय लिखें, जैसे *Science*।",
   check_paper_got:
-    "📄 *{subject}* का प्रश्नपत्र मिल गया (अब तक {n})। यह आपके डैशबोर्ड पर भी सहेजा गया है।\n\nऔर पन्ने हैं? अभी भेजें। फिर चुनें:",
+    "📄 *{subject}* का प्रश्नपत्र मिल गया (अब तक {n})। यह आपके डैशबोर्ड पर भी है:\n{link}\n\nऔर पन्ने हैं? अभी भेजें। फिर चुनें:",
   btn_check_key: "उत्तर कुंजी जोड़ें",
   btn_check_scan: "उत्तर स्कैन करें",
   btn_subject: "विषय चुनें",
@@ -931,7 +958,7 @@ const hi: Dict = {
   check_key_ask: "🔑 *{subject}* की उत्तर कुंजी भेजें: फ़ोटो, या एक PDF या Word फ़ाइल। यह सिर्फ़ इसी प्रश्नपत्र के साथ रखी जाएगी।",
   check_key_got: "🔑 *{subject}* की उत्तर कुंजी मिल गई। और पन्ने हैं? अभी भेजें। फिर:",
   check_scan_link:
-    "📷 *उत्तर पुस्तिकाएँ स्कैन करें: {label}*\nयह लिंक किसी भी फ़ोन पर खोलें और हर छात्र के पन्ने एक के बाद एक स्कैन करें:\n{link}\n\nइस लिंक से स्कैन की गई हर चीज़ सिर्फ़ इसी प्रश्नपत्र के अनुसार जाँची जाएगी। आप यह लिंक किसी मददगार को भेज सकते हैं। Flairbary अभी प्रश्नपत्र पढ़ रहा है।",
+    "📷 *उत्तर पुस्तिकाएँ स्कैन करें: {label}*\nयह लिंक किसी भी फ़ोन पर खोलें और हर छात्र के पन्ने एक के बाद एक स्कैन करें:\n{link}\n\nइस लिंक से स्कैन की गई हर चीज़ सिर्फ़ इसी प्रश्नपत्र के अनुसार जाँची जाएगी। आप यह लिंक किसी मददगार को भेज सकते हैं। Flairbary अभी प्रश्नपत्र पढ़ रहा है।\n\nकॉपियाँ जाँची जाने के साथ अंक आपके डैशबोर्ड पर दिखेंगे:\n{dash}",
   check_no_scanner: "स्कैनर अभी बंद है। हर छात्र के पन्ने रोल नंबर कैप्शन में लिखकर भेजें (जैसे *12*), फिर *done*।",
   check_bad_file: "कृपया फ़ोटो, PDF या Word (.docx) फ़ाइल भेजें। पुरानी .doc फ़ाइलें, स्प्रेडशीट और स्लाइड पढ़ी नहीं जा सकतीं।",
   check_which_child: "किसका टेस्ट है?",
@@ -940,6 +967,21 @@ const hi: Dict = {
     "📷 *उत्तर पुस्तिका स्कैन करें: {label}*\nयह लिंक फ़ोन पर खोलें और पन्ने क्रम से स्कैन करें:\n{link}\n\nइस लिंक से स्कैन की गई हर चीज़ सिर्फ़ इसी प्रश्नपत्र के अनुसार जाँची जाएगी। हो जाने पर *Finish* दबाएँ; कुछ मिनटों में अंक आ जाएँगे। Flairbary अभी प्रश्नपत्र पढ़ रहा है।",
   check_no_scanner_parent: "स्कैनर अभी बंद है। उत्तर के पन्ने यहाँ भेजें और कैप्शन में विषय लिखें, जैसे *Science*।",
   parent_scan_done: "✅ *{label}*: {n} पन्ने मिल गए। कुछ मिनटों में अंक आ जाएँगे।",
+  notice_one: "📄 *रोल {roll}{name}* · {subject}: *{total}/{max}*",
+  notice_one_check:
+    "⚠️ *रोल {roll}{name}* · {subject}: {total}/{max}\n{qs} को लेकर Flairbary पक्का नहीं था। कॉपी खोलें, फिर अंक मानें या बदलें।",
+  notice_many: "✅ *{subject}*: {n} कॉपियाँ जाँची गईं। कक्षा का औसत: {avg}%।",
+  notice_many_check: "⚠️ {k} कॉपियों के कुछ उत्तरों को लेकर Flairbary पक्का नहीं था। वे एक के बाद एक खुलेंगी: अंक मानें या बदलें।",
+  notice_see_copy: "जाँची हुई कॉपी देखें: {link}",
+  notice_see_results: "नतीजों की शीट देखें: {link}",
+  notice_held: "आपके *पेरेंट्स को भेजें* दबाने के बाद ही पेरेंट्स को रिपोर्ट जाएगी, यहाँ से या डैशबोर्ड से।",
+  btn_check_now: "अभी जाँचें",
+  btn_open_copy: "कॉपी देखें",
+  btn_see_results: "नतीजे देखें",
+  btn_approve: "मंज़ूर ✅",
+  scheme_read:
+    "📄 *{subject}* प्रश्नपत्र पढ़ लिया: {n} प्रश्न, {total} अंक।\n{marks}\n\nडैशबोर्ड पर प्रश्न और अंक देखें और जो गलत हो उसे बदलें:\n{link}\n\nसब ठीक? *मंज़ूर* दबाएँ।",
+  scan_watch: "कॉपियाँ जाँची जाने के साथ अंक आपके डैशबोर्ड पर दिखेंगे: {link}",
 };
 
 // ---------- value between tests (9 pm message, practice, mini-test, taught topics, tests) ----------

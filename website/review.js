@@ -94,7 +94,7 @@
       }</div>`;
     }
     if (s.pending.length) {
-      h += `<h2>Still being read <small>${s.pending.length} pages</small></h2><p class="empty">These pages are still on their way. Refresh this page in a minute.</p>`;
+      h += `<h2>Still being read <small>${s.pending.length} pages</small></h2><p class="empty">These pages are still on their way. This page updates by itself.</p>`;
     }
     h += `<h2>Copies <small>${s.copies.length}, in the order they were scanned</small></h2>`;
     if (!s.copies.length) h += `<p class="empty">No copies yet.</p>`;
@@ -118,6 +118,24 @@
     $("#barText").textContent = s.doubts.length
       ? `${s.doubts.length} still ${s.doubts.length === 1 ? "needs" : "need"} a look. You can send the rest now.`
       : (changed || waiting ? "All placed. Send your changes for marking." : "Everything is sorted and sent for marking.");
+    follow();
+  }
+
+  // While the scan is still being sorted or pages are still being read, the page updates by itself every few seconds
+  // (not while a page is open full size, or the tab is hidden).
+  let followTimer = null;
+  function follow() {
+    clearTimeout(followTimer);
+    if (D.status === "sorted" && !D.sort.pending.length) return;
+    followTimer = setTimeout(async () => {
+      if (document.hidden || document.querySelector(".shade")) return follow();
+      try {
+        D = await call("review");
+        render();
+      } catch {
+        follow();
+      }
+    }, 6000);
   }
 
   async function assign(seqs, body, msg) {

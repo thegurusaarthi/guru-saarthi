@@ -23,6 +23,8 @@ import {
 import { type CheckedDeps, describeCopy } from "./checked_store.ts";
 import { synthesize } from "./tts.ts";
 import { WhatsAppClient } from "./whatsapp.ts";
+import { SupabaseUsers } from "./supabase_users.ts";
+import { dashboardLink } from "./user_auth.ts";
 
 export function env(name: string, fallback?: string): string {
   const v = Deno.env.get(name) ?? fallback;
@@ -301,7 +303,12 @@ export function services() {
   // Set GST_RATE (e.g. 0.18) as a GitHub variable once Flairbary is GST-registered: commission is then paid on the
   // price excluding GST, as the partner agreements say.
   const gst = Number(Deno.env.get("GST_RATE") ?? 0);
+  // Links in WhatsApp messages to a page of the dashboard; people with no password yet get a one-time link to choose
+  // one first, which then opens the page.
+  const users = new SupabaseUsers(db);
+  const siteLink = (contactId: string, route: string) => dashboardLink(users, contactId, route, siteUrl, new Date());
   return {
+    siteLink,
     admins,
     trials,
     practice,

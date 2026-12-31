@@ -24,7 +24,11 @@ export class AuthError extends Error {
 /** Sends one email (Brevo). Undefined while email isn't set up. */
 export type SendMail = (to: string, subject: string, html: string) => Promise<void>;
 
-export type LinkPurpose = "password" | "reset" | "confirm";
+/**
+ * password: choose (or change) a password; reset: a forgotten one (by email); confirm: an email address;
+ * first: only for someone without a password yet (links in WhatsApp notices; once a password exists, they sign in).
+ */
+export type LinkPurpose = "password" | "reset" | "confirm" | "first";
 
 export interface UserLogin {
   contact_id: string;
@@ -263,12 +267,38 @@ export async function newLoginLink(
   days = LINK_DAYS,
   purpose: LinkPurpose = "password",
   email: string | null = null,
+  next = "",
 ): Promise<{ link: string; expires_at: string }> {
   const token = newToken();
   const expires_at = new Date(now.getTime() + days * 864e5).toISOString();
   await store.saveLink(await hashToken(token), contactId, expires_at, createdBy, purpose, email);
-  return { link: `${siteUrl}/login.html#${purpose === "confirm" ? "c" : "k"}=${token}`, expires_at };
+  // next ("#/check/<id>"): the page of the website that opens once the password is set.
+  const q = next.startsWith("#/") ? `?next=${encodeURIComponent(next)}` : "";
+  return { link: `${siteUrl}/login.html${q}#${purpose === "confirm" ? "c" : "k"}=${token}`, expires_at };
 }
+
+/**
+ * A page of the website for someone told about it on WhatsApp ("/check/<copy id>"): the page itself when they have a
+ * password; otherwise a one-time link to choose one, which then opens the page.
+ */
+export async function dashboardLink(
+  store: UserStore,
+  contactId: string,
+  route: string,
+  siteUrl: string,
+  now: Date,
+): Promise<string> {
+  // flairbary.in/go/... (cloudflare/golink.ts): plain addresses, as WhatsApp's link buttons need.
+  if (await store.loginOf(contactId)) return `${siteUrl}/go${route}`;
+  const token = newToken();
+  const expires = new Date(now.getTime() + LINK_DAYS * 864e5).toISOString();
+  await store.saveLink(await hashToken(token), contactId, expires, "whatsapp", "first", null);
+  return `${siteUrl}/go/k/${token}${route}`;
+}
+
+/** A link meant for a first password, opened when there is one already: they sign in instead. */
+const HAS_PASSWORD = () =>
+  new AuthError(409, "You already have a password for Flairbary. Sign in with it.", { code: "has_password" });
 
 async function openLink(store: UserStore, token: string, now: Date) {
   if (!/^[0-9a-f]{48}$/.test(token)) {
@@ -277,6 +307,8 @@ async function openLink(store: UserStore, token: string, now: Date) {
   const hash = await hashToken(token);
   const l = await store.findLink(hash);
   if (!l || l.used_at || new Date(l.expires_at) < now) {
+    // A first-password link from a WhatsApp message, opened again once the password is set: they sign in instead.
+    if (l && l.purpose === "first" && (await store.loginOf(l.contact_id))) throw HAS_PASSWORD();
     throw new AuthError(410, "This link has expired or was already used. Ask for a new one.");
   }
   return { hash, contact_id: l.contact_id, purpose: (l.purpose ?? "password") as LinkPurpose, email: l.email ?? null };
@@ -287,6 +319,7 @@ export async function linkInfo(store: UserStore, repo: Repo, token: string, now:
   if (purpose === "confirm") throw new AuthError(400, "This link confirms an email address.");
   const contact = await repo.getContact(contact_id);
   const login = await store.loginOf(contact_id);
+  if (purpose === "first" && login) throw HAS_PASSWORD();
   return {
     name: contact?.name ?? null,
     email: login?.email ?? null,
@@ -312,6 +345,7 @@ export async function setPasswordFromLink(
   if (!contact) throw new AuthError(410, "This account no longer exists.");
   const existing = await store.loginOf(contact_id);
   if (purpose === "reset" && !existing) throw new AuthError(410, "This account has no password to reset.");
+  if (purpose === "first" && existing) throw HAS_PASSWORD();
   const email = b.email === undefined || purpose === "reset"
     ? existing?.email ?? linkEmail ?? null
     : cleanEmail(b.email, false);

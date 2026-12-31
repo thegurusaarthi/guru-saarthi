@@ -5,6 +5,7 @@
 import type { Repo } from "./repo.ts";
 import type { OutMsg } from "./types.ts";
 import { subjectName, t } from "./i18n.ts";
+import { dashLink } from "./teacher_notice.ts";
 
 export interface Release {
   sent: number; // reports queued now
@@ -53,6 +54,8 @@ export async function remindHeld(
     send(msg: OutMsg): Promise<void>;
     template?: string; // approved template for teachers who haven't written in 24 hours
     now: Date;
+    siteUrl?: string;
+    siteLink?: (contactId: string, route: string) => Promise<string>;
   },
 ): Promise<number> {
   const byTeacher = new Map<string, HeldRow[]>();
@@ -88,10 +91,12 @@ export async function remindHeld(
           });
         }
       } else {
+        // The marks are on the dashboard: the first test's result sheet (the others are a tap away there).
+        const link = await dashLink(deps, contact.id, `/papers/${named[0].id}/results`);
         await deps.send({
           kind: "buttons",
           to: contact.wa_id,
-          body: t(lang, "held_reminder", { tests: named.map((x) => `• ${x.label}: ${x.n}`).join("\n") }),
+          body: t(lang, "held_reminder", { tests: named.map((x) => `• ${x.label}: ${x.n}`).join("\n"), link }),
           buttons: named.map((x) => ({
             id: `release:${x.id}`,
             title: `${t(lang, "btn_send")} ${x.label}`.slice(0, 20),

@@ -190,6 +190,14 @@ export interface MarkingResult {
 export type OutMsg =
   | { kind: "text"; to: string; body: string }
   | {
+    /** A message with one button that opens a web page (the teacher's dashboard, a copy to check). */
+    kind: "link";
+    to: string;
+    body: string;
+    button: string; // up to 20 characters
+    url: string;
+  }
+  | {
     kind: "buttons";
     to: string;
     body: string;

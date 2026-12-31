@@ -48,6 +48,7 @@ Deno.serve(async (req) => {
           businessNumber: env("WHATSAPP_DISPLAY_NUMBER"),
           accounts: s.accounts,
           siteUrl: Deno.env.get("SITE_URL") ?? "https://flairbary.in",
+          siteLink: s.siteLink,
           apiBase: `${env("SUPABASE_URL")}/functions/v1`,
           scans: s.scans,
           practice: s.practice,

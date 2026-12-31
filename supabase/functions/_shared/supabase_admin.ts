@@ -249,6 +249,36 @@ export class SupabaseTrials implements TrialStore {
     else if (cls?.batch_id) q = q.eq("batch_id", cls.batch_id);
     return must(await q.order("created_at", { ascending: false }).limit(limit)) as ScanSession[];
   }
+  async scanCounts(sessionIds: string[]) {
+    const out = new Map<string, { pages: number; copies: number }>();
+    if (!sessionIds.length) return out;
+    const rows = must(
+      await this.db.from("scan_pages").select("session_id, uploaded, removed, not_page, copy_id")
+        .in("session_id", sessionIds).limit(20000),
+    ) as { session_id: string; uploaded: boolean; removed: boolean; not_page: boolean; copy_id: string | null }[];
+    const copies = new Map<string, Set<string>>();
+    for (const id of sessionIds) {
+      out.set(id, { pages: 0, copies: 0 });
+      copies.set(id, new Set());
+    }
+    for (const r of rows) {
+      const c = out.get(r.session_id)!;
+      if (r.uploaded && !r.removed && !r.not_page) c.pages++;
+      if (r.copy_id && !r.removed) copies.get(r.session_id)!.add(r.copy_id);
+    }
+    for (const [id, set] of copies) out.get(id)!.copies = set.size;
+    return out;
+  }
+  async classPulse(teacherId: string, divisionId: string | null, batchId: string | null) {
+    const { data, error } = await this.db.rpc("class_pulse", {
+      p_teacher: teacherId,
+      p_division: divisionId,
+      p_batch: batchId,
+    });
+    if (error) throw new Error(`class_pulse: ${error.message}`);
+    const r = (data ?? {}) as { stamp?: string; to_confirm?: number; checking?: number };
+    return { stamp: String(r.stamp ?? ""), to_confirm: Number(r.to_confirm ?? 0), checking: Number(r.checking ?? 0) };
+  }
   async copyCount(teacherId: string) {
     const papers = must(await this.db.from("papers").select("id").eq("teacher_id", teacherId)) as { id: string }[];
     if (!papers.length) return 0;

@@ -5,6 +5,7 @@
 // use neither Supabase's data allowance nor any paid service.
 // /c/<code> opens a pen-checked copy (a short link in WhatsApp reports): Supabase says where it is kept.
 
+import { goTarget } from "./golink.ts";
 import { verifyFileToken } from "../supabase/functions/_shared/files.ts";
 import { serveMedia, serveSite } from "./site.ts";
 
@@ -145,6 +146,14 @@ export default {
     const url = new URL(req.url);
     if (url.pathname.startsWith("/api/")) return await api(req, url, env);
     if (url.pathname.startsWith("/c/")) return await shortLink(env, url.pathname.slice(3).replace(/\/$/, ""));
+    if (url.pathname.startsWith("/go/")) {
+      // A dashboard page from a WhatsApp message (golink.ts).
+      const to = goTarget(url.pathname);
+      return new Response(null, {
+        status: 302,
+        headers: { location: to ?? "/app.html", "cache-control": "no-store", "referrer-policy": "no-referrer" },
+      });
+    }
     if (url.pathname.startsWith("/media/")) return await serveMedia(req, env, url, ctx);
     // Pages: what admins published (edits, look, banner, words, redirects, maintenance). Never fails the page.
     if (!url.pathname.startsWith("/files/")) {

@@ -255,7 +255,8 @@
   // One-time link: #k=<token>
   const k = new URLSearchParams(location.hash.slice(1)).get("k");
   if (k) {
-    history.replaceState(null, "", location.pathname);
+    // The link may name the page to open afterwards (?next=#/check/<copy>, from a WhatsApp message): it stays.
+    history.replaceState(null, "", location.pathname + location.search);
     $("#pane-main").hidden = true;
     $("#form-link").hidden = false;
     call("link_info", { k }).then((r) => {
@@ -270,6 +271,15 @@
       if (r.email) $("#form-link [name=email]").value = r.email;
       $("#lk-pw").focus();
     }).catch((x) => {
+      // A first-password link opened after a password was set: sign in, then the page it was for opens.
+      if (x.code === "has_password") {
+        $("#form-link").hidden = true;
+        $("#pane-main").hidden = false;
+        const err = $("#in-err");
+        if (err) err.textContent = x.message;
+        if (store.get()) call("me", { s: store.get() }).then(() => location.replace(next())).catch(() => store.set(null));
+        return;
+      }
       $("#link-wait").hidden = true;
       $("#link-title").textContent = "This link doesn't work";
       $("#link-lead").textContent = x.message;

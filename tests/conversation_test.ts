@@ -715,6 +715,8 @@ Deno.test("Check a test: question paper with subject, optional answer key, then 
   assert(got[0].kind === "buttons");
   if (got[0].kind !== "buttons") return;
   assertEquals(got[0].buttons.map((b) => b.id), [`check_key:${paper.id}`, `check_scan:${paper.id}`]);
+  // The paper is on the dashboard at once, on its own page.
+  assert(got[0].body.includes(`https://flairbary.in/go/papers/${paper.id}/paper`));
   // More pages arriving together: added quietly.
   assertEquals(await send(wa, { type: "image", mediaId: "q2" }), []);
   assertEquals(repo.papers.get(paper.id)!.question_image_paths.length, 2);
@@ -736,6 +738,8 @@ Deno.test("Check a test: question paper with subject, optional answer key, then 
   // Scan: the paper is read now, and the scanner link belongs to this paper.
   const scan = await send(wa, { type: "interactive", replyId: `check_scan:${paper.id}` });
   assert(bodyOf(scan).includes("https://flairbary.in/scan.html#t="));
+  // ...and the marks come in on the dashboard's result sheet.
+  assert(bodyOf(scan).includes(`https://flairbary.in/go/papers/${paper.id}/results`));
   assertEquals([...scans.sessions.values()].at(-1)!.paper_id, paper.id);
   assert(repo.jobs.some((j) => j.kind === "draft_scheme" && j.payload.paper_id === paper.id && !j.payload.if_missing));
   assertEquals(repo.contacts.get(teacher.contact_id)!.state_data, {});
@@ -748,8 +752,15 @@ Deno.test("Check a test: question paper with subject, optional answer key, then 
   const picked = await send(wa, { type: "interactive", replyId: "qsub:maths" });
   assertEquals(repo.papers.get(second.id)!.subject, "maths");
   assert(picked[0].kind === "buttons");
+  // Already read (the safety read ran) and no key came since: Scan answers doesn't read it again.
+  await repo.updatePaper(second.id, { scheme: [{ q: "1", max: 2, type: "short", points: [] }] });
+  const reads = () => repo.jobs.filter((j) => j.kind === "draft_scheme" && j.payload.paper_id === second.id).length;
+  const before = reads();
+  await send(wa, { type: "interactive", replyId: `check_scan:${second.id}` });
+  assertEquals(reads(), before);
+  assertEquals([...scans.sessions.values()].filter((x) => x.paper_id === second.id).length, 1);
   // Another teacher can't use this paper's buttons.
   await signUpTeacher(env, "919800000077");
   assert(bodyOf(await send("919800000077", { type: "interactive", replyId: `check_scan:${second.id}` })).length > 0);
-  assertEquals([...scans.sessions.values()].filter((x) => x.paper_id === second.id).length, 0);
+  assertEquals([...scans.sessions.values()].filter((x) => x.paper_id === second.id).length, 1);
 });

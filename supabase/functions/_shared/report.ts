@@ -76,15 +76,3 @@ export async function writeReport(ai: AIProvider, input: ReportInput, voiceLang:
     voice_script: String(res.voice_script ?? ""),
   };
 }
-
-/** Teacher-facing summary in the teacher's menu language (no AI needed). */
-export function teacherSummary(roll: string, r: MarkingResult): string {
-  const flagged = r.marks.filter((m) => m.needs_teacher);
-  const lines = r.marks.map((m) => `Q${m.q}: ${m.awarded}/${m.max}${m.needs_teacher ? " ⚠️" : ""}`);
-  const tail = flagged.length
-    ? `\n\n⚠️ Please confirm ${
-      flagged.map((m) => `Q${m.q} (${m.reason_for_flag})`).join(", ")
-    }.\nReply *ok ${roll}* to accept, or *fix ${roll} q<no> <marks> <reason>*.`
-    : "";
-  return `Roll ${roll}: *${r.total}/${r.max_total}*\n${lines.join("\n")}${tail}`;
-}
