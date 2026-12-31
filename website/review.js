@@ -144,7 +144,7 @@
     document.body.appendChild(shade);
     return shade.querySelector(".sheet");
   }
-  function chooser(seqs, title, suggestion) {
+  function chooser(seqs, title, suggestion, after) {
     const roster = [...D.roster].sort((a, b) => rollNum(a.roll) - rollNum(b.roll));
     const el = openSheet(`<h3>${esc(title)}</h3>
       <input class="search" type="search" placeholder="Search roll number or name" aria-label="Search roll number or name">
@@ -169,42 +169,96 @@
       if (!b) return;
       const r = student(b.dataset.id);
       closeSheet();
-      assign(seqs, { student_id: r.id }, `Moved to roll ${r.roll}`);
+      assign(seqs, { student_id: r.id }, `Moved to roll ${r.roll}`).then(() => after && after());
     });
     const [roll, name] = el.querySelectorAll(".newst input");
     el.querySelector(".newst .btn").addEventListener("click", () => {
       if (!roll.value.trim()) return roll.focus();
       closeSheet();
-      assign(seqs, { roll: roll.value.trim(), name: name.value.trim() }, `Added roll ${roll.value.trim()}`);
+      assign(seqs, { roll: roll.value.trim(), name: name.value.trim() }, `Added roll ${roll.value.trim()}`)
+        .then(() => after && after());
     });
-    el.querySelector("[data-close]").addEventListener("click", closeSheet);
+    el.querySelector("[data-close]").addEventListener("click", () => (after ? after(true) : closeSheet()));
   }
-  async function pageSheet(seq) {
-    const p = pageOf(seq);
-    const owner = p?.student_id ? student(p.student_id) : null;
-    const dropped = D.sort.dropped.includes(seq);
-    const el = openSheet(`<h3>Page ${seq}${owner ? ` · roll ${esc(owner.roll)}` : ""}</h3>
-      <img class="big" alt="Page ${seq}" src="${esc(p?.thumb || "")}">
-      <div class="acts">
-        ${dropped ? `<button class="btn" data-a="restore">Bring back</button>` : `<button class="btn" data-a="move">Move to another student</button>`}
-        ${dropped ? "" : `<button class="btn alt" data-a="remove">Remove this page</button>`}
-        <button class="btn alt" data-close>Close</button>
-      </div>`);
-    el.querySelector("[data-close]").addEventListener("click", closeSheet);
-    el.querySelector("[data-a=move]")?.addEventListener("click", () => chooser([seq], `Whose page is page ${seq}?`));
-    el.querySelector("[data-a=remove]")?.addEventListener("click", () => {
-      closeSheet();
-      assign([seq], { remove: true }, "Page removed");
-    });
-    el.querySelector("[data-a=restore]")?.addEventListener("click", () => {
-      closeSheet();
-      assign([seq], { restore: true }, "Page brought back");
-    });
-    try {
-      const { url } = await call("full", { seq });
+  // One page at a time, in the order they were scanned: swipe (or ‹ ›, or the arrow keys) to the next or previous
+  // page without closing; move or remove it right here.
+  const fulls = new Map(); // seq -> full-size image link
+  async function fullOf(seq) {
+    if (!fulls.has(seq)) fulls.set(seq, call("full", { seq }).then((r) => r.url).catch(() => null));
+    return await fulls.get(seq);
+  }
+  function order() {
+    return D.pages.filter((p) => p.uploaded !== false).map((p) => p.seq).sort((a, b) => a - b);
+  }
+  function pageSheet(seq) {
+    const el = openSheet(`<div class="pgnav"><button class="nav prev" aria-label="Previous page">‹</button><h3 class="pgtitle"></h3><button class="nav next" aria-label="Next page">›</button></div>
+      <div class="swipe"><img class="big" alt=""></div><p class="pos"></p><div class="acts"></div>`);
+    let cur = seq;
+    const show = (s) => {
+      const list = order();
+      if (!list.includes(s)) return;
+      cur = s;
+      const i = list.indexOf(s);
+      const p = pageOf(s);
+      const owner = p?.student_id ? student(p.student_id) : null;
+      const dropped = D.sort.dropped.includes(s) || p?.removed;
+      el.querySelector(".pgtitle").textContent = `Page ${s}${owner ? ` · roll ${owner.roll}` : dropped ? " · left out" : ""}`;
       const img = el.querySelector(".big");
-      if (img && url) img.src = url;
-    } catch { /* keep the preview */ }
+      img.alt = `Page ${s}`;
+      img.src = p?.thumb || "";
+      fullOf(s).then((u) => { if (u && cur === s) img.src = u; });
+      // The neighbours load in the background, so the next swipe is instant.
+      [list[i - 1], list[i + 1]].filter((x) => x != null).forEach((x) => fullOf(x));
+      el.querySelector(".pos").textContent = `${i + 1} of ${list.length} · swipe for the next page`;
+      el.querySelector(".prev").disabled = i === 0;
+      el.querySelector(".next").disabled = i === list.length - 1;
+      el.querySelector(".acts").innerHTML = `${dropped ? `<button class="btn" data-a="restore">Bring back</button>` : `<button class="btn" data-a="move">Move to another student</button><button class="btn alt" data-a="remove">Remove this page</button>`}
+        <button class="btn alt" data-close>Close</button>`;
+    };
+    const step = (d) => {
+      const list = order();
+      const n = list[list.indexOf(cur) + d];
+      if (n != null) show(n);
+    };
+    el.querySelector(".prev").addEventListener("click", () => step(-1));
+    el.querySelector(".next").addEventListener("click", () => step(1));
+    el.querySelector(".acts").addEventListener("click", async (e) => {
+      const a = e.target.closest("button")?.dataset;
+      if (!a) return;
+      if (a.close !== undefined) return closeSheet();
+      // After moving, back to the pages: the next one (or the same one if cancelled).
+      if (a.a === "move") {
+        const s = cur, list = order();
+        const next = list[list.indexOf(s) + 1];
+        return chooser([s], `Whose page is page ${s}?`, null, (cancelled) => pageSheet(cancelled || next == null ? s : next));
+      }
+      if (a.a === "remove" || a.a === "restore") {
+        const s = cur;
+        await assign([s], a.a === "remove" ? { remove: true } : { restore: true }, a.a === "remove" ? "Page removed" : "Page brought back");
+        // Stay on the sheet, on the next page, so the teacher can keep going.
+        if (!document.querySelector(".shade")) pageSheet(s);
+        if (a.a === "remove") step(1);
+        else show(s);
+      }
+    });
+    // Swipe: a mostly sideways drag of 40 px or more.
+    let x0 = null, y0 = null;
+    const sw = el.querySelector(".swipe");
+    sw.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    sw.addEventListener("touchend", (e) => {
+      if (x0 == null) return;
+      const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+      x0 = null;
+      if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
+    });
+    const keys = (e) => {
+      if (!document.body.contains(el)) return document.removeEventListener("keydown", keys);
+      if (e.key === "ArrowRight") step(1);
+      else if (e.key === "ArrowLeft") step(-1);
+      else if (e.key === "Escape") closeSheet();
+    };
+    document.addEventListener("keydown", keys);
+    show(seq);
   }
 
   $("#main").addEventListener("click", (e) => {

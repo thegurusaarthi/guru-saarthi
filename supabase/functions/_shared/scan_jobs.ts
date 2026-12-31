@@ -4,9 +4,60 @@ import { hashToken, newToken } from "./accounts.ts";
 import { checkCopyLimit } from "./conversation.ts";
 import { t } from "./i18n.ts";
 import type { JobDeps } from "./jobs.ts";
-import { readPages, sortPages } from "./scan.ts";
+import { readPages, type ScanSession, sortPages } from "./scan.ts";
+import { monthStartIST, parentUploads, TESTS_ADDON } from "./billing.ts";
 
 const STARTED = new Set(["received", "queued", "over_limit"]);
+
+/** A parent's scan: every page that wasn't removed, in order, is the child's copy of this paper. */
+async function parentScanDone(session: ScanSession, deps: JobDeps): Promise<void> {
+  const { repo, accounts, sender } = deps;
+  const scans = deps.scans!;
+  const now = (deps.now ?? (() => new Date()))();
+  const pages = (await scans.pages(session.id)).filter((p) => p.uploaded && !p.removed).sort((a, b) => a.seq - b.seq);
+  await scans.updateSession(session.id, { status: "sorted", sorted_at: now.toISOString() });
+  const contact = await repo.getContact(session.contact_id);
+  const lang = contact?.ui_lang ?? "en";
+  if (!pages.length) return;
+  const paper = await repo.getPaper(session.paper_id);
+  const studentId = session.student_id!;
+  const scope = `parent:${session.parent_id}:${studentId}`;
+  // This month's tests (Basic 4, Complete and Yearly 10, more with the add-on).
+  const plan = deps.practice ? await deps.practice.planOf(session.parent_id!, studentId) : null;
+  const link = (await repo.getParentLinks(session.parent_id!)).find((l) => l.student.id === studentId);
+  if (plan) {
+    const allowed = parentUploads(plan, link?.tests_addon_until ?? null, now);
+    if ((await accounts.countQuotaCopies(scope, monthStartIST(now))) >= allowed) {
+      if (contact) {
+        await sender.send({
+          kind: "text",
+          to: contact.wa_id,
+          body: t(lang, "tests_used_up", { n: allowed, rupees: TESTS_ADDON.paise / 100, more: TESTS_ADDON.tests }),
+        });
+      }
+      return;
+    }
+  }
+  const copy = await repo.createCopy({
+    uploaded_by: session.contact_id,
+    source: "parent",
+    paper_id: session.paper_id,
+    student_id: studentId,
+    page_paths: pages.map((p) => p.path),
+    subject: paper?.subject ?? null,
+    subject_name: paper?.subject_name ?? null,
+  });
+  await repo.updateCopy(copy.id, { status: "queued", quota_scope: scope, priority: "instant" });
+  await repo.enqueue("mark_copy", { copy_id: copy.id, instant: true });
+  for (const p of pages) await scans.updatePage(session.id, p.seq, { student_id: studentId, copy_id: copy.id });
+  if (contact) {
+    await sender.send({
+      kind: "text",
+      to: contact.wa_id,
+      body: t(lang, "parent_scan_done", { n: pages.length, label: session.label }),
+    });
+  }
+}
 
 export async function jobScanSort(sessionId: string, final: boolean, deps: JobDeps): Promise<void> {
   const { repo, accounts, ai, media, sender } = deps;
@@ -14,7 +65,9 @@ export async function jobScanSort(sessionId: string, final: boolean, deps: JobDe
   if (!scans) throw new Error("scan store missing");
   const session = await scans.getSession(sessionId);
   if (!session) return;
-  const teacher = await repo.getTeacher(session.teacher_id);
+  // A parent's scan of one child's answer pages: one copy, counted in the child's tests for the month.
+  if (session.parent_id && session.student_id) return await parentScanDone(session, deps);
+  const teacher = session.teacher_id ? await repo.getTeacher(session.teacher_id) : null;
   if (!teacher) return;
   const paper = await repo.getPaper(session.paper_id);
   const now = (deps.now ?? (() => new Date()))();

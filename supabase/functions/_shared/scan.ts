@@ -16,7 +16,10 @@ export interface RosterEntry {
 
 export interface ScanSession {
   id: string;
-  teacher_id: string;
+  /** A class's scan; null for a parent's scan of one child's answer pages. */
+  teacher_id: string | null;
+  parent_id?: string | null;
+  student_id?: string | null;
   contact_id: string;
   paper_id: string;
   division_id: string | null;

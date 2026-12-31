@@ -203,7 +203,7 @@ SIM = {
     "school": [
         [["bot", "Sunrise School is set up for Std 5 to 10. Staff code: SUN-482"]],
         [["me", "STAFF SUN-482"], ["bot", "Welcome, Mr. Shaikh. Which class are you checking?"], ["me", "class 8A"],
-         ["bot", "Now checking 8A. Send the question paper with the caption “paper”, then “scan” to scan the copies."]],
+         ["bot", "Now checking 8A. Tap Check a test, send the question paper, then Scan answers to scan the copies."]],
         [["me", "code"], ["bot", "Parent link for 8A:\nwa.me/…?text=JOIN 8A-SUN"]],
         [["me", "report"], ["bot", "Last 30 days: 640 copies, overall 61%, up 3 points. 8A Maths needs attention on fractions (44%)."],
          ["me", "dashboard"], ["bot", "Your private dashboard (valid for 7 days):\nflairbary.in/dashboard…"]],

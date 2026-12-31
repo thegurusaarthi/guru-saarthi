@@ -90,13 +90,13 @@
 <section class="screen" id="start">
   <div class="sheet">
     <div class="brand"><svg viewBox="0 0 24 28" aria-hidden="true"><path d="M12 1C12 1 2 12 2 18a10 10 0 0 0 20 0C22 12 12 1 12 1Z" fill="#1cc6d8"/><path d="M7.5 18.5l3 3 6-7" fill="none" stroke="#08313f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Flairbary</div>
-    <h1>Scan the copies</h1>
+    <h1 id="scanTitle">Scan the copies</h1>
     <p class="label" id="label">Loading…</p>
     <div class="err" id="err" hidden></div>
     <div id="ready" hidden>
       <ol class="how">
         <li><b>1</b><span>Put the phone on a stand, or rest it on a steel glass, with the camera looking down at the desk.</span></li>
-        <li><b>2</b><span>Lay the first copy under it, front page up. Students write their name and roll number there; that is how copies are sorted.</span></li>
+        <li><b>2</b><span id="howFirst">Lay the first copy under it, front page up. Students write their name and roll number there; that is how copies are sorted.</span></li>
         <li><b>3</b><span>Turn the pages. Each page is taken by itself as soon as it settles: you'll hear a camera click and see a flash. Press <b style="font:inherit;color:inherit">Finish</b> when the last copy is done.</span></li>
       </ol>
       <div class="mode" role="group" aria-label="Pages in each photo">

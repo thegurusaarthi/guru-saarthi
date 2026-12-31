@@ -31,6 +31,7 @@ import {
 import { subjectName, t } from "./i18n.ts";
 import { draftScheme, markCopy, readCopy, runPipeline } from "./marking.ts";
 import { compareReadings } from "./compare.ts";
+import { expandDocs } from "./doc_pages.ts";
 import { type CheckedDeps, checkedLink, ensureChecked, hasPens } from "./checked_store.ts";
 import type { PaymentGateway } from "./payments.ts";
 import type { MediaStore, Repo } from "./repo.ts";
@@ -152,7 +153,8 @@ const MAX_SCHEME_WAITS = 10;
 const rupees = (paise: number) => (paise / 100).toLocaleString("en-IN");
 
 async function loadPages(media: MediaStore, paths: string[]): Promise<ImagePart[]> {
-  return await Promise.all(paths.map((p) => media.read(p)));
+  // Word files (question papers and keys) are opened into their text and pictures.
+  return expandDocs(await Promise.all(paths.map((p) => media.read(p))));
 }
 
 async function waOf(repo: Repo, contactId: string): Promise<{ wa: string; lang: Lang; name: string | null }> {
@@ -174,8 +176,11 @@ export async function runJob(kind: string, payload: Record<string, unknown>, dep
       await deps.sender.send({ kind: "text", to: wa, body: String(payload.text ?? "").slice(0, 4000) });
       return;
     }
-    case "draft_scheme":
+    case "draft_scheme": {
+      // A safety net queued by "Check a test": read the paper only if nobody asked for it since.
+      if (payload.if_missing && (await deps.repo.getPaper(payload.paper_id as string))?.scheme?.length) return;
       return await jobDraftScheme(payload.paper_id as string, deps);
+    }
     case "mark_copy":
       return await jobMarkCopy(payload.copy_id as string, Number(payload.waits ?? 0), deps, {
         fromBatch: Boolean(payload.from_batch),

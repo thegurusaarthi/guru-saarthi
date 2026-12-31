@@ -301,3 +301,64 @@ Deno.test("scan links stop working after 3 days and once the scan is finished", 
     "finished",
   );
 });
+
+Deno.test("a parent's Check a test: question paper, then a scan of their child's pages that becomes one copy", async () => {
+  const w = await world();
+  // A parent on a plan with one child in the class.
+  const pc = await w.repo.getOrCreateContact("919811100000", "Meena");
+  await w.repo.updateContact(pc.id, { role: "parent", state: "p_ready", ui_lang: "en" });
+  const parent = await w.repo.getOrCreateParent(pc.id);
+  const kid = await w.repo.upsertStudent(w.teacher.id, "12", null, { display_name: "Riya", standard: 7 });
+  await w.repo.linkParentStudent(parent.id, kid.id, { subjects: ["science"], joined_via: "link" });
+  w.repo.activeSubs.add(`${parent.id}:${kid.id}`);
+  let n = 100;
+  const engine = {
+    repo: w.repo,
+    media: new MemoryMedia(),
+    accounts: w.accounts,
+    scans: w.scans,
+    now: w.now,
+    apiBase: "https://api",
+    parentPaper: async (parentId: string, f: Record<string, unknown>) => {
+      const p = await w.repo.createPaper(w.teacher.id, { ...f });
+      await w.repo.updatePaper(p.id, { teacher_id: null, parent_id: parentId } as never);
+      return { id: p.id };
+    },
+  };
+  const send = async (m: Partial<InMsg>) =>
+    await handleMessage({ from: "919811100000", id: `m${++n}`, type: "text", ...m } as InMsg, engine as never);
+
+  assert((await send({ type: "interactive", replyId: "cmd:check" }))[0].body.includes("question paper"));
+  const got = await send({ type: "image", mediaId: "pq1", text: "Science" });
+  const paper = [...w.repo.papers.values()].at(-1)!;
+  assertEquals([paper.parent_id, paper.subject], [parent.id, "science"]);
+  assert(got[0].kind === "buttons");
+  const scan = await send({ type: "interactive", replyId: `check_scan:${paper.id}` });
+  const token = tokenFrom(scan[0].body, "scan");
+  const found = (await w.scans.findByToken(await hashToken(token)))!;
+  assertEquals([found.session.teacher_id, found.session.parent_id, found.session.student_id], [
+    null,
+    parent.id,
+    kid.id,
+  ]);
+
+  // The scanner: no reading of the top of the page; every page is Riya's.
+  const deps = { scans: w.scans, repo: w.repo, accounts: w.accounts, ai: w.ai, now: w.now() };
+  const info = await scanAction(found, "info", {}, deps) as { single: boolean };
+  assert(info.single);
+  const prep = await scanAction(found, "prepare", { items: [1, 2, 3].map((seq) => ({ seq })) }, deps) as {
+    urls: Record<string, { full: string }>;
+  };
+  assert(prep.urls["1"].full.includes(`p/${parent.id}/scan/`));
+  await scanAction(found, "uploaded", { seqs: [1, 2, 3] }, deps);
+  await scanAction(found, "read", { seqs: [1, 2, 3], image: btoa("jpeg") }, deps);
+  assertEquals(w.ai.calls.length, 0);
+  await scanAction(found, "undo", { seq: 3 }, deps); // a page taken by mistake
+  await scanAction(found, "done", {}, deps);
+  await runJob("scan_sort", { session_id: found.session.id }, w.jobDeps);
+  const copy = [...w.repo.copies.values()].find((c) => c.paper_id === paper.id)!;
+  assertEquals([copy.student_id, copy.source, copy.page_paths.length], [kid.id, "parent", 2]);
+  assertEquals([copy.status, copy.quota_scope, copy.priority], ["queued", `parent:${parent.id}:${kid.id}`, "instant"]);
+  assert(w.repo.jobs.some((j) => j.kind === "mark_copy" && j.payload.copy_id === copy.id));
+  assert(w.sent.at(-1)!.body.includes("2 pages received"));
+});

@@ -5,6 +5,7 @@ import { OFF, on } from "./live_values.ts";
 import { planHolder, tuitionAccess } from "./papermaker.ts";
 import { CORRECTED_REPORT_DELAY_S, correctedReportDue } from "./report_again.ts";
 import { releaseReports } from "./report_release.ts";
+import { readableUpload } from "./doc_pages.ts";
 import { chooseSubjects, seatState, type StaffStore } from "./staff.ts";
 import { AuthError } from "./user_auth.ts";
 import { defaultMarkBy } from "./questions.ts";
@@ -35,7 +36,7 @@ import {
 import { coveredSubjects } from "./practice_jobs.ts";
 import { lessonAccess } from "./lessonplan.ts";
 import { LANG_NAMES, subjectName, t } from "./i18n.ts";
-import type { MediaStore, Repo } from "./repo.ts";
+import type { MediaStore, Paper, ParentLink, Repo } from "./repo.ts";
 import { ensureBatches } from "./batches.ts";
 import {
   type Batch,
@@ -72,6 +73,11 @@ export interface EngineDeps {
   /** Staff access for schools, colleges and tuition classes (₹49 a year, 2 subjects). */
   staff?: StaffStore;
   /** Copies kept in Drive for a student (newest first). */
+  /** A parent's own paper (their "Check a test" on WhatsApp). */
+  parentPaper?: (
+    parentId: string,
+    f: { board: Board | null; standard: number | null; subject: Subject | null; subject_name: string | null },
+  ) => Promise<{ id: string }>;
   keptCopies?: (
     studentId: string,
     limit: number,
@@ -209,7 +215,7 @@ const row = (lang: Lang, cmd: string, key: string, desc?: string): Row => ({
 /** The teacher's (or school staff member's) tap menu: the common jobs first. */
 async function teacherMenu(contact: Contact, teacher: Teacher, deps: EngineDeps, intro: string): Promise<OutMsg> {
   const lang = contact.ui_lang;
-  const rows: Row[] = [row(lang, "howto check", "m_check")];
+  const rows: Row[] = [row(lang, "check", "m_check")];
   if (on("scanner") && deps.scans) rows.push(row(lang, "scan", "m_scan"));
   rows.push(row(lang, "sheet", "m_sheet"), row(lang, "code", "m_code"));
   if (teacher.institution_id) {
@@ -240,7 +246,7 @@ function parentMenu(contact: Contact, subscribed: boolean, deps: EngineDeps, int
     ? [
       ...(on("study_helper") ? [row(lang, "howto ask", "m_ask")] : []),
       row(lang, "progress", "m_progress"),
-      ...(on("parent_tests") ? [row(lang, "howto send", "m_send")] : []),
+      ...(on("parent_tests") ? [row(lang, "check", "m_check")] : []),
       ...(deps.practice ? [row(lang, "mini test", "m_mini"), row(lang, "howto practice", "m_practice")] : []),
       row(lang, "copies", "m_copies"),
       row(lang, "refer", "m_refer"),
@@ -312,11 +318,16 @@ async function dashboardLink(
 }
 
 /** Flairbary Scan: a link that scans a whole class for the latest paper; anyone the teacher forwards it to can scan. */
-async function scanCommand(contact: Contact, teacher: Teacher, deps: EngineDeps): Promise<OutMsg[]> {
+async function scanCommand(
+  contact: Contact,
+  teacher: Teacher,
+  deps: EngineDeps,
+  forPaper: Paper | null = null,
+): Promise<OutMsg[]> {
   const lang = contact.ui_lang;
   if (!deps.scans) return [text(contact.wa_id, t(lang, "invalid"))];
   if (teacher.institution_id && !teacher.current_division_id) return [text(contact.wa_id, t(lang, "need_division"))];
-  const paper = await deps.repo.latestPaper(teacher.id, teacher.current_batch_id ?? null);
+  const paper = forPaper ?? await deps.repo.latestPaper(teacher.id, teacher.current_batch_id ?? null);
   if (!paper) return [text(contact.wa_id, t(lang, "need_paper"))];
   const division = teacher.current_division_id ? await deps.accounts.getDivision(teacher.current_division_id) : null;
   const subject = paper.subject_name ?? (paper.subject ? subjectName("en", paper.subject) : "");
@@ -337,7 +348,296 @@ async function scanCommand(contact: Contact, teacher: Teacher, deps: EngineDeps)
     expires_at: new Date(now.getTime() + SCAN_LINK_DAYS * 864e5).toISOString(),
   });
   const link = `${deps.siteUrl ?? SITE}/scan.html#t=${token}&api=${encodeURIComponent(deps.apiBase ?? "")}`;
-  return [text(contact.wa_id, t(lang, "scan_link", { label, link }))];
+  return [text(contact.wa_id, t(lang, forPaper ? "check_scan_link" : "scan_link", { label, link }))];
+}
+
+// ---------- "Check a test", step by step ----------
+// 1. The question paper: photos (one per page), a PDF or a Word file, with the subject as the caption. Without
+//    one, a tap list asks which subject. 2. The answer key (optional), the same way, kept with this paper only.
+// 3. A scanner link made for this paper: every page scanned with it becomes a copy of this paper (a class's scan
+//    is sorted by roll number; a parent's scan is all their child's). Teachers, school staff and parents alike.
+// Pages of one paper often arrive together (an album): the first gets a reply, later ones only after a pause.
+
+export interface GuidedCheck {
+  step: "paper" | "key";
+  paper_id?: string;
+  pages?: number;
+  at?: string; // when the last page came
+  awaiting_subject?: boolean;
+  student_id?: string; // a parent's check: which child
+}
+const QUIET_MS = 45e3; // pages within this of the last one get no reply
+
+/** Whose test it is: a teacher's class, or a parent's child. */
+type CheckOwner =
+  | { kind: "teacher"; teacher: Teacher }
+  | { kind: "parent"; parentId: string; link: ParentLink };
+
+async function ownerIsDegree(o: CheckOwner, deps: EngineDeps): Promise<boolean> {
+  if (o.kind === "parent") return o.link.student.track === "degree";
+  return o.teacher.institution_id
+    ? (await deps.accounts.getInstitution(o.teacher.institution_id))?.kind === "degree"
+    : false;
+}
+
+async function ownerOwns(o: CheckOwner, paperId: string | undefined, deps: EngineDeps): Promise<Paper | null> {
+  const p = paperId && /^[\w-]{1,64}$/.test(paperId) ? await deps.repo.getPaper(paperId) : null;
+  if (!p) return null;
+  return (o.kind === "teacher" ? p.teacher_id === o.teacher.id : p.parent_id === o.parentId) ? p : null;
+}
+
+async function checkStart(contact: Contact, teacher: Teacher, deps: EngineDeps): Promise<OutMsg[]> {
+  const lang = contact.ui_lang;
+  if (teacher.institution_id && !teacher.current_division_id) return [text(contact.wa_id, t(lang, "need_division"))];
+  await deps.repo.updateContact(contact.id, { state_data: { check: { step: "paper" } satisfies GuidedCheck } });
+  return [text(contact.wa_id, t(lang, "check_start"))];
+}
+
+/** The subjects to pick from: a school staff member's 2, the class's own, the child's, or all school subjects. */
+async function subjectChoices(o: CheckOwner, deps: EngineDeps): Promise<Subject[]> {
+  if (o.kind === "parent") return o.link.subjects.length ? o.link.subjects : [...SUBJECTS];
+  const teacher = o.teacher;
+  if (teacher.institution_id && deps.staff) {
+    const st = seatState(await deps.staff.seatOf(teacher.id), (deps.now ?? (() => new Date()))());
+    const mine = SUBJECTS.filter((x) => st.subjects.includes(x));
+    if (mine.length) return mine;
+  }
+  const own = (teacher.subjects ?? []).filter((x) => (SUBJECTS as string[]).includes(x)) as Subject[];
+  return own.length ? own : [...SUBJECTS];
+}
+
+function paperSubject(lang: Lang, p: Paper): string {
+  return p.subject_name ?? (p.subject ? subjectName(lang, p.subject) : "");
+}
+
+/** "Science question paper received. More pages? Send them now. Then:" [Answer key] [Scan answers] */
+function paperNext(contact: Contact, p: Paper, pages: number): OutMsg {
+  const lang = contact.ui_lang;
+  return {
+    kind: "buttons",
+    to: contact.wa_id,
+    body: t(lang, "check_paper_got", { subject: paperSubject(lang, p), n: pages }),
+    buttons: [
+      { id: `check_key:${p.id}`, title: t(lang, "btn_check_key") },
+      { id: `check_scan:${p.id}`, title: t(lang, "btn_check_scan") },
+    ],
+  };
+}
+
+async function guidedPage(
+  contact: Contact,
+  owner: CheckOwner,
+  g: GuidedCheck,
+  path: string,
+  caption: string,
+  deps: EngineDeps,
+): Promise<OutMsg[]> {
+  const { repo } = deps;
+  const lang = contact.ui_lang;
+  const now = (deps.now ?? (() => new Date()))();
+  const quiet = g.at && now.getTime() - new Date(g.at).getTime() < QUIET_MS;
+  const paper = await ownerOwns(owner, g.paper_id, deps);
+  if (g.step === "key" && paper) {
+    await repo.updatePaper(paper.id, { key_image_paths: [...paper.key_image_paths, path] });
+    const pages = (g.pages ?? 0) + 1;
+    await repo.updateContact(contact.id, {
+      state_data: { check: { ...g, pages, at: now.toISOString() }, open: { type: "key", id: paper.id, pages } },
+    });
+    if (pages === 1) {
+      return [{
+        kind: "buttons",
+        to: contact.wa_id,
+        body: t(lang, "check_key_got", { subject: paperSubject(lang, paper) }),
+        buttons: [{ id: `check_scan:${paper.id}`, title: t(lang, "btn_check_scan") }],
+      }];
+    }
+    return quiet ? [] : [text(contact.wa_id, t(lang, "check_page_added", { n: pages }))];
+  }
+  if (paper) {
+    // More pages of the question paper.
+    await repo.updatePaper(paper.id, { question_image_paths: [...paper.question_image_paths, path] });
+    const pages = (g.pages ?? 1) + 1;
+    await repo.updateContact(contact.id, {
+      state_data: { check: { ...g, pages, at: now.toISOString() }, open: { type: "paper", id: paper.id, pages } },
+    });
+    return quiet ? [] : [text(contact.wa_id, t(lang, "check_page_added", { n: pages }))];
+  }
+  // The first page: a new paper, with the subject from the caption.
+  const degree = await ownerIsDegree(owner, deps);
+  const subject = caption.trim() && !degree ? subjectFromText(caption) : null;
+  const courseName = degree && caption.trim()
+    ? owner.kind === "parent"
+      ? (owner.link.course_subjects ?? []).find((c: string) => c.toLowerCase() === caption.trim().toLowerCase()) ??
+        caption.trim().slice(0, 60)
+      : caption.trim().slice(0, 60)
+    : null;
+  let created: Paper;
+  if (owner.kind === "teacher") {
+    const teacher = owner.teacher;
+    const batch = teacher.current_batch_id ? await repo.getBatch(teacher.current_batch_id) : null;
+    created = await repo.createPaper(teacher.id, {
+      question_image_paths: [path],
+      division_id: teacher.current_division_id ?? null,
+      ...(batch ? { batch_id: batch.id, standard: batch.standard, board: batch.board } : {}),
+      ...(subject ? { subject } : {}),
+      ...(courseName ? { subject_name: courseName } : {}),
+    });
+  } else {
+    if (!deps.parentPaper) return [text(contact.wa_id, t(lang, "invalid"))];
+    const st = owner.link.student;
+    const { id } = await deps.parentPaper(owner.parentId, {
+      board: st.board ?? null,
+      standard: st.standard ?? null,
+      subject,
+      subject_name: courseName,
+    });
+    await repo.updatePaper(id, { question_image_paths: [path] });
+    created = (await repo.getPaper(id))!;
+  }
+  const known = Boolean(subject || courseName);
+  // If they stop before "Scan answers" (and send copies another way), the paper is still read.
+  await repo.enqueue("draft_scheme", { paper_id: created.id, teacher_contact_id: contact.id, if_missing: true }, 900);
+  await repo.updateContact(contact.id, {
+    state_data: {
+      check: { ...g, step: "paper", paper_id: created.id, pages: 1, at: now.toISOString(), awaiting_subject: !known },
+      open: { type: "paper", id: created.id, pages: 1 },
+    },
+  });
+  if (known) return [paperNext(contact, created, 1)];
+  if (degree) return [text(contact.wa_id, t(lang, "check_subject_type"))];
+  const choices = await subjectChoices(owner, deps);
+  return [{
+    kind: "list",
+    to: contact.wa_id,
+    body: t(lang, "check_which_subject"),
+    button: t(lang, "btn_subject"),
+    rows: choices.slice(0, 10).map((x) => ({ id: `qsub:${x}`, title: subjectName(lang, x).slice(0, 24) })),
+  }];
+}
+
+async function checkSubject(contact: Contact, owner: CheckOwner, picked: string, deps: EngineDeps): Promise<OutMsg[]> {
+  const lang = contact.ui_lang;
+  const g = contact.state_data.check as GuidedCheck | undefined;
+  const paper = await ownerOwns(owner, g?.paper_id, deps);
+  if (!g || !paper) return [text(contact.wa_id, t(lang, "check_start"))];
+  const degree = await ownerIsDegree(owner, deps);
+  const subject = (SUBJECTS as string[]).includes(picked) ? picked as Subject : degree ? null : subjectFromText(picked);
+  if (!subject && !degree) return [text(contact.wa_id, t(lang, "check_which_subject_again"))];
+  const patch = subject ? { subject, subject_name: null } : { subject: null, subject_name: picked.trim().slice(0, 60) };
+  await deps.repo.updatePaper(paper.id, patch as Partial<Paper>);
+  await deps.repo.updateContact(contact.id, {
+    state_data: { ...contact.state_data, check: { ...g, awaiting_subject: false } },
+  });
+  return [paperNext(contact, { ...paper, ...patch } as Paper, g.pages ?? paper.question_image_paths.length)];
+}
+
+async function checkKey(contact: Contact, owner: CheckOwner, paperId: string, deps: EngineDeps): Promise<OutMsg[]> {
+  const lang = contact.ui_lang;
+  const paper = await ownerOwns(owner, paperId, deps);
+  if (!paper) return [text(contact.wa_id, t(lang, "invalid"))];
+  const g = contact.state_data.check as GuidedCheck | undefined;
+  await deps.repo.updateContact(contact.id, {
+    state_data: {
+      check: { step: "key", paper_id: paper.id, pages: 0, student_id: g?.student_id } satisfies GuidedCheck,
+      open: { type: "key", id: paper.id, pages: paper.key_image_paths.length },
+    },
+  });
+  return [text(contact.wa_id, t(lang, "check_key_ask", { subject: paperSubject(lang, paper) }))];
+}
+
+async function checkScan(contact: Contact, owner: CheckOwner, paperId: string, deps: EngineDeps): Promise<OutMsg[]> {
+  const lang = contact.ui_lang;
+  const paper = await ownerOwns(owner, paperId, deps);
+  if (!paper) return [text(contact.wa_id, t(lang, "invalid"))];
+  if (!paper.subject && !paper.subject_name) return [text(contact.wa_id, t(lang, "check_which_subject_again"))];
+  if (owner.kind === "parent") {
+    // This month's tests: stop before scanning if they're used up.
+    const blocked = await parentTestsLeft(owner.parentId, owner.link, deps, lang);
+    if (blocked) return [text(contact.wa_id, blocked)];
+  }
+  await deps.repo.updateContact(contact.id, { state_data: {} });
+  // Flairbary reads the question paper (and the key) now, while the answers are being scanned.
+  await deps.repo.enqueue("draft_scheme", { paper_id: paper.id, teacher_contact_id: contact.id });
+  if (!deps.scans || !on("scanner")) {
+    return [text(contact.wa_id, t(lang, owner.kind === "parent" ? "check_no_scanner_parent" : "check_no_scanner"))];
+  }
+  if (owner.kind === "teacher") return await scanCommand(contact, owner.teacher, deps, paper);
+  // A parent's scan: one child, this paper.
+  const now = (deps.now ?? (() => new Date()))();
+  const token = newToken();
+  const child = owner.link.student.display_name ?? t(lang, "your_child");
+  const label = `${child} · ${paperSubject(lang, paper)}`;
+  await deps.scans.createSession({
+    teacher_id: null,
+    parent_id: owner.parentId,
+    student_id: owner.link.student.id,
+    contact_id: contact.id,
+    paper_id: paper.id,
+    division_id: null,
+    batch_id: null,
+    label,
+    scan_token_hash: await hashToken(token),
+    expires_at: new Date(now.getTime() + SCAN_LINK_DAYS * 864e5).toISOString(),
+  });
+  const link = `${deps.siteUrl ?? SITE}/scan.html#t=${token}&api=${encodeURIComponent(deps.apiBase ?? "")}`;
+  return [text(contact.wa_id, t(lang, "check_scan_link_parent", { label, link }))];
+}
+
+/** A parent's "Check a test": the child (when there are several on a plan), then the question paper. */
+async function parentCheckStart(contact: Contact, parentId: string, links: ParentLink[], deps: EngineDeps) {
+  const lang = contact.ui_lang;
+  if (!on("parent_tests")) return [text(contact.wa_id, OFF)];
+  // One entry per child (a child in a school and a tuition class has two records), only children on a plan.
+  const seen = new Set<string>();
+  const kids: ParentLink[] = [];
+  for (const l of links) {
+    const key = l.child_ref ?? l.student.id;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (await deps.repo.hasActiveSubscription(parentId, l.student.id)) kids.push(l);
+  }
+  if (!kids.length) return [text(contact.wa_id, t(lang, "need_plan"))];
+  if (kids.length === 1) return await parentCheckChild(contact, parentId, kids[0], deps);
+  return [{
+    kind: "list" as const,
+    to: contact.wa_id,
+    body: t(lang, "check_which_child"),
+    button: t(lang, "btn_child"),
+    rows: kids.slice(0, 10).map((l) => ({
+      id: `pc:${l.student.id}`,
+      title: (l.student.display_name ?? `Roll ${l.student.roll_no}`).slice(0, 24),
+    })),
+  }];
+}
+
+async function parentCheckChild(contact: Contact, parentId: string, link: ParentLink, deps: EngineDeps) {
+  const lang = contact.ui_lang;
+  if (!(await deps.repo.hasActiveSubscription(parentId, link.student.id))) {
+    return [text(contact.wa_id, t(lang, "need_plan"))];
+  }
+  const blocked = await parentTestsLeft(parentId, link, deps, lang);
+  if (blocked) return [text(contact.wa_id, blocked)];
+  await deps.repo.updateContact(contact.id, {
+    state_data: { check: { step: "paper", student_id: link.student.id } satisfies GuidedCheck },
+  });
+  return [text(contact.wa_id, t(lang, "check_start"))];
+}
+
+/** Null when the child has tests left this month; otherwise the message to send. */
+async function parentTestsLeft(
+  parentId: string,
+  link: ParentLink,
+  deps: EngineDeps,
+  lang: Lang = "en",
+): Promise<string | null> {
+  const plan = deps.practice ? await deps.practice.planOf(parentId, link.student.id) : null;
+  if (!plan) return null;
+  const now = (deps.now ?? (() => new Date()))();
+  const allowed = parentUploads(plan, link.tests_addon_until, now);
+  const used = await deps.accounts.countQuotaCopies(`parent:${parentId}:${link.student.id}`, monthStartIST(now));
+  return used >= allowed
+    ? t(lang, "tests_used_up", { n: allowed, rupees: TESTS_ADDON.paise / 100, more: TESTS_ADDON.tests })
+    : null;
 }
 
 /** Links to kept copies: pen-checked copies (short links) and copies kept in Google Drive. */
@@ -702,7 +1002,11 @@ async function teacherFlow(
       return [text(to, t(lang, "logo_saved"))];
     }
     if (teacher.institution_id && !teacher.current_division_id) return [text(to, t(lang, "need_division"))];
+    const guided = sd.check as GuidedCheck | undefined;
+    if (guided && !readableUpload(msg.mimeType)) return [text(to, t(lang, "check_bad_file"))];
     const path = await deps.media.saveWhatsAppMedia(msg.mediaId, `t/${teacher.id}`);
+    // "Check a test": every file is a page of the question paper, then of the answer key.
+    if (guided) return await guidedPage(contact, { kind: "teacher", teacher }, guided, path, msg.text ?? "", deps);
 
     if (caption === "paper") {
       const batch = teacher.current_batch_id ? await repo.getBatch(teacher.current_batch_id) : null;
@@ -783,6 +1087,15 @@ async function teacherFlow(
     return [text(to, t(lang, "delete_requested"))];
   }
   if (lower === "howto check") return [text(to, t(lang, "howto_check"))];
+  if (/^(check|check a test|new test|test check)$/.test(lower)) return await checkStart(contact, teacher, deps);
+  const me: CheckOwner = { kind: "teacher", teacher };
+  if (msg.replyId?.startsWith("qsub:")) return await checkSubject(contact, me, msg.replyId.slice(5), deps);
+  if (msg.replyId?.startsWith("check_key:")) return await checkKey(contact, me, msg.replyId.slice(10), deps);
+  if (msg.replyId?.startsWith("check_scan:")) return await checkScan(contact, me, msg.replyId.slice(11), deps);
+  // During "Check a test", a typed subject name answers "Which subject?".
+  if ((sd.check as GuidedCheck | undefined)?.awaiting_subject && body) {
+    return await checkSubject(contact, me, body, deps);
+  }
   if (lower === "howto tests") return [text(to, t(lang, "howto_tests"))];
   if (lower === "class") return [await classPicker(contact, teacher, deps)];
   const cls = lower.match(/^class\s+(.+)$/);
@@ -1400,6 +1713,31 @@ async function parentFlow(
   // Study helper, voice notes, referrals, storage and the dashboard need any active plan;
   // full reports and uploads are per class (a second class needs the half-price add-on).
   const subscribed = link ? await accounts.parentHasPlan(parent.id) : false;
+
+  // "Check a test", step by step: which child, the question paper, the answer key, then a scanner link.
+  const guided = sd.check as GuidedCheck | undefined;
+  const guidedLink = guided?.student_id ? links.find((l) => l.student.id === guided.student_id) : undefined;
+  const mine: CheckOwner | null = guidedLink ? { kind: "parent", parentId: parent.id, link: guidedLink } : null;
+  if (/^(check|check a test|new test|test check)$/.test(lower)) {
+    return await parentCheckStart(contact, parent.id, links, deps);
+  }
+  if (msg.replyId?.startsWith("pc:")) {
+    const l = links.find((x) => x.student.id === msg.replyId!.slice(3));
+    if (!l) return [text(to, t(lang, "invalid"))];
+    return await parentCheckChild(contact, parent.id, l, deps);
+  }
+  if (mine) {
+    if (msg.replyId?.startsWith("qsub:")) return await checkSubject(contact, mine, msg.replyId.slice(5), deps);
+    if (msg.replyId?.startsWith("check_key:")) return await checkKey(contact, mine, msg.replyId.slice(10), deps);
+    if (msg.replyId?.startsWith("check_scan:")) return await checkScan(contact, mine, msg.replyId.slice(11), deps);
+    if (guided?.awaiting_subject && body && msg.type === "text") return await checkSubject(contact, mine, body, deps);
+    if (msg.type === "image" || msg.type === "document") {
+      if (!msg.mediaId) return [text(to, t(lang, "invalid"))];
+      if (!readableUpload(msg.mimeType)) return [text(to, t(lang, "check_bad_file"))];
+      const path = await deps.media.saveWhatsAppMedia(msg.mediaId, `p/${parent.id}`);
+      return await guidedPage(contact, mine, guided!, path, msg.text ?? "", deps);
+    }
+  }
 
   if (msg.type === "image" || msg.type === "document") {
     if (!msg.mediaId || !link) return [text(to, t(lang, "invalid"))];

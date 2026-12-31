@@ -16,7 +16,9 @@ import {
 
 export interface ScanStore {
   createSession(s: {
-    teacher_id: string;
+    teacher_id: string | null;
+    parent_id?: string | null;
+    student_id?: string | null; // a parent's scan: every page is this child's
     contact_id: string;
     paper_id: string;
     division_id: string | null;
@@ -81,14 +83,27 @@ function b64ToBytes(s: string): Uint8Array {
 }
 
 export function pagePaths(session: ScanSession, seq: number) {
-  const base = `t/${session.teacher_id}/scan/${session.id}/${String(seq).padStart(4, "0")}`;
+  const owner = session.teacher_id ? `t/${session.teacher_id}` : `p/${session.parent_id}`;
+  const base = `${owner}/scan/${session.id}/${String(seq).padStart(4, "0")}`;
   return { path: `${base}.jpg`, thumb_path: `${base}_t.jpg` };
+}
+
+/** The students pages can belong to: the class's roll list, or for a parent's scan, their one child. */
+export async function rosterOf(
+  session: ScanSession,
+  deps: Pick<ScanApiDeps, "scans" | "repo">,
+): Promise<RosterEntry[]> {
+  if (session.student_id) {
+    const st = await deps.repo.getStudentById(session.student_id);
+    return st ? [{ id: st.id, roll: st.roll_no, name: st.display_name ?? null } as RosterEntry] : [];
+  }
+  return await deps.scans.roster(session.teacher_id ?? "", session.division_id, session.batch_id ?? null);
 }
 
 async function reviewData(session: ScanSession, deps: ScanApiDeps) {
   const [pages, roster, paper] = await Promise.all([
     deps.scans.pages(session.id),
-    deps.scans.roster(session.teacher_id, session.division_id, session.batch_id ?? null),
+    rosterOf(session, deps),
     deps.repo.getPaper(session.paper_id),
   ]);
   const live = pages.filter((p) => p.uploaded);
@@ -133,6 +148,7 @@ export async function scanAction(
         return {
           label: session.label,
           status: session.status,
+          single: Boolean(session.student_id), // a parent scanning one child's pages
           pages: pages.filter((p) => !p.removed).length,
           next_seq: pages.reduce((m, p) => Math.max(m, p.seq), 0) + 1,
         };
@@ -165,8 +181,25 @@ export async function scanAction(
         const pages = new Map((await scans.pages(session.id)).map((p) => [p.seq, p]));
         // Each page is read once; this also stops a forwarded link from being used to run up AI costs.
         if (seqs.some((s) => !pages.has(s) || pages.get(s)!.read_at)) throw new ScanError(409, "already read");
+        if (session.student_id) {
+          // One child's pages: nothing to read at the top; every page is theirs.
+          const at = deps.now.toISOString();
+          for (const s of seqs) {
+            await scans.updatePage(session.id, s, { student_id: session.student_id, assigned_by: "auto", read_at: at });
+          }
+          return {
+            results: seqs.map((s) => ({
+              seq: s,
+              first_page: false,
+              not_page: false,
+              read_roll: null,
+              read_name: null,
+              match: null,
+            })),
+          };
+        }
         const tops = await readTops(deps.ai, { bytes: b64ToBytes(image), mime: "image/jpeg" }, seqs.length);
-        const roster = await scans.roster(session.teacher_id, session.division_id, session.batch_id ?? null);
+        const roster = await rosterOf(session, deps);
         const at = deps.now.toISOString();
         const results = [];
         for (let i = 0; i < seqs.length; i++) {
@@ -220,7 +253,7 @@ export async function scanAction(
       else if (body.restore) patch = { removed: false, not_page: false };
       else {
         let studentId = typeof body.student_id === "string" ? body.student_id : "";
-        const roster = await scans.roster(session.teacher_id, session.division_id, session.batch_id ?? null);
+        const roster = await rosterOf(session, deps);
         if (studentId && !roster.some((r) => r.id === studentId)) throw new ScanError(400, "not in this class");
         if (!studentId) {
           const roll = cleanRoll(String(body.roll ?? ""));
@@ -228,6 +261,7 @@ export async function scanAction(
           const paper = await deps.repo.getPaper(session.paper_id);
           const name = typeof body.name === "string" && body.name.trim() ? body.name.trim().slice(0, 60) : null;
           const fields = { board: paper?.board ?? null, standard: paper?.standard ?? null };
+          if (!session.teacher_id) throw new ScanError(400, "not in this class");
           const st = session.division_id
             ? await deps.accounts.upsertDivisionStudent(session.division_id, roll, fields)
             : await deps.repo.upsertStudent(session.teacher_id, roll, session.batch_id ?? null, fields);

@@ -322,6 +322,8 @@ export class SupabaseMedia implements MediaStore {
     const { bytes, mime } = await this.wa.downloadMedia(mediaId);
     const ext = mime.includes("pdf")
       ? "pdf"
+      : mime.includes("wordprocessingml")
+      ? "docx"
       : mime.includes("png")
       ? "png"
       : mime.includes("ogg") || mime.startsWith("audio/")

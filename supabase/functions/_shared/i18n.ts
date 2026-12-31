@@ -20,7 +20,7 @@ const en: Dict = {
   ask_standards: "Which standards do you teach? Reply like 9,10 or 5-8 (Std 5 to 12 supported).",
   ask_subjects: "Which subjects do you teach? Reply with numbers, for example 6,7\n{list}",
   teacher_ready:
-    "You're all set, {name} ✅\n\n*1. Share your parent link* in your class's parents' WhatsApp group:\n{parentLink}\n\n*2. Check a test:* send the question paper photo with the caption *paper*, then each student's pages with their roll number as the caption (for example *12*), then *done*.\n\nTap *Menu* for everything else. Your referral code: {ref}",
+    "You're all set, {name} ✅\n\n*1. Share your parent link* in your class's parents' WhatsApp group:\n{parentLink}\n\n*2. Check a test:* tap *Menu* → *Check a test*. Send the question paper, add the answer key if you have one, then scan the answers.\n\nTap *Menu* for everything else. Your referral code: {ref}",
   help_teacher:
     "*Checking a test*\n• Photo + caption *paper* → question paper (*key* → answer key)\n• Photo + caption roll number, e.g. *12* → a student's copy\n• *done* → finish the paper or copy\n• *scan* → scan a whole class\n• *ok 12* → accept roll 12's flagged answers\n• *fix 12 q3 2* → roll 12, Q3 gets 2 marks\n• *sheet* → result sheet\n• *exact 3* → Q3 needs exact wording\n\n*Your class*\n• *class Std 9* → switch batch\n• *code* → parent link\n• *taught maths Fractions* → chapters taught\n• *test maths 20 dec* → a test date\n\n*More*\n• *dashboard*, *email you@example.com* (Pro)\n• *paper maker*, *lesson maths Fractions*\n• *pro* → Teacher Pro, {$price.teacher_pro}/month\n• Photo + caption *logo* → your logo on reports (Pro)",
   paper_started: "Question paper received (page {n}). Send more pages, or type *done*.",
@@ -190,9 +190,9 @@ const en: Dict = {
   menu_btn: "Menu",
   menu_hi: "Hi{name} 👋 What would you like to do?",
   menu_unknown: "Sorry, I didn't catch that 🙂 Pick something from the menu.",
-  menu_tip_teacher: "Tip: to check a test, send the question paper photo with the caption *paper*.",
+  menu_tip_teacher: "Tip: to check a test, tap *Check a test* in the menu or send *check*.",
   m_check: "Check a test",
-  m_check_d: "Question paper first, then each student's pages",
+  m_check_d: "Question paper, answer key, then scan the answers",
   m_scan: "Scan a whole class",
   m_scan_d: "Turn the pages under your phone, no captions",
   m_sheet: "Result sheet",
@@ -304,6 +304,33 @@ const en: Dict = {
   released: "✅ Sent {n} {subject} reports to parents.",
   released_none: "Nothing is ready to send for {subject} yet.",
   released_waiting: "{n} copies still need your check. They go to parents once you settle them and tap Send again.",
+  check_start:
+    "📄 *Check a test*\nSend the question paper: photos (one per page), or one PDF or Word file.\nAdd the subject as the caption, for example *Science*.",
+  check_paper_got:
+    "📄 *{subject}* question paper received ({n} so far). It's saved on your dashboard too.\n\nMore pages? Send them now. Then choose:",
+  btn_check_key: "Add answer key",
+  btn_check_scan: "Scan answers",
+  btn_subject: "Choose subject",
+  check_which_subject: "Which subject is this question paper?",
+  check_which_subject_again: "Please choose the subject from the list, or type it, for example *Science*.",
+  check_subject_type: "Which subject is this question paper? Type its name, for example *Financial Accounting*.",
+  check_page_added: "✓ Page {n} added.",
+  check_key_ask:
+    "🔑 Send the answer key for *{subject}*: photos, or one PDF or Word file. It's kept with this question paper only.",
+  check_key_got: "🔑 Answer key for *{subject}* received. More pages? Send them now. Then:",
+  check_scan_link:
+    "📷 *Scan the answer papers: {label}*\nOpen this link on any phone and scan each student's pages, one copy after another:\n{link}\n\nEverything scanned with this link is checked against this question paper only. You can forward it to a helper. Flairbary is reading the question paper now.",
+  check_no_scanner:
+    "The scanner is switched off right now. Send each student's pages with their roll number as the caption (for example *12*), then *done*.",
+  check_bad_file:
+    "Please send photos, a PDF or a Word (.docx) file. Old .doc files, spreadsheets and slides can't be read.",
+  check_which_child: "Whose test is it?",
+  btn_child: "Choose child",
+  check_scan_link_parent:
+    "📷 *Scan the answer pages: {label}*\nOpen this link on your phone and scan the pages in order:\n{link}\n\nEverything scanned with this link is checked against this question paper only. Press *Finish* when you're done; marks come in a few minutes. Flairbary is reading the question paper now.",
+  check_no_scanner_parent:
+    "The scanner is switched off right now. Send the answer pages here with the subject as the caption, for example *Science*.",
+  parent_scan_done: "✅ *{label}*: {n} pages received. Marks come in a few minutes.",
 };
 
 const mr: Dict = {
@@ -318,7 +345,7 @@ const mr: Dict = {
   ask_standards: "आपण कोणत्या इयत्ता शिकवता? उदा. 9,10 किंवा 5-8 (इयत्ता 5 ते 12).",
   ask_subjects: "आपण कोणते विषय शिकवता? क्रमांक लिहा, उदा. 6,7\n{list}",
   teacher_ready:
-    "सर्व तयार आहे, {name} ✅\n\n*1. पालक लिंक* आपल्या वर्गाच्या पालकांच्या WhatsApp ग्रुपमध्ये पाठवा:\n{parentLink}\n\n*2. चाचणी तपासा:* प्रश्नपत्रिकेचा फोटो *paper* कॅप्शनसह, मग प्रत्येक विद्यार्थ्याची पाने रोल नंबरच्या कॅप्शनसह (उदा. *12*) पाठवा, मग *done* लिहा.\n\nबाकी सर्वासाठी *मेनू* दाबा. आपला रेफरल कोड: {ref}",
+    "सर्व तयार आहे, {name} ✅\n\n*1. पालक लिंक* आपल्या वर्गाच्या पालकांच्या WhatsApp ग्रुपमध्ये पाठवा:\n{parentLink}\n\n*2. चाचणी तपासा:* *मेनू* → *चाचणी तपासा* दाबा. प्रश्नपत्रिका पाठवा, उत्तरसूची असल्यास जोडा, मग उत्तरे स्कॅन करा.\n\nबाकी सर्वासाठी *मेनू* दाबा. आपला रेफरल कोड: {ref}",
   help_teacher:
     "*चाचणी तपासणे*\n• फोटो + कॅप्शन *paper* → प्रश्नपत्रिका (*key* → उत्तरसूची)\n• फोटो + कॅप्शन रोल नंबर, उदा. *12* → विद्यार्थ्याची उत्तरपत्रिका\n• *done* → पेपर किंवा उत्तरपत्रिका पूर्ण\n• *scan* → संपूर्ण वर्ग स्कॅन\n• *ok 12* → रोल 12 ची तपासणी मान्य\n• *fix 12 q3 2* → रोल 12, प्र.3 ला 2 गुण\n• *sheet* → निकाल-पत्रक\n• *exact 3* → प्र.3 ला अचूक शब्द हवे\n\n*आपला वर्ग*\n• *class Std 9* → बॅच बदला\n• *code* → पालक लिंक\n• *taught maths Fractions* → शिकवलेले धडे\n• *test maths 20 dec* → चाचणीची तारीख\n\n*अधिक*\n• *dashboard*, *email you@example.com* (Pro)\n• *paper maker*, *lesson maths Fractions*\n• *pro* → Teacher Pro, {$price.teacher_pro}/महिना\n• फोटो + कॅप्शन *logo* → अहवालावर आपला लोगो (Pro)",
   paper_started: "प्रश्नपत्रिका मिळाली (पान {n}). आणखी पाने पाठवा किंवा *done* लिहा.",
@@ -477,9 +504,9 @@ const mr: Dict = {
   menu_btn: "मेनू",
   menu_hi: "नमस्कार{name} 👋 आज काय करायचे?",
   menu_unknown: "माफ करा, समजले नाही 🙂 मेनूमधून निवडा.",
-  menu_tip_teacher: "टीप: चाचणी तपासण्यासाठी प्रश्नपत्रिकेचा फोटो *paper* कॅप्शनसह पाठवा.",
+  menu_tip_teacher: "टीप: चाचणी तपासण्यासाठी मेनूमध्ये *चाचणी तपासा* दाबा किंवा *check* पाठवा.",
   m_check: "चाचणी तपासा",
-  m_check_d: "आधी प्रश्नपत्रिका, मग प्रत्येक विद्यार्थ्याची पाने",
+  m_check_d: "प्रश्नपत्रिका, उत्तरसूची, मग उत्तरे स्कॅन करा",
   m_scan: "संपूर्ण वर्ग स्कॅन",
   m_scan_d: "फोनखाली पाने उलटा, कॅप्शन नको",
   m_sheet: "निकाल-पत्रक",
@@ -588,6 +615,30 @@ const mr: Dict = {
   released: "✅ {subject} चे {n} अहवाल पालकांना पाठवले.",
   released_none: "{subject} साठी अजून पाठवण्यासारखे काही तयार नाही.",
   released_waiting: "{n} उत्तरपत्रिका अजून तुम्ही तपासायच्या आहेत. त्या तपासून पुन्हा पाठवा दाबल्यावर पालकांना जातील.",
+  check_start:
+    "📄 *चाचणी तपासा*\nप्रश्नपत्रिका पाठवा: फोटो (प्रत्येक पानाचा एक), किंवा एक PDF किंवा Word फाइल.\nकॅप्शनमध्ये विषय लिहा, उदा. *Science*.",
+  check_paper_got:
+    "📄 *{subject}* ची प्रश्नपत्रिका मिळाली (आतापर्यंत {n}). ती तुमच्या डॅशबोर्डवरही जतन झाली आहे.\n\nआणखी पाने आहेत? आत्ताच पाठवा. मग निवडा:",
+  btn_check_key: "उत्तरसूची जोडा",
+  btn_check_scan: "उत्तरे स्कॅन करा",
+  btn_subject: "विषय निवडा",
+  check_which_subject: "ही कोणत्या विषयाची प्रश्नपत्रिका आहे?",
+  check_which_subject_again: "यादीतून विषय निवडा, किंवा टाइप करा, उदा. *Science*.",
+  check_subject_type: "ही कोणत्या विषयाची प्रश्नपत्रिका आहे? विषयाचे नाव टाइप करा, उदा. *Financial Accounting*.",
+  check_page_added: "✓ पान {n} जोडले.",
+  check_key_ask:
+    "🔑 *{subject}* ची उत्तरसूची पाठवा: फोटो, किंवा एक PDF किंवा Word फाइल. ती फक्त याच प्रश्नपत्रिकेसोबत ठेवली जाईल.",
+  check_key_got: "🔑 *{subject}* ची उत्तरसूची मिळाली. आणखी पाने आहेत? आत्ताच पाठवा. मग:",
+  check_scan_link:
+    "📷 *उत्तरपत्रिका स्कॅन करा: {label}*\nही लिंक कोणत्याही फोनवर उघडा आणि प्रत्येक विद्यार्थ्याची पाने एकामागून एक स्कॅन करा:\n{link}\n\nया लिंकने स्कॅन केलेले सर्व फक्त याच प्रश्नपत्रिकेनुसार तपासले जाईल. तुम्ही ही लिंक मदतनीसाला पाठवू शकता. Flairbary आता प्रश्नपत्रिका वाचत आहे.",
+  check_no_scanner: "स्कॅनर सध्या बंद आहे. प्रत्येक विद्यार्थ्याची पाने रोल नंबर कॅप्शनमध्ये लिहून पाठवा (उदा. *12*), मग *done*.",
+  check_bad_file: "कृपया फोटो, PDF किंवा Word (.docx) फाइल पाठवा. जुन्या .doc फाइल्स, स्प्रेडशीट आणि स्लाइड्स वाचता येत नाहीत.",
+  check_which_child: "कोणाची चाचणी आहे?",
+  btn_child: "मूल निवडा",
+  check_scan_link_parent:
+    "📷 *उत्तरपत्रिका स्कॅन करा: {label}*\nही लिंक फोनवर उघडा आणि पाने क्रमाने स्कॅन करा:\n{link}\n\nया लिंकने स्कॅन केलेले सर्व फक्त याच प्रश्नपत्रिकेनुसार तपासले जाईल. झाल्यावर *Finish* दाबा; काही मिनिटांत गुण येतील. Flairbary आता प्रश्नपत्रिका वाचत आहे.",
+  check_no_scanner_parent: "स्कॅनर सध्या बंद आहे. उत्तरपत्रिकेची पाने इथे पाठवा आणि कॅप्शनमध्ये विषय लिहा, उदा. *Science*.",
+  parent_scan_done: "✅ *{label}*: {n} पाने मिळाली. काही मिनिटांत गुण येतील.",
 };
 
 const hi: Dict = {
@@ -602,7 +653,7 @@ const hi: Dict = {
   ask_standards: "आप कौन-सी कक्षाएँ पढ़ाते हैं? जैसे 9,10 या 5-8 (कक्षा 5 से 12)।",
   ask_subjects: "आप कौन-से विषय पढ़ाते हैं? नंबर लिखें, जैसे 6,7\n{list}",
   teacher_ready:
-    "सब तैयार है, {name} ✅\n\n*1. अभिभावक लिंक* अपनी कक्षा के अभिभावकों के WhatsApp ग्रुप में भेजें:\n{parentLink}\n\n*2. टेस्ट जाँचें:* प्रश्नपत्र की फ़ोटो *paper* कैप्शन के साथ, फिर हर छात्र के पन्ने रोल नंबर के कैप्शन के साथ (जैसे *12*) भेजें, फिर *done* लिखें।\n\nबाकी सब के लिए *मेनू* दबाएँ। आपका रेफ़रल कोड: {ref}",
+    "सब तैयार है, {name} ✅\n\n*1. अभिभावक लिंक* अपनी कक्षा के अभिभावकों के WhatsApp ग्रुप में भेजें:\n{parentLink}\n\n*2. टेस्ट जाँचें:* *मेनू* → *टेस्ट जाँचें* दबाएँ। प्रश्नपत्र भेजें, उत्तर कुंजी हो तो जोड़ें, फिर उत्तर स्कैन करें।\n\nबाकी सब के लिए *मेनू* दबाएँ। आपका रेफ़रल कोड: {ref}",
   help_teacher:
     "*टेस्ट जाँचना*\n• फ़ोटो + कैप्शन *paper* → प्रश्नपत्र (*key* → उत्तर कुंजी)\n• फ़ोटो + कैप्शन रोल नंबर, जैसे *12* → छात्र की कॉपी\n• *done* → पेपर या कॉपी पूरी\n• *scan* → पूरी कक्षा स्कैन\n• *ok 12* → रोल 12 की जाँच मान्य\n• *fix 12 q3 2* → रोल 12, प्र.3 को 2 अंक\n• *sheet* → रिज़ल्ट शीट\n• *exact 3* → प्र.3 में सटीक शब्द चाहिए\n\n*आपकी कक्षा*\n• *class Std 9* → बैच बदलें\n• *code* → अभिभावक लिंक\n• *taught maths Fractions* → पढ़ाए गए अध्याय\n• *test maths 20 dec* → टेस्ट की तारीख\n\n*और*\n• *dashboard*, *email you@example.com* (Pro)\n• *paper maker*, *lesson maths Fractions*\n• *pro* → Teacher Pro, {$price.teacher_pro}/महीना\n• फ़ोटो + कैप्शन *logo* → रिपोर्ट पर आपका लोगो (Pro)",
   paper_started: "प्रश्नपत्र मिला (पन्ना {n})। और पन्ने भेजें या *done* लिखें।",
@@ -758,9 +809,9 @@ const hi: Dict = {
   menu_btn: "मेनू",
   menu_hi: "नमस्ते{name} 👋 आप क्या करना चाहेंगे?",
   menu_unknown: "माफ़ कीजिए, समझ नहीं आया 🙂 मेनू से चुनें।",
-  menu_tip_teacher: "टिप: टेस्ट जाँचने के लिए प्रश्नपत्र की फ़ोटो *paper* कैप्शन के साथ भेजें।",
+  menu_tip_teacher: "सुझाव: टेस्ट जाँचने के लिए मेनू में *टेस्ट जाँचें* दबाएँ या *check* भेजें।",
   m_check: "टेस्ट जाँचें",
-  m_check_d: "पहले प्रश्नपत्र, फिर हर छात्र के पन्ने",
+  m_check_d: "प्रश्नपत्र, उत्तर कुंजी, फिर उत्तर स्कैन करें",
   m_scan: "पूरी कक्षा स्कैन",
   m_scan_d: "फ़ोन के नीचे पन्ने पलटें, कैप्शन नहीं",
   m_sheet: "रिज़ल्ट शीट",
@@ -867,6 +918,28 @@ const hi: Dict = {
   released: "✅ {subject} की {n} रिपोर्ट पेरेंट्स को भेज दी गईं।",
   released_none: "{subject} के लिए अभी भेजने को कुछ तैयार नहीं है।",
   released_waiting: "{n} कॉपियाँ अभी आपको देखनी हैं। उन्हें देखकर फिर से भेजें दबाने पर वे पेरेंट्स को जाएँगी।",
+  check_start: "📄 *टेस्ट जाँचें*\nप्रश्नपत्र भेजें: फ़ोटो (हर पन्ने की एक), या एक PDF या Word फ़ाइल।\nकैप्शन में विषय लिखें, जैसे *Science*।",
+  check_paper_got:
+    "📄 *{subject}* का प्रश्नपत्र मिल गया (अब तक {n})। यह आपके डैशबोर्ड पर भी सहेजा गया है।\n\nऔर पन्ने हैं? अभी भेजें। फिर चुनें:",
+  btn_check_key: "उत्तर कुंजी जोड़ें",
+  btn_check_scan: "उत्तर स्कैन करें",
+  btn_subject: "विषय चुनें",
+  check_which_subject: "यह किस विषय का प्रश्नपत्र है?",
+  check_which_subject_again: "सूची से विषय चुनें, या टाइप करें, जैसे *Science*।",
+  check_subject_type: "यह किस विषय का प्रश्नपत्र है? विषय का नाम टाइप करें, जैसे *Financial Accounting*।",
+  check_page_added: "✓ पन्ना {n} जोड़ा गया।",
+  check_key_ask: "🔑 *{subject}* की उत्तर कुंजी भेजें: फ़ोटो, या एक PDF या Word फ़ाइल। यह सिर्फ़ इसी प्रश्नपत्र के साथ रखी जाएगी।",
+  check_key_got: "🔑 *{subject}* की उत्तर कुंजी मिल गई। और पन्ने हैं? अभी भेजें। फिर:",
+  check_scan_link:
+    "📷 *उत्तर पुस्तिकाएँ स्कैन करें: {label}*\nयह लिंक किसी भी फ़ोन पर खोलें और हर छात्र के पन्ने एक के बाद एक स्कैन करें:\n{link}\n\nइस लिंक से स्कैन की गई हर चीज़ सिर्फ़ इसी प्रश्नपत्र के अनुसार जाँची जाएगी। आप यह लिंक किसी मददगार को भेज सकते हैं। Flairbary अभी प्रश्नपत्र पढ़ रहा है।",
+  check_no_scanner: "स्कैनर अभी बंद है। हर छात्र के पन्ने रोल नंबर कैप्शन में लिखकर भेजें (जैसे *12*), फिर *done*।",
+  check_bad_file: "कृपया फ़ोटो, PDF या Word (.docx) फ़ाइल भेजें। पुरानी .doc फ़ाइलें, स्प्रेडशीट और स्लाइड पढ़ी नहीं जा सकतीं।",
+  check_which_child: "किसका टेस्ट है?",
+  btn_child: "बच्चा चुनें",
+  check_scan_link_parent:
+    "📷 *उत्तर पुस्तिका स्कैन करें: {label}*\nयह लिंक फ़ोन पर खोलें और पन्ने क्रम से स्कैन करें:\n{link}\n\nइस लिंक से स्कैन की गई हर चीज़ सिर्फ़ इसी प्रश्नपत्र के अनुसार जाँची जाएगी। हो जाने पर *Finish* दबाएँ; कुछ मिनटों में अंक आ जाएँगे। Flairbary अभी प्रश्नपत्र पढ़ रहा है।",
+  check_no_scanner_parent: "स्कैनर अभी बंद है। उत्तर के पन्ने यहाँ भेजें और कैप्शन में विषय लिखें, जैसे *Science*।",
+  parent_scan_done: "✅ *{label}*: {n} पन्ने मिल गए। कुछ मिनटों में अंक आ जाएँगे।",
 };
 
 // ---------- value between tests (9 pm message, practice, mini-test, taught topics, tests) ----------

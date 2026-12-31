@@ -929,6 +929,13 @@
       return;
     }
     for (const id of ["#label", "#label2", "#label3"]) $(id).textContent = info.label;
+    if (info.single) {
+      // A parent scanning their own child's answer pages: no roll numbers, no "new student".
+      $("#scanTitle").textContent = "Scan the answer pages";
+      $("#howFirst").textContent = "Lay the first answer page under it. Scan the pages in order; every page is your child's.";
+      const nc = $("#newcopy");
+      if (nc) nc.hidden = true;
+    }
     let stored = 1;
     try {
       stored = Number(localStorage.getItem(`fbscan:${TOKEN}`) || 1);

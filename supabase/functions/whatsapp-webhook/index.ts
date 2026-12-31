@@ -8,6 +8,7 @@ import { parseWebhook, verifySignature } from "../_shared/whatsapp.ts";
 import { SupabaseUsers } from "../_shared/supabase_users.ts";
 import { newLoginLink } from "../_shared/user_auth.ts";
 import { checkedLink } from "../_shared/checked_store.ts";
+import { SupabaseParents } from "../_shared/supabase_parents.ts";
 
 Deno.serve(async (req) => {
   const url = new URL(req.url);
@@ -67,6 +68,7 @@ Deno.serve(async (req) => {
             }[]).map((c) => ({ ...c, checked: Boolean(c.checked_at) }));
           },
           copyLink: (copyId) => checkedLink(copyId, s.checked),
+          parentPaper: (parentId, f) => new SupabaseParents(s.db).createPaper(parentId, f),
           loginLink: (contactId) => newLoginLink(new SupabaseUsers(s.db), contactId, "whatsapp", s.siteUrl, new Date()),
         });
         for (const o of out) await s.wa.send(o);

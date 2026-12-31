@@ -63,6 +63,12 @@
   .sheet { background: #fff; width: 100%; max-width: 620px; max-height: 92vh; overflow: auto; border-radius: 24px 24px 0 0; padding: 18px 16px max(18px, env(safe-area-inset-bottom)); }
   .sheet h3 { font: 800 21px var(--display); margin: 0 0 10px; }
   .sheet .big { width: 100%; max-height: 52vh; object-fit: contain; border-radius: 12px; background: #e8f1f3; display: block; margin: 0 0 12px; }
+  .pgnav { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .pgnav h3 { flex: 1; text-align: center; margin: 0; }
+  .pgnav .nav { width: 44px; height: 44px; border-radius: 50%; border: 1px solid #cfe0e4; background: #fff; font-size: 26px; line-height: 1; color: #0b5563; cursor: pointer; }
+  .pgnav .nav:disabled { opacity: .3; cursor: default; }
+  .swipe { touch-action: pan-y; }
+  .sheet .pos { text-align: center; color: #5b6b73; font-size: 13px; margin: -4px 0 4px; }
   .search { width: 100%; font: inherit; padding: 11px 14px; border-radius: 14px; border: 1.5px solid var(--line); margin: 0 0 10px; }
   .list { display: grid; gap: 4px; max-height: 44vh; overflow: auto; margin: 0 0 12px; }
   .list button { text-align: left; border: 0; background: var(--foam); border-radius: 12px; padding: 10px 14px; }

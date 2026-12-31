@@ -3,6 +3,7 @@ import { handleMessage, isGreeting, parentJoinLink } from "../supabase/functions
 import type { InMsg, OutMsg } from "../supabase/functions/_shared/types.ts";
 import { MemoryAccounts } from "./memory_accounts.ts";
 import { MemoryMedia, MemoryRepo } from "./memory_repo.ts";
+import { MemoryScans } from "./memory_scan.ts";
 
 const BUSINESS = "15556532287";
 
@@ -679,4 +680,76 @@ Deno.test("taps: Send to parents works only for the test's own teacher; Full rep
     kind: "send_report",
     payload: { copy_id: c.id, parent_id: parent.id, full: true },
   });
+});
+
+Deno.test("Check a test: question paper with subject, optional answer key, then a scanner link for that paper", async () => {
+  const repo = new MemoryRepo();
+  const accounts = new MemoryAccounts(repo);
+  const media = new MemoryMedia();
+  const scans = new MemoryScans(repo);
+  let clock = new Date("2026-12-07T10:00:00Z");
+  let n = 0;
+  const send = async (from: string, m: Partial<InMsg>): Promise<OutMsg[]> =>
+    await handleMessage({ from, id: `m${++n}`, type: "text", ...m } as InMsg, {
+      repo,
+      media,
+      accounts,
+      scans,
+      businessNumber: BUSINESS,
+      siteUrl: "https://flairbary.in",
+      now: () => clock,
+    });
+  const env = { repo, accounts, media, send };
+  const wa = "919800000001";
+  await signUpTeacher(env, wa);
+  const teacher = [...repo.teachers.values()][0];
+
+  // The menu's first row starts it.
+  const menu = await send(wa, { text: "menu" });
+  assert(menu[0].kind === "list" && menu[0].rows[0].id === "cmd:check");
+  assert(bodyOf(await send(wa, { type: "interactive", replyId: "cmd:check" })).startsWith("📄")); // in Marathi
+  // Page 1 with the subject as the caption: saved, and the two choices.
+  const got = await send(wa, { type: "image", mediaId: "q1", text: "Science" });
+  const paper = [...repo.papers.values()].at(-1)!;
+  assertEquals([paper.subject, paper.question_image_paths.length, paper.teacher_id], ["science", 1, teacher.id]);
+  assert(got[0].kind === "buttons");
+  if (got[0].kind !== "buttons") return;
+  assertEquals(got[0].buttons.map((b) => b.id), [`check_key:${paper.id}`, `check_scan:${paper.id}`]);
+  // More pages arriving together: added quietly.
+  assertEquals(await send(wa, { type: "image", mediaId: "q2" }), []);
+  assertEquals(repo.papers.get(paper.id)!.question_image_paths.length, 2);
+  // An old .doc file can't be read.
+  assert(bodyOf(await send(wa, { type: "document", mediaId: "d1", mimeType: "application/msword" })).includes(".docx"));
+  assertEquals(repo.papers.get(paper.id)!.question_image_paths.length, 2);
+
+  // The answer key: kept with this paper only.
+  assert(bodyOf(await send(wa, { type: "interactive", replyId: `check_key:${paper.id}` })).startsWith("🔑"));
+  clock = new Date(clock.getTime() + 120e3);
+  const key = await send(wa, {
+    type: "document",
+    mediaId: "k1",
+    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  });
+  assertEquals(repo.papers.get(paper.id)!.key_image_paths.length, 1);
+  assert(key[0].kind === "buttons" && key[0].buttons[0].id === `check_scan:${paper.id}`);
+
+  // Scan: the paper is read now, and the scanner link belongs to this paper.
+  const scan = await send(wa, { type: "interactive", replyId: `check_scan:${paper.id}` });
+  assert(bodyOf(scan).includes("https://flairbary.in/scan.html#t="));
+  assertEquals([...scans.sessions.values()].at(-1)!.paper_id, paper.id);
+  assert(repo.jobs.some((j) => j.kind === "draft_scheme" && j.payload.paper_id === paper.id && !j.payload.if_missing));
+  assertEquals(repo.contacts.get(teacher.contact_id)!.state_data, {});
+
+  // Without a caption: a list asks which subject; the pick goes on the paper.
+  await send(wa, { type: "interactive", replyId: "cmd:check" });
+  const ask = await send(wa, { type: "image", mediaId: "q9" });
+  assert(ask[0].kind === "list" && ask[0].rows.some((r) => r.id === "qsub:maths"));
+  const second = [...repo.papers.values()].at(-1)!;
+  const picked = await send(wa, { type: "interactive", replyId: "qsub:maths" });
+  assertEquals(repo.papers.get(second.id)!.subject, "maths");
+  assert(picked[0].kind === "buttons");
+  // Another teacher can't use this paper's buttons.
+  await signUpTeacher(env, "919800000077");
+  assert(bodyOf(await send("919800000077", { type: "interactive", replyId: `check_scan:${second.id}` })).length > 0);
+  assertEquals([...scans.sessions.values()].filter((x) => x.paper_id === second.id).length, 0);
 });

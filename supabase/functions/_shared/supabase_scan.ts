@@ -12,7 +12,7 @@ function must<T>(r: { data: T; error: { message: string } | null }): T {
 const PAGE_COLS =
   "seq, path, thumb_path, uploaded, new_copy, read_at, first_page, read_roll, read_name, roll_sure, not_page, student_id, assigned_by, removed, copy_id";
 const SESSION_COLS =
-  "id, teacher_id, contact_id, paper_id, division_id, batch_id, label, status, expires_at, created_at, sorted_at";
+  "id, teacher_id, contact_id, paper_id, division_id, batch_id, label, status, expires_at, created_at, sorted_at, parent_id, student_id";
 
 export class SupabaseScans implements ScanStore {
   constructor(private db: SupabaseClient) {}
