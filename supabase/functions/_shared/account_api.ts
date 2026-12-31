@@ -14,6 +14,7 @@ import { institutionDashboard, parentDashboard, weeklyTrend } from "./dashboard.
 import type { Teacher } from "./types.ts";
 import { type Board, BOARDS } from "./types.ts";
 import { classActionFor, type ClassCtx, ClassError, classScopeOf, clsOf, type TrialDeps } from "./trials.ts";
+import { classParents } from "./class_parents.ts";
 import {
   addChild,
   addonRequest,
@@ -106,12 +107,15 @@ const VIEW_ONLY_ACTIONS = new Set([
   "lesson_chapters",
   "question_kinds",
   "rules",
+  "parents",
+  "i_parents",
 ]);
 
 /** Class-page actions a signed-in teacher can use (the same as the trial class page). */
 const CLASS_ACTIONS = new Set([
   "info",
   "students_save",
+  "parents",
   "students_remove",
   "paper_new",
   "paper_ready",
@@ -271,6 +275,8 @@ export async function accountAction(action: string, b: Record<string, unknown>, 
       return await practicePaper(contactId, b, pd(d));
     case "i_home":
       return await institutionHome(contactId, d);
+    case "i_parents":
+      return await institutionParents(contactId, String(b.division_id ?? ""), d);
     case "i_staff":
     case "i_staff_add":
     case "i_staff_request": {
@@ -884,6 +890,7 @@ async function institutionHome(contactId: string, d: AccountDeps) {
       paying: p.paying,
       students: p.students,
       share_pct: pct(p.paying, p.students),
+      with_parent: p.with_parent ?? 0,
       copies_used: await d.accounts.countQuotaCopies(`division:${x.id}`, monthStartIST(d.now)),
       copies_allowed: divisionAllowance(inst.kind, p.paying),
     };
@@ -895,6 +902,19 @@ async function institutionHome(contactId: string, d: AccountDeps) {
     inst_kind: inst.kind,
     staff_code: inst.staff_code,
     divisions: coverage,
+  };
+}
+
+/** A division's roll list with its parents' names and numbers, for the Principal or Head of Department. */
+async function institutionParents(contactId: string, divisionId: string, d: AccountDeps) {
+  const inst = await d.accounts.getInstitutionByAdmin(contactId);
+  if (!inst) throw new AuthError(403, "This part of Flairbary is for Principals and Heads of Department.");
+  const div = divisionId ? await d.accounts.getDivision(divisionId) : null;
+  if (!div || div.institution_id !== inst.id) throw new AuthError(404, "That division isn't in your school.");
+  const roll = await d.trials.students("", div.id, null);
+  return {
+    division: `${div.standard_label} ${div.name}`.trim(),
+    ...classParents(roll, await d.trials.parentsOf(roll.map((s) => s.id))),
   };
 }
 

@@ -93,8 +93,9 @@ export class SupabaseAccounts implements Accounts {
     const rows = must(await this.db.rpc("division_paying", { p_division: divisionId })) as {
       paying: number;
       students: number;
+      with_parent: number;
     }[];
-    return rows[0] ?? { paying: 0, students: 0 };
+    return rows[0] ?? { paying: 0, students: 0, with_parent: 0 };
   }
 
   async getParentByReferralCode(code: string) {

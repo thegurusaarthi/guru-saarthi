@@ -727,28 +727,40 @@
   // ---------- Students ----------
   async function students(view, params) {
     // Fresh scores every time: copies may have been marked since Today was opened.
-    const [info, home] = await Promise.all([loadInfo(), api("t_home")]);
+    const [info, home, fam] = await Promise.all([loadInfo(), api("t_home"), api("parents").catch(() => null)]);
     T.home = home;
+    T.parents = fam;
     const scores = new Map(home.students.filter((s) => s.id).map((s) => [s.id, s]));
+    const pars = new Map(((fam && fam.students) || []).map((s) => [s.id, s.parents]));
     const rows = info.students.map((s) => {
       const sc = scores.get(s.id);
-      return { id: s.id, roll_no: s.roll, display_name: s.name, latest: sc ? sc.latest_pct : null, change: sc ? sc.change : null, series: sc ? sc.scores.map((x) => x.pct) : [] };
+      return { id: s.id, roll_no: s.roll, display_name: s.name, latest: sc ? sc.latest_pct : null, change: sc ? sc.change : null, series: sc ? sc.scores.map((x) => x.pct) : [], parents: pars.get(s.id) || [] };
     });
     const me = FB.me.teacher;
     const batch = (me.batches || []).find((b) => b.id === me.batch_id);
     FB.head("Students", `${plural(rows.length, "student")} on the roll list${batch && me.batches.length > 1 ? ` of ${batch.name}` : ""}`, school() ? "" : `${batch ? `<button class="btn ghost" id="st-invite">${icon("wa")}Parents' link</button>` : ""}<button class="btn ghost" id="st-add">${icon("plus")}Add students</button>`);
     setTimeout(() => { const b = document.getElementById("st-invite"); if (b) b.addEventListener("click", () => inviteDrawer(batch)); });
     // "low": opened from Today's "students who need help", so the lowest last-test scores come first.
-    const state = { q: "", sort: params[0] === "low" ? "latest" : "roll", dir: 1 };
+    const state = { q: "", sort: params[0] === "low" ? "latest" : "roll", dir: 1, fam: params[0] === "parents" ? "no" : "all" };
+    const sum = fam && fam.summary;
+    // Which students' parents have joined: the class's parents' link or a request we approved.
+    const famBox = sum && sum.students ? `<section class="sheet fam-sum"><div class="fam-top"><div>
+        <h2>${sum.with_parent} of ${plural(sum.students, "student")} have a parent on Flairbary</h2>
+        <p class="muted">${plural(sum.parents, "parent")} joined${sum.parents ? `: ${sum.via_link} through your parents' link${sum.via_request ? `, ${sum.via_request} after asking us to link their child` : ""}` : ""}. Tap a student for their parents' numbers.</p></div>
+        <span class="grow"></span>${sum.parents ? `<button class="btn ghost small" id="st-csv">${icon("papers")}Download the list</button>` : ""}</div>
+        <div class="scorebar" style="margin-top:8px"><span class="track2"><i style="width:${Math.round((sum.with_parent / sum.students) * 100)}%;background:#077b90"></i></span><b>${Math.round((sum.with_parent / sum.students) * 100)}%</b></div></section>` : "";
     view.innerHTML = rows.length
-      ? `<div class="toolbar"><input type="search" id="st-q" placeholder="Search roll or name" aria-label="Search roll or name"><span class="grow"></span>
+      ? `${famBox}<div class="toolbar"><input type="search" id="st-q" placeholder="Search roll or name" aria-label="Search roll or name">
+          ${sum ? `<div class="seg" role="group" aria-label="Parents"><button data-fam="all" aria-pressed="${state.fam === "all"}">All</button><button data-fam="yes" aria-pressed="${state.fam === "yes"}">Parent joined</button><button data-fam="no" aria-pressed="${state.fam === "no"}">No parent yet</button></div>` : ""}<span class="grow"></span>
           <span class="legend">${[["75%+", "#077b90"], ["50–74%", "#1cc6d8"], ["35–49%", "#f0a12a"], ["below 35%", "#de3b3b"]].map(([k, c]) => `<span><i style="background:${c}"></i>${k}</span>`).join("")}</span></div>
         <div class="table-wrap"><table class="data"><thead><tr><th data-sort="roll"${state.sort === "roll" ? ' aria-sort="ascending"' : ""}><button>Roll</button></th><th data-sort="name"><button>Name</button></th>
+          <th data-sort="parents"><button>Parents</button></th>
           <th>${pro() ? "Trend" : `Trend ${icon("lock", ' style="width:12px;height:12px;vertical-align:-1px"')}`}</th><th data-sort="latest" class="r"${state.sort === "latest" ? ' aria-sort="ascending"' : ""}><button>Last test</button></th><th data-sort="change" class="r"><button>Change</button></th></tr></thead><tbody id="st-body"></tbody></table></div>`
       : `<section class="sheet empty"><h3>No students yet</h3><p>${school() ? "Your school adds the roll list for this division." : "Add the roll numbers of your class. Names are optional."}</p>${school() ? "" : `<button class="btn" id="st-add2">${icon("plus")}Add students</button>`}</section>`;
     const draw = () => {
-      let list = rows.filter((x) => !state.q || x.roll_no.toLowerCase().includes(state.q) || (x.display_name || "").toLowerCase().includes(state.q));
-      const key = { roll: (x) => x.roll_no, name: (x) => x.display_name || "", latest: (x) => x.latest, change: (x) => x.change }[state.sort];
+      let list = rows.filter((x) => (!state.q || x.roll_no.toLowerCase().includes(state.q) || (x.display_name || "").toLowerCase().includes(state.q))
+        && (state.fam === "all" || (state.fam === "yes") === (x.parents.length > 0)));
+      const key = { roll: (x) => x.roll_no, name: (x) => x.display_name || "", latest: (x) => x.latest, change: (x) => x.change, parents: (x) => x.parents.length }[state.sort];
       list.sort((a, b) => {
         const A = key(a), B = key(b);
         // Students with no marked copy yet stay at the bottom whichever way the column is sorted.
@@ -756,14 +768,25 @@
         return (typeof A === "number" ? A - B : String(A).localeCompare(String(B), undefined, { numeric: true })) * state.dir;
       });
       $("#st-body").innerHTML = list.map((x) => `<tr data-student="${x.id}" tabindex="0"><td><b>${esc(x.roll_no)}</b></td><td>${esc(x.display_name || "")}</td>
+        <td>${x.parents.length ? `<span class="chip ok" title="${esc(x.parents.map((p) => [p.name, p.phone].filter(Boolean).join(" · ")).join(", "))}">${x.parents.length === 1 ? "1 parent" : `${x.parents.length} parents`}</span>` : '<span class="faint">Not yet</span>'}</td>
         <td>${pro() ? chart.spark(x.series) : ""}</td>
         <td class="r">${x.latest == null ? '<span class="faint">–</span>' : `<b style="color:${x.latest < 35 ? "#b42323" : "inherit"}">${x.latest}%</b>`}</td>
         <td class="r">${x.change == null ? '<span class="faint">–</span>' : `<span class="${x.change > 0 ? "up" : x.change < 0 ? "down" : ""}">${x.change > 0 ? "+" : ""}${x.change}</span>`}</td></tr>`).join("")
-        || `<tr><td colspan="5" class="muted" style="text-align:center;padding:24px">No students match.</td></tr>`;
+        || `<tr><td colspan="6" class="muted" style="text-align:center;padding:24px">No students match.</td></tr>`;
     };
     if (rows.length) {
       draw();
       $("#st-q").addEventListener("input", (e) => { state.q = e.target.value.trim().toLowerCase(); draw(); });
+      const seg = view.querySelector(".seg");
+      if (seg) seg.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-fam]");
+        if (!b) return;
+        state.fam = b.dataset.fam;
+        $$("[data-fam]", seg).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+        draw();
+      });
+      const csv = $("#st-csv", view);
+      if (csv) csv.addEventListener("click", () => FB.download(`Parents ${(batch && batch.name) || stdLabel(me)}.csv`.replace(/[^\w .-]/g, ""), parentsCsv(rows)));
       view.querySelector("thead").addEventListener("click", (e) => {
         const th = e.target.closest("[data-sort]");
         if (!th) return;
@@ -781,6 +804,25 @@
     ($("#st-add") || {}).onclick = add;
     ($("#st-add2") || {}).onclick = add;
     if (params[0] === "add" && !school()) add();
+  }
+
+  /** A parent's name, number (tap to call or WhatsApp) and how they joined. */
+  function parentLine(p) {
+    const digits = p.phone.replace(/\D/g, "");
+    return `<div class="parent-line"><div><b>${esc(p.name || "Parent")}</b><br><span class="muted">${esc(p.phone)} · joined ${esc(dt(p.joined_at))}${p.via === "link" ? " through your parents' link" : p.via === "request" ? " after asking us to link their child" : ""}</span></div>
+      <span class="grow"></span><a class="btn ghost small" href="tel:+${digits}">Call</a><a class="btn ghost small" href="https://wa.me/${digits}" target="_blank" rel="noopener">${icon("wa")}WhatsApp</a></div>`;
+  }
+
+  /** The roll list with each parent's name and number, for a spreadsheet. */
+  function parentsCsv(rows) {
+    const q = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+    const how = (v) => (v === "link" ? "Parents' link" : v === "request" ? "Asked us to link" : "");
+    const lines = [["Roll", "Student", "Parent", "Mobile", "Joined", "How"].map(q).join(",")];
+    for (const x of [...rows].sort((a, b) => a.roll_no.localeCompare(b.roll_no, undefined, { numeric: true }))) {
+      if (!x.parents.length) lines.push([x.roll_no, x.display_name, "", "", "", ""].map(q).join(","));
+      for (const p of x.parents) lines.push([x.roll_no, x.display_name, p.name, p.phone, (p.joined_at || "").slice(0, 10), how(p.via)].map(q).join(","));
+    }
+    return new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv" });
   }
 
   function addStudents() {
@@ -829,9 +871,11 @@
     try { r = await api("t_student", { student_id: id }); } catch (e) { $(".body", d).innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
     $("h2", d).textContent = `Roll ${r.student.roll}${r.student.name ? ` · ${r.student.name}` : ""}`;
     const marked = r.results.filter((x) => x.pct != null);
+    const fam = ((T.parents && T.parents.students) || []).find((x) => x.id === id);
     const last = marked[0];
     $(".body", d).innerHTML = `${last ? `<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">${FB.redmark(last.pct, `last test · ${subjectName(last.subject)}`)}
         <div style="display:grid;gap:8px">${r.weak_topics.slice(0, 3).map((t) => `<span class="chip mango">${esc(t.topic)}${t.times > 1 ? ` · ${t.times} tests` : ""}</span>`).join("")}</div></div>` : `<p class="muted">No marked copies yet.</p>`}
+      ${fam ? `<section class="sheet"><header><h2>Parents on Flairbary</h2></header>${fam.parents.length ? fam.parents.map((p) => parentLine(p)).join("") : `<p class="muted">No parent has joined yet. Share your parents' link with this student's family.</p>`}</section>` : ""}
       ${marked.length > 1 ? `<section class="sheet"><header><h2>Over the tests</h2></header>${pro() ? `<div id="sd-line" data-label="Scores over the tests"></div>` : lockPanel("Progress over the tests", "See this student's scores test by test.")}</section>` : ""}
       <section class="sheet"><header><h2>Tests</h2></header>${r.results.length ? r.results.map((x) => `<details style="border-bottom:1px solid var(--line-2);padding:10px 0">
         <summary style="display:flex;gap:10px;align-items:center;cursor:pointer;list-style:none"><b style="flex:1">${esc(subjectName(x.subject))} <small class="muted" style="font-weight:400">${esc(dt(x.date))}</small></b>

@@ -10,6 +10,7 @@ import { OFF, on } from "./live_values.ts";
 import { CORRECTED_REPORT_DELAY_S, correctedReportDue } from "./report_again.ts";
 import { pensFor } from "./redpen.ts";
 import { releaseReports } from "./report_release.ts";
+import { classParents, type ParentRow } from "./class_parents.ts";
 import { type Owner, type StaffStore, subjectAllowed } from "./staff.ts";
 import { ensureBatches } from "./batches.ts";
 import { hashToken, newToken } from "./accounts.ts";
@@ -99,6 +100,8 @@ export interface TrialStore {
     divisionId?: string | null,
     batchId?: string | null,
   ): Promise<{ id: string; roll_no: string; display_name: string | null }[]>;
+  /** Parents linked to these students, with their WhatsApp number and how they joined. */
+  parentsOf(studentIds: string[]): Promise<ParentRow[]>;
   /** The teacher's papers; with a class given, only that division's or batch's. */
   papers(teacherId: string, limit: number, cls?: ClassScope): Promise<PaperRow[]>;
   copies(paperId: string): Promise<CopyRow[]>;
@@ -691,6 +694,12 @@ export async function classActionFor(
           open: s.status === "open" && new Date(s.expires_at) > d.now,
         })),
       };
+    }
+
+    // Which students' parents are on Flairbary, with their numbers: the class's own roll list only.
+    case "parents": {
+      const roll = await trials.students(t.teacher_id, t.division_id, t.batch_id);
+      return classParents(roll, await trials.parentsOf(roll.map((s) => s.id)));
     }
 
     case "students_save": {

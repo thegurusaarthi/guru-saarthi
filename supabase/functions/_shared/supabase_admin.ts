@@ -5,6 +5,7 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import type { AdminStore, AdminUser, SessionLevel } from "./admin_auth.ts";
 import type { ScanSession } from "./scan.ts";
 import type { ClassScope, CopyRow, PaperRow, Trial, TrialStore } from "./trials.ts";
+import type { ParentRow } from "./class_parents.ts";
 
 function must<T>(r: { data: T; error: { message: string } | null }): T {
   if (r.error) throw new Error(r.error.message);
@@ -199,6 +200,34 @@ export class SupabaseTrials implements TrialStore {
         ? q.eq("teacher_id", teacherId).eq("batch_id", batchId)
         : q.eq("teacher_id", teacherId)).limit(500),
     ) as { id: string; roll_no: string; display_name: string | null }[];
+  }
+  async parentsOf(studentIds: string[]) {
+    const out: ParentRow[] = [];
+    for (let i = 0; i < studentIds.length; i += 100) {
+      const rows = must(
+        await this.db.from("parent_students")
+          .select("student_id, joined_at, joined_via, parents!parent_students_parent_id_fkey(contacts(wa_id, name))")
+          .in("student_id", studentIds.slice(i, i + 100)),
+      ) as unknown as {
+        student_id: string;
+        joined_at: string;
+        joined_via: ParentRow["joined_via"];
+        parents: { contacts: { wa_id: string; name: string | null } | null } | null;
+      }[];
+      for (const r of rows) {
+        const c = r.parents?.contacts;
+        if (c) {
+          out.push({
+            student_id: r.student_id,
+            name: c.name,
+            wa_id: c.wa_id,
+            joined_at: r.joined_at,
+            joined_via: r.joined_via,
+          });
+        }
+      }
+    }
+    return out;
   }
   async papers(teacherId: string, limit: number, cls?: ClassScope) {
     let q = this.db.from("papers").select("*").eq("teacher_id", teacherId);

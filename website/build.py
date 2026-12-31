@@ -192,6 +192,10 @@ do not share the parent's or the child's details with them unless the parent ask
 services that do not use your data to train their models, and Google Drive storage for copies that a parent on a paid plan keeps),
 Supabase (secure database and storage), Cloudflare (our website and download links) and Zoho (payments and accounting).
 We share data with authorities only when the law requires it.</p>
+<p>When a parent links their child to a tuition class, school or college on Flairbary (through the class's parents' link, or
+by a request we approve), the teachers of that class, and the Principal or Head of Department of that school or college, can see
+the parent's name, mobile number and the date they joined, next to that child on the roll list, so they can reach the families of
+their own students. They see no other children's parents, and parents who have not linked to the class are not shown.</p>
 
 <h2>5. How long we keep it</h2>
 <p>Photos of answer copies are deleted about a day after the copy is marked (for a class test, a day after the teacher sends the

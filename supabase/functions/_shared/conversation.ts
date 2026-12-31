@@ -1177,6 +1177,7 @@ async function finishChild(
     subjects: [],
     child_ref: childRef,
     referred_by_parent: sd.ref_parent_id ?? null,
+    joined_via: "link",
   });
   await repo.updateContact(contact.id, { state: "p_subjects", state_data: { ...sd, student_id: student.id } });
   return [subjectsPrompt(contact.wa_id, contact.ui_lang, track, course)];

@@ -304,6 +304,15 @@ table.data .r { text-align: right; font-variant-numeric: tabular-nums; }
 .qcells { display: flex; gap: 3px; flex-wrap: wrap; max-width: 340px; }
 .qcells i { min-width: 22px; padding: 0 4px; white-space: nowrap; height: 22px; border-radius: 5px; display: grid; place-items: center; font-size: 10.5px; font-style: normal; font-weight: 700; color: rgba(8,49,63,.75); }
 .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+.toolbar .seg { margin-bottom: 0; }
+.seg button[aria-pressed="true"] { background: #fff; color: var(--sea); box-shadow: 0 1px 3px rgba(8,49,63,.15); }
+.fam-sum { margin-bottom: 16px; }
+.fam-sum h2 { margin: 0 0 4px; font-size: 18px; }
+.fam-sum p { margin: 0; }
+.fam-top { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.fam-top .grow, .parent-line .grow { flex: 1; }
+.parent-line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid var(--line-2); }
+.parent-line:last-child { border-bottom: 0; }
 .toolbar input[type=search] { max-width: 280px; }
 .toolbar .grow { flex: 1; }
 .legend { display: flex; gap: 12px; align-items: center; font-size: 13px; color: var(--muted); flex-wrap: wrap; }

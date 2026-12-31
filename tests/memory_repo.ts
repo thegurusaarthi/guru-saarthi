@@ -32,6 +32,8 @@ export class MemoryRepo implements Repo {
     free_report_used: boolean;
     child_ref: string | null;
     referred_by_parent: string | null;
+    joined_via?: "link" | "request" | "own";
+    joined_at?: string;
   }[] = [];
   papers = new Map<string, Paper>();
   copies = new Map<string, Copy & { created: number; created_at: string }>();
@@ -239,6 +241,8 @@ export class MemoryRepo implements Repo {
       free_report_used: false,
       child_ref: f.child_ref ?? null,
       referred_by_parent: f.referred_by_parent ?? null,
+      joined_via: f.joined_via,
+      joined_at: new Date().toISOString(),
     });
   }
   async getParentLinks(parentId: string): Promise<ParentLink[]> {

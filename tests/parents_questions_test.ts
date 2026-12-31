@@ -23,6 +23,7 @@ import { MemoryPractice } from "./memory_practice.ts";
 import { MemTrials } from "./memory_trials.ts";
 import { MemoryUsers } from "./memory_users.ts";
 import { MemoryParents } from "./memory_parents.ts";
+import { type ClassParents, phoneLabel } from "../supabase/functions/_shared/class_parents.ts";
 
 const NOW = new Date("2026-12-17T10:00:00Z");
 const assertRejects = (fn: () => Promise<unknown>, cls?: unknown) => rejects(fn, cls as never) as Promise<void>;
@@ -434,4 +435,44 @@ Deno.test("teachers edit what was read, choose rules for checking, and mark copi
   const again = await call("remark", { paper_id: p.paper_id }) as { queued: number };
   assertEquals(again.queued, 1);
   assertEquals(repo.jobs.at(-1)?.kind, "remark_copy");
+});
+
+Deno.test("teachers see which students' parents joined, how, and their numbers; only for their own roll list", async () => {
+  const { repo, d } = setup();
+  const signUp = async (phone: string, email: string) =>
+    await accountAction("signup", {
+      name: "Sunita",
+      class_name: "Patil Classes",
+      phone,
+      email,
+      password: "chalk and board",
+      standards: [8],
+      agree: true,
+    }, d()) as { token: string };
+  const s = await signUp("9820011111", "s@example.com");
+  const call = (action: string, b: Record<string, unknown> = {}) => accountAction(action, { ...b, s: s.token }, d());
+  await call("students_save", { text: "1 Aarav\n2 Riya\n3 Sana" });
+  const roll = (await call("info") as { students: { id: string; roll: string }[] }).students;
+  // Roll 1: a parent through the class's link (on WhatsApp) and one on the website; roll 2: an approved request.
+  const join = async (wa: string, name: string, studentId: string, via: "link" | "request") => {
+    const c = await repo.getOrCreateContact(wa, name);
+    const p = await repo.getOrCreateParent(c.id);
+    await repo.linkParentStudent(p.id, studentId, { subjects: [], joined_via: via });
+  };
+  await join("919811122233", "Meena Jadhav", roll[0].id, "link");
+  await join("web:919811144455", "Rahul Jadhav", roll[0].id, "link");
+  await join("919811166677", "Asha Shah", roll[1].id, "request");
+  const r = await call("parents") as ClassParents;
+  assertEquals(r.summary, { students: 3, with_parent: 2, parents: 3, via_link: 2, via_request: 1 });
+  assertEquals(r.students.map((x) => [x.roll, x.parents.map((p) => `${p.name} ${p.phone} ${p.via}`)]), [
+    ["1", ["Meena Jadhav +91 98111 22233 link", "Rahul Jadhav +91 98111 44455 link"]],
+    ["2", ["Asha Shah +91 98111 66677 request"]],
+    ["3", []],
+  ]);
+  // Another teacher sees only their own (empty) roll list; a non-Principal can't open a school's list.
+  const other = await signUp("9820022222", "o@example.com");
+  const theirs = await accountAction("parents", { s: other.token }, d()) as ClassParents;
+  assertEquals(theirs.summary.parents, 0);
+  await assertRejects(() => call("i_parents", { division_id: "x" }), AuthError);
+  assertEquals(phoneLabel("web:919819248090"), "+91 98192 48090");
 });

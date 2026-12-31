@@ -89,7 +89,7 @@ export interface Accounts {
   /** Any parent has a paid plan covering this student record. */
   studentHasPlan(studentId: string): Promise<boolean>;
   countQuotaCopies(scope: string, sinceIso: string): Promise<number>;
-  divisionPaying(divisionId: string): Promise<{ paying: number; students: number }>;
+  divisionPaying(divisionId: string): Promise<{ paying: number; students: number; with_parent?: number }>;
 
   // referral credit
   getParentByReferralCode(code: string): Promise<Parent | null>;

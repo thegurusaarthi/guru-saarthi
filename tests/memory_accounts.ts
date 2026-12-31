@@ -113,7 +113,8 @@ export class MemoryAccounts implements Accounts {
     const students = [...this.repo.students.values()].filter((s) => s.division_id === divisionId);
     let paying = 0;
     for (const s of students) if (await this.studentHasPlan(s.id)) paying++;
-    return { paying, students: students.length };
+    const linked = new Set(this.repo.links.filter((l) => l.joined_via !== "own").map((l) => l.student_id));
+    return { paying, students: students.length, with_parent: students.filter((s) => linked.has(s.id)).length };
   }
 
   async getParentByReferralCode(code: string) {

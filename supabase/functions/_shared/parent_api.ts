@@ -205,6 +205,7 @@ export async function signUpParent(b: Record<string, unknown>, d: ParentDeps) {
     subjects: [],
     consent_at: now.toISOString(),
     consent_text_version: CONSENT_WEB,
+    joined_via: "own",
   });
   await users.saveLogin({ contact_id: contact.id, email, phone, password_hash: await hashPassword(password) });
   await users.updateLogin(contact.id, { last_login_at: now.toISOString() });
@@ -339,6 +340,7 @@ export async function addChild(contactId: string, b: Record<string, unknown>, d:
     subjects: [],
     consent_at: d.now.toISOString(),
     consent_text_version: CONSENT_WEB,
+    joined_via: "own",
   });
   return { id: own.id };
 }
@@ -606,6 +608,7 @@ export async function approveLink(
     consent_at: d.now.toISOString(),
     consent_text_version: CONSENT_WEB,
     child_ref: r.own_student_id, // one card for the child on the parent's page
+    joined_via: "request",
   });
   await setCoveredBy(r.parent_id, student.id, r.own_student_id);
   return { student_id: student.id };

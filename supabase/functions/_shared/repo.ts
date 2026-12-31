@@ -104,6 +104,8 @@ export interface LinkFields {
   course_subjects?: string[];
   child_ref?: string | null;
   referred_by_parent?: string | null;
+  /** How the parent joined: the class's parents' link, an approved website request, or their own record. */
+  joined_via?: "link" | "request" | "own";
 }
 
 export interface LinkPatch {

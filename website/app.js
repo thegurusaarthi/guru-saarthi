@@ -390,6 +390,15 @@
     location.replace("/login.html?out=1");
   }
   FB.signOut = signOut;
+  /** Saves a file made in the page (a list to open in a spreadsheet). */
+  FB.download = (name, blob) => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.append(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  };
   // After deleting the profile: the session is gone with it.
   FB.gone = () => {
     store.set(null);

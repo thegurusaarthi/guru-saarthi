@@ -51,6 +51,20 @@ export class MemTrials implements TrialStore {
       )
       .map((s) => ({ id: s.id, roll_no: s.roll_no, display_name: s.display_name }));
   }
+  async parentsOf(studentIds: string[]) {
+    const ids = new Set(studentIds);
+    return this.repo.links.filter((l) => ids.has(l.student_id)).map((l) => {
+      const parent = [...this.repo.parents.values()].find((p) => p.id === l.parent_id)!;
+      const c = this.repo.contacts.get(parent.contact_id)!;
+      return {
+        student_id: l.student_id,
+        name: c.name,
+        wa_id: c.wa_id,
+        joined_at: l.joined_at ?? "2027-01-01T00:00:00Z",
+        joined_via: l.joined_via ?? null,
+      };
+    });
+  }
   async papers(tid: string, limit = 20, cls?: { division_id?: string | null; batch_id?: string | null }) {
     return [...this.repo.papers.values()].filter((p) =>
       p.teacher_id === tid &&

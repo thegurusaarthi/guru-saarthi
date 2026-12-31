@@ -544,13 +544,44 @@
   async function schoolDivisions(view) {
     I = I || (await api("i_home"));
     FB.head("Divisions", I.title);
-    view.innerHTML = `<section class="sheet"><header><h2>Every division</h2></header>${I.divisions.length ? `<div class="table-wrap" style="border:0"><table class="data"><thead><tr><th>Division</th><th class="r">Students</th><th>Families with a plan</th><th>Copies this month</th></tr></thead><tbody>
-        ${I.divisions.map((d) => { const u = d.copies_allowed ? Math.round((d.copies_used / d.copies_allowed) * 100) : 0; return `<tr style="cursor:default"><td><b>${esc(d.label)}</b></td><td class="r">${d.students}</td>
+    view.innerHTML = `<section class="sheet"><header><h2>Every division</h2><span class="side-note">tap a division for its parents' numbers</span></header>${I.divisions.length ? `<div class="table-wrap" style="border:0"><table class="data"><thead><tr><th>Division</th><th class="r">Students</th><th>Parents joined</th><th>Families with a plan</th><th>Copies this month</th></tr></thead><tbody id="div-body">
+        ${I.divisions.map((d) => { const u = d.copies_allowed ? Math.round((d.copies_used / d.copies_allowed) * 100) : 0; const f = d.students ? Math.round(((d.with_parent || 0) / d.students) * 100) : 0; return `<tr data-division="${esc(d.id)}" tabindex="0"><td><b>${esc(d.label)}</b></td><td class="r">${d.students}</td>
+          <td><div class="scorebar"><span class="track2"><i style="width:${f}%;background:#1cc6d8"></i></span><b style="min-width:70px">${d.with_parent || 0} of ${d.students}</b></div></td>
           <td><div class="scorebar"><span class="track2"><i style="width:${d.share_pct}%;background:#077b90"></i></span><b>${d.paying}</b></div></td>
           <td><div class="scorebar"><span class="track2"><i style="width:${Math.min(100, u)}%;background:${u >= 100 ? "#de3b3b" : u >= 80 ? "#f0a12a" : "#1cc6d8"}"></i></span><b style="min-width:90px">${d.copies_used}/${d.copies_allowed}</b></div></td></tr>`; }).join("")}</tbody></table></div>`
       : `<p class="muted">No divisions yet. We add them when your school is set up.</p>`}</section>
       <section class="sheet" style="margin-top:18px"><header><h2>Classes and subjects, last 30 days</h2></header>${I.last_30_days.rows.length ? chart.hbars(I.last_30_days.rows.map((r) => ({ label: group(r.group), pct: r.average_pct, tip: `<b>${esc(group(r.group))}</b><br><span>${plural(r.copies, "copy", "copies")}</span>` }))) : `<p class="muted">Nothing yet.</p>`}</section>`;
     FB.tips(view);
+    const body = $("#div-body", view);
+    if (body) {
+      const open = (e) => { const tr = e.target.closest("tr[data-division]"); if (tr) divisionParents(tr.dataset.division); };
+      body.addEventListener("click", open);
+      body.addEventListener("keydown", (e) => { if (e.key === "Enter") open(e); });
+    }
+  }
+
+  /** A division's students and their parents' names and numbers. */
+  async function divisionParents(id) {
+    const d = FB.drawer("Parents", `<div class="loading"><span class="spin"></span>Loading…</div>`);
+    let r;
+    try { r = await api("i_parents", { division_id: id }); } catch (e) { $(".body", d).innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
+    const s = r.summary;
+    $("h2", d).textContent = `Parents · ${r.division}`;
+    const how = (v) => (v === "link" ? " through the division's parents' link" : v === "request" ? " after asking us to link their child" : "");
+    $(".body", d).innerHTML = `<p><b>${s.with_parent} of ${s.students}</b> students have a parent on Flairbary: ${s.parents} ${s.parents === 1 ? "parent" : "parents"}${s.parents ? `, ${s.via_link} through the parents' link${s.via_request ? `, ${s.via_request} after asking us` : ""}` : ""}.</p>
+      ${s.parents ? `<p><button class="btn ghost small" id="dp-csv">Download the list</button></p>` : ""}
+      <div class="table-wrap"><table class="data"><thead><tr><th>Roll</th><th>Student</th><th>Parents</th></tr></thead><tbody>${r.students.map((x) => `<tr style="cursor:default"><td><b>${esc(x.roll)}</b></td><td>${esc(x.name || "")}</td>
+        <td>${x.parents.length ? x.parents.map((p) => `<div style="padding:3px 0"><b>${esc(p.name || "Parent")}</b> · <a href="tel:+${p.phone.replace(/\D/g, "")}">${esc(p.phone)}</a><br><small class="muted">joined ${esc(dt(p.joined_at))}${how(p.via)}</small></div>`).join("") : '<span class="faint">Not yet</span>'}</td></tr>`).join("")}</tbody></table></div>`;
+    const csv = $("#dp-csv", d);
+    if (csv) csv.addEventListener("click", () => {
+      const q = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+      const lines = [["Roll", "Student", "Parent", "Mobile", "Joined", "How"].map(q).join(",")];
+      for (const x of r.students) {
+        if (!x.parents.length) lines.push([x.roll, x.name, "", "", "", ""].map(q).join(","));
+        for (const p of x.parents) lines.push([x.roll, x.name, p.name, p.phone, (p.joined_at || "").slice(0, 10), p.via === "link" ? "Parents' link" : p.via === "request" ? "Asked us to link" : ""].map(q).join(","));
+      }
+      FB.download(`Parents ${r.division}.csv`.replace(/[^\w .-]/g, ""), new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv" }));
+    });
   }
 
   FB.views.institution = {
